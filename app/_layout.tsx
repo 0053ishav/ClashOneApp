@@ -598,7 +598,7 @@ function RootLayoutContent() {
                 headerShown: false,
               }}
             >
-              <Stack.Screen name="index" options={{ headerShown: false }} />
+              <Stack.Screen name="sign-in" options={{ headerShown: false }} />
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen
                 name="upload-json"

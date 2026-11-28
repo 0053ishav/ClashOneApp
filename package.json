@@ -25,6 +25,7 @@
     "prebuild:production": "node ./scripts/run-variant.mjs production prebuild --clean"
   },
   "dependencies": {
+    "@clerk/expo": "^4.17.8",
     "@expo/vector-icons": "^15.0.3",
     "@gorhom/bottom-sheet": "^5.2.14",
     "@react-navigation/bottom-tabs": "^7.4.0",
@@ -50,6 +51,7 @@
     "expo-localization": "~17.0.9",
     "expo-notifications": "~0.32.16",
     "expo-router": "~6.0.22",
+    "expo-secure-store": "~15.0.8",
     "expo-splash-screen": "~31.0.13",
     "expo-sqlite": "~16.0.10",
     "expo-status-bar": "~3.0.9",

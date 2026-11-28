@@ -25,6 +25,8 @@
     },
     "plugins": [
       "expo-router",
+      "@clerk/expo",
+      "expo-secure-store",
       "./plugins/withR8OptimizeProguard.js",
       [
         "expo-splash-screen",

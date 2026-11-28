@@ -1,10 +1,11 @@
+import type { PlayerTag } from "@/types/identity";
 import type { Tables, TablesInsert } from "@/types/supabase";
 import type { ClashOneSupabaseClient } from "./supabaseClient";
 
 export type PlayerAccount = Tables<"player_accounts">;
 
 export interface CreatePlayerAccountInput {
-  playerTag: string;
+  playerTag: PlayerTag;
   accountName?: string;
   displayColor?: string;
 }
@@ -51,7 +52,7 @@ export async function createPlayerAccount(
 
 export async function deletePlayerAccount(
   client: ClashOneSupabaseClient,
-  playerTag: string,
+  playerTag: PlayerTag,
 ): Promise<void> {
   const { error } = await client
     .from("player_accounts")

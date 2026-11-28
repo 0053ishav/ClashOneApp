@@ -1,10 +1,11 @@
+import type { PlayerTag } from "@/types/identity";
 import type { Json, Tables } from "@/types/supabase";
 import type { ClashOneSupabaseClient } from "./supabaseClient";
 
 export type ProgressionSnapshot = Tables<"progression_snapshots">;
 
 export interface SaveProgressionSnapshotInput {
-  playerTag: string;
+  playerTag: PlayerTag;
   state: Json;
   stateSchemaVersion: number;
   clientUpdatedAt?: string | null;
@@ -12,7 +13,7 @@ export interface SaveProgressionSnapshotInput {
 
 export async function getProgressionSnapshot(
   client: ClashOneSupabaseClient,
-  playerTag: string,
+  playerTag: PlayerTag,
 ): Promise<ProgressionSnapshot | null> {
   const { data, error } = await client
     .from("progression_snapshots")

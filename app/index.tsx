@@ -1,6 +1,5 @@
-import { useAuth, useSignUp } from "@clerk/expo";
-import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useAuth, useSignIn, useSignUp } from "@clerk/expo";
+import { useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -15,6 +14,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type SignUpStep = "credentials" | "verification";
+type AuthMode = "sign-in" | "sign-up";
 
 function getErrorMessage(error: unknown): string {
   if (
@@ -30,10 +30,11 @@ function getErrorMessage(error: unknown): string {
 }
 
 export default function IndexScreen() {
-  const router = useRouter();
   const { isLoaded, isSignedIn } = useAuth();
+  const { signIn } = useSignIn();
   const { signUp } = useSignUp();
 
+  const [authMode, setAuthMode] = useState<AuthMode>("sign-up");
   const [step, setStep] = useState<SignUpStep>("credentials");
   const [emailAddress, setEmailAddress] = useState("");
   const [password, setPassword] = useState("");
@@ -41,11 +42,6 @@ export default function IndexScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (isLoaded && isSignedIn) {
-      router.replace("/(tabs)");
-    }
-  }, [isLoaded, isSignedIn, router]);
 
   const handleCreateAccount = async () => {
     if (!signUp || isSubmitting) return;
@@ -80,6 +76,48 @@ export default function IndexScreen() {
     }
   };
 
+  const handleSignIn = async () => {
+    if (!signIn || isSubmitting) return;
+
+    setErrorMessage(null);
+    setIsSubmitting(true);
+
+    try {
+      const { error } = await signIn.password({
+        emailAddress: emailAddress.trim(),
+        password,
+      });
+
+      if (error) {
+        setErrorMessage(error.message);
+        return;
+      }
+
+      if (signIn.status !== "complete") {
+        setErrorMessage(
+          signIn.status === "needs_second_factor"
+            ? "Your account requires an additional verification step. Contact support to finish signing in."
+            : "Clerk requires an authentication step that this sign-in screen does not support yet.",
+        );
+        return;
+      }
+
+      await signIn.finalize();
+      // The root route policy observes Clerk's session update and routes the user.
+    } catch (error) {
+      setErrorMessage(getErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const switchAuthMode = (nextMode: AuthMode) => {
+    setAuthMode(nextMode);
+    setStep("credentials");
+    setVerificationCode("");
+    setErrorMessage(null);
+  };
+
   const handleVerifyEmail = async () => {
     if (!signUp || isSubmitting) return;
 
@@ -97,7 +135,7 @@ export default function IndexScreen() {
       }
 
       await signUp.finalize();
-      router.replace("/(tabs)");
+      // The root route policy observes Clerk's session update and routes the new user.
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
     } finally {
@@ -129,12 +167,14 @@ export default function IndexScreen() {
 
           <Text style={styles.eyebrow}>STRNGE LABS</Text>
           <Text style={styles.title}>
-            {step === "credentials" ? "Create your account" : "Verify your email"}
+            {step === "verification" ? "Verify your email" : authMode === "sign-up" ? "Create your account" : "Welcome back"}
           </Text>
           <Text style={styles.subtitle}>
-            {step === "credentials"
-              ? "Save your Clash One progress and access your village from your account."
-              : `We sent a verification code to ${emailAddress.trim()}.`}
+            {step === "verification"
+              ? `We sent a verification code to ${emailAddress.trim()}.`
+              : authMode === "sign-up"
+                ? "Save your Clash One progress and access your village from your account."
+                : "Sign in to continue tracking your Clash of Clans progress."}
           </Text>
 
           {step === "credentials" ? (
@@ -155,7 +195,7 @@ export default function IndexScreen() {
               <Text style={styles.label}>Password</Text>
               <TextInput
                 autoCapitalize="none"
-                autoComplete="new-password"
+                autoComplete={authMode === "sign-in" ? "current-password" : "new-password"}
                 onChangeText={setPassword}
                 placeholder="Create a password"
                 placeholderTextColor={colors.muted}
@@ -194,7 +234,11 @@ export default function IndexScreen() {
                 : !verificationCode.trim())
             }
             onPress={
-              step === "credentials" ? handleCreateAccount : handleVerifyEmail
+              step === "verification"
+                ? handleVerifyEmail
+                : authMode === "sign-in"
+                  ? handleSignIn
+                  : handleCreateAccount
             }
             style={({ pressed }) => [
               styles.primaryButton,
@@ -210,10 +254,31 @@ export default function IndexScreen() {
               <ActivityIndicator color={colors.navy} />
             ) : (
               <Text style={styles.primaryButtonText}>
-                {step === "credentials" ? "Create account" : "Verify email"}
+                {step === "verification"
+                  ? "Verify email"
+                  : authMode === "sign-in"
+                    ? "Sign in"
+                    : "Create account"}
               </Text>
             )}
           </Pressable>
+
+          {step === "credentials" ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={isSubmitting}
+              onPress={() =>
+                switchAuthMode(authMode === "sign-in" ? "sign-up" : "sign-in")
+              }
+              style={styles.secondaryButton}
+            >
+              <Text style={styles.secondaryButtonText}>
+                {authMode === "sign-in"
+                  ? "New to Clash One? Create an account"
+                  : "Already have an account? Sign in"}
+              </Text>
+            </Pressable>
+          ) : null}
 
           {step === "verification" ? (
             <Pressable

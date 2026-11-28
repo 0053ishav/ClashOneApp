@@ -1,4 +1,5 @@
 import { ConfirmModal } from "@/components/ConfirmModal";
+import { useAuth } from "@clerk/expo";
 import type { HomeColors } from "@/theme/home";
 import { useHomeColors } from "@/theme/useHomeColors";
 import { useThemeStore } from "@/stores/themeStore";
@@ -326,6 +327,7 @@ export default function SettingsScreen() {
   const colorScheme = useThemeStore((state) => state.colorScheme);
   const setColorScheme = useThemeStore((state) => state.setColorScheme);
   const router = useRouter();
+  const { signOut } = useAuth();
   const insets = useSafeAreaInsets();
 
   const accounts = useAccountStore((s) => s.accounts);
@@ -376,6 +378,7 @@ export default function SettingsScreen() {
   const [localNotificationsEnabled, setLocalNotificationsEnabled] =
     useState(false);
   const [showResetAccountModal, setShowResetAccountModal] = useState(false);
+  const [showSignOutModal, setShowSignOutModal] = useState(false);
   const [showClearUpgradesModal, setShowClearUpgradesModal] = useState(false);
   const [copied, setCopied] = useState(false);
   const [accountToDelete, setAccountToDelete] = useState<
@@ -1247,6 +1250,17 @@ export default function SettingsScreen() {
           />
         </Section>
 
+        {/* ── Account ── */}
+        <Section title="Account">
+          <Row
+            icon="log-out-outline"
+            destructive
+            title="Sign out"
+            subtitle="Sign out of your Clash One account on this device"
+            onPress={() => setShowSignOutModal(true)}
+          />
+        </Section>
+
         {/* ── About ── */}
         <Section title="About">
           <Row
@@ -1374,6 +1388,26 @@ export default function SettingsScreen() {
         visible={showSupport}
         onClose={() => setShowSupport(false)}
         debugInfo={debugInfo}
+      />
+
+      {/* Sign Out Modal */}
+      <ConfirmModal
+        visible={showSignOutModal}
+        title="Sign out?"
+        message="You will need to sign in again to access your Clash One account. Your locally saved village data will remain on this device."
+        confirmText="Sign out"
+        destructive
+        onCancel={() => setShowSignOutModal(false)}
+        onConfirm={async () => {
+          try {
+            await signOut();
+            setShowSignOutModal(false);
+            router.replace("/");
+          } catch {
+            setShowSignOutModal(false);
+            Alert.alert("Couldn't sign out", "Please try again.");
+          }
+        }}
       />
 
       {/* Reset Account Modal */}

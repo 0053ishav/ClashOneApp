@@ -35,6 +35,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import * as Sentry from "@sentry/react-native";
 import { ClerkProvider, useAuth } from "@clerk/expo";
+import { SupabaseProvider } from "@/provider/supabaseProvider";
 import { tokenCache } from "@clerk/expo/token-cache";
 import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
@@ -665,7 +666,9 @@ if (!publishableKey) {
 function RootLayout() {
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
-      <RootLayoutContent />
+      <SupabaseProvider>
+        <RootLayoutContent />
+      </SupabaseProvider>
     </ClerkProvider>
   );
 }

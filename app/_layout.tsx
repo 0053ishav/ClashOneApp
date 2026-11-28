@@ -39,7 +39,7 @@ import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
-import { Stack, useRouter, type ErrorBoundaryProps } from "expo-router";
+import { Stack, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -111,6 +111,11 @@ function RootLayoutContent() {
 
   const [bootStage, setBootStage] = useState(BootStage.Initializing);
   const [bootError, setBootError] = useState<BootError | null>(null);
+
+  // Subscribe to route changes so synchronous MMKV onboarding state is re-read
+  // after onboarding navigates to the first protected app screen.
+  const segments = useSegments();
+  void segments;
 
   const complete = isOnboardingComplete();
   const routeAccess = resolveAuthRouteAccess({

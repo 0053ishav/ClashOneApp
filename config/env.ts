@@ -23,5 +23,6 @@ export const ENV = {
   KEYS: {
     REVENUECAT: process.env.EXPO_PUBLIC_REVENUECAT_API_KEY || "",
     POSTHOG: process.env.EXPO_PUBLIC_POSTHOG_KEY || "",
+    CLERK_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY || "",
   },
 };

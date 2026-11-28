@@ -20,6 +20,7 @@ import { syncPremiumStatus } from "@/services/revenueCat/premium";
 import { initRevenueCat } from "@/services/revenueCat/revenueCat";
 import { buildSupportInfo } from "@/services/supportDebugInfo";
 import { isOnboardingComplete } from "@/storage/appConfig";
+import { ENV } from "@/config/env";
 import { syncEntities } from "@/storage/syncEntities";
 import { useAccountStore } from "@/stores/accountStore";
 import { useThemeStore } from "@/stores/themeStore";
@@ -653,7 +654,7 @@ Update now for the best experience.`}
   );
 }
 
-const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
+const publishableKey = ENV.KEYS.CLERK_PUBLISHABLE_KEY;
 
 if (!publishableKey) {
   throw new Error(

@@ -26,21 +26,22 @@ import { useThemeStore } from "@/stores/themeStore";
 import { useHammerJamStore } from "@/stores/hammerJamStore";
 import { setSessionSource, track } from "@/utils/analytics/analytics";
 import { log } from "@/utils/logger";
+import { resolveAuthRoute } from "@/services/auth/authRoutePolicy";
 import { startSmartWidgetScheduler } from "@/utils/scheduleWidgetRefresh";
 import { emitWidgetUpdate } from "@/utils/widget/widgetEvents";
 import { initWidgetManager } from "@/utils/widget/widgetManager";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import * as Sentry from "@sentry/react-native";
-import { ClerkProvider } from "@clerk/expo";
+import { ClerkProvider, useAuth } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
-import { Redirect, Stack, usePathname, useRouter, type ErrorBoundaryProps } from "expo-router";
+import { Redirect, Stack, useRouter, useSegments, type ErrorBoundaryProps, type Href } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, AppState, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 // Keep the native splash visible until React has committed the first themed frame.
 // The app preference is read synchronously from MMKV by themeStore/useHomeColors.
@@ -103,6 +104,7 @@ type BootError = {
 
 function RootLayoutContent() {
   const colors = useHomeColors();
+  const { isLoaded: isAuthLoaded, isSignedIn } = useAuth();
   const colorScheme = useThemeStore((state) => state.colorScheme);
   const styles = useMemo(() => createStyles(colors), [colors]);
   const loadActiveAccount = useAccountStore((s) => s.loadActiveAccount);
@@ -110,10 +112,14 @@ function RootLayoutContent() {
   const [bootStage, setBootStage] = useState(BootStage.Initializing);
   const [bootError, setBootError] = useState<BootError | null>(null);
 
-  const pathname = usePathname();
+  const segments = useSegments();
   const complete = isOnboardingComplete();
-
-  const isOnboardingRoute = pathname === "/onboarding";
+  const routeDecision = resolveAuthRoute({
+    isLoaded: isAuthLoaded,
+    isSignedIn: Boolean(isSignedIn),
+    segments,
+    onboardingComplete: complete,
+  });
 
   const router = useRouter();
   const loadAccounts = useAccountStore((s) => s.loadAccounts);
@@ -327,12 +333,13 @@ function RootLayoutContent() {
   }, [runCriticalBoot, runBackgroundBoot]);
 
   useEffect(() => {
-    if (!complete) {
+    if (!isAuthLoaded || !isSignedIn || !complete) {
       setBootStage(BootStage.Ready);
       return;
     }
+
     void runBootstrap();
-  }, [complete, runBootstrap]);
+  }, [complete, isAuthLoaded, isSignedIn, runBootstrap]);
 
   const {
     updateModalVisible,
@@ -410,8 +417,17 @@ function RootLayoutContent() {
     };
   }, [router]);
 
-  if (!complete && !isOnboardingRoute) {
-    return <Redirect href="/onboarding" />;
+  if (routeDecision.type === "wait") {
+    return (
+      <View style={[styles.container, styles.loadingOverlay, { justifyContent: "center", alignItems: "center" }]}>
+        <StatusBar style={colorScheme === "light" ? "dark" : "light"} backgroundColor={colors.background} />
+        <ActivityIndicator size="large" color={colors.gold} />
+      </View>
+    );
+  }
+
+  if (routeDecision.type === "redirect") {
+    return <Redirect href={routeDecision.href as Href} />;
   }
 
   if (bootStage !== BootStage.Ready && bootStage !== BootStage.Fatal) {

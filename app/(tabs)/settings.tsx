@@ -1,5 +1,5 @@
 import { ConfirmModal } from "@/components/ConfirmModal";
-import { useAuth } from "@clerk/expo";
+import { useClerk } from "@clerk/expo";
 import type { HomeColors } from "@/theme/home";
 import { useHomeColors } from "@/theme/useHomeColors";
 import { useThemeStore } from "@/stores/themeStore";
@@ -327,7 +327,7 @@ export default function SettingsScreen() {
   const colorScheme = useThemeStore((state) => state.colorScheme);
   const setColorScheme = useThemeStore((state) => state.setColorScheme);
   const router = useRouter();
-  const { signOut } = useAuth();
+  const { signOut } = useClerk();
   const insets = useSafeAreaInsets();
 
   const accounts = useAccountStore((s) => s.accounts);

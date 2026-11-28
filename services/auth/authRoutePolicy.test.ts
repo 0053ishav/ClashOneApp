@@ -12,12 +12,23 @@ describe("resolveAuthRoute", () => {
     ).toEqual({ type: "wait" });
   });
 
-  it("allows signed-out users to access only the auth route", () => {
+  it("waits until Expo Router resolves the initial route", () => {
+    expect(
+      resolveAuthRoute({
+        isLoaded: true,
+        isSignedIn: true,
+        segments: [],
+        onboardingComplete: true,
+      }),
+    ).toEqual({ type: "wait" });
+  });
+
+  it("allows signed-out users to access only the sign-in route", () => {
     expect(
       resolveAuthRoute({
         isLoaded: true,
         isSignedIn: false,
-        segments: ["index"],
+        segments: ["sign-in"],
         onboardingComplete: false,
       }),
     ).toEqual({ type: "allow" });
@@ -29,7 +40,7 @@ describe("resolveAuthRoute", () => {
         segments: ["(tabs)", "index"],
         onboardingComplete: true,
       }),
-    ).toEqual({ type: "redirect", href: "/" });
+    ).toEqual({ type: "redirect", href: "/sign-in" });
   });
 
   it("sends a new signed-in user through onboarding", () => {
@@ -37,7 +48,7 @@ describe("resolveAuthRoute", () => {
       resolveAuthRoute({
         isLoaded: true,
         isSignedIn: true,
-        segments: ["index"],
+        segments: ["sign-in"],
         onboardingComplete: false,
       }),
     ).toEqual({ type: "redirect", href: "/onboarding" });
@@ -48,7 +59,7 @@ describe("resolveAuthRoute", () => {
       resolveAuthRoute({
         isLoaded: true,
         isSignedIn: true,
-        segments: ["index"],
+        segments: ["sign-in"],
         onboardingComplete: true,
       }),
     ).toEqual({ type: "redirect", href: "/(tabs)" });

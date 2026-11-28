@@ -13,8 +13,8 @@ export interface AuthRouteState {
 /**
  * Central route policy for the app.
  *
- * The sign-in screen has its own URL (/sign-in). The dashboard remains the
- * index route inside the (tabs) group, which resolves to the app's root URL.
+ * Authentication has a dedicated /sign-in route. The dashboard is the only
+ * index route at /, inside the (tabs) group.
  */
 export function resolveAuthRoute({
   isLoaded,
@@ -22,7 +22,7 @@ export function resolveAuthRoute({
   segments,
   onboardingComplete,
 }: AuthRouteState): AuthRouteDecision {
-  if (!isLoaded || segments.length === 0) {
+  if (!isLoaded) {
     return { type: "wait" };
   }
 

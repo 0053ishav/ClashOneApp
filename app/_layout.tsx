@@ -26,7 +26,7 @@ import { useThemeStore } from "@/stores/themeStore";
 import { useHammerJamStore } from "@/stores/hammerJamStore";
 import { setSessionSource, track } from "@/utils/analytics/analytics";
 import { log } from "@/utils/logger";
-import { resolveAuthRoute } from "@/services/auth/authRoutePolicy";
+import { resolveAuthRouteAccess } from "@/services/auth/authRoutePolicy";
 import { startSmartWidgetScheduler } from "@/utils/scheduleWidgetRefresh";
 import { emitWidgetUpdate } from "@/utils/widget/widgetEvents";
 import { initWidgetManager } from "@/utils/widget/widgetManager";
@@ -39,7 +39,7 @@ import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
-import { Redirect, Stack, useRouter, useSegments, type ErrorBoundaryProps, type Href } from "expo-router";
+import { Stack, useRouter, type ErrorBoundaryProps } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -112,12 +112,10 @@ function RootLayoutContent() {
   const [bootStage, setBootStage] = useState(BootStage.Initializing);
   const [bootError, setBootError] = useState<BootError | null>(null);
 
-  const segments = useSegments();
   const complete = isOnboardingComplete();
-  const routeDecision = resolveAuthRoute({
+  const routeAccess = resolveAuthRouteAccess({
     isLoaded: isAuthLoaded,
     isSignedIn: Boolean(isSignedIn),
-    segments,
     onboardingComplete: complete,
   });
 
@@ -417,17 +415,13 @@ function RootLayoutContent() {
     };
   }, [router]);
 
-  if (routeDecision.type === "wait") {
+  if (!routeAccess.isReady) {
     return (
       <View style={[styles.container, styles.loadingOverlay, { justifyContent: "center", alignItems: "center" }]}>
         <StatusBar style={colorScheme === "light" ? "dark" : "light"} backgroundColor={colors.background} />
         <ActivityIndicator size="large" color={colors.gold} />
       </View>
     );
-  }
-
-  if (routeDecision.type === "redirect") {
-    return <Redirect href={routeDecision.href as Href} />;
   }
 
   if (bootStage !== BootStage.Ready && bootStage !== BootStage.Fatal) {
@@ -598,17 +592,27 @@ function RootLayoutContent() {
                 headerShown: false,
               }}
             >
-              <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-              <Stack.Screen
-                name="upload-json"
-                options={{ headerShown: false }}
-              />
-              {/* <Stack.Screen name="add-upgrade" options={{ headerShown: false }} /> */}
-              <Stack.Screen
-                name="onboarding"
-                options={{ headerShown: false }}
-              />
+              <Stack.Protected guard={routeAccess.canAccessSignIn}>
+                <Stack.Screen name="sign-in" />
+              </Stack.Protected>
+
+              <Stack.Protected guard={routeAccess.canAccessOnboarding}>
+                <Stack.Screen name="onboarding" />
+              </Stack.Protected>
+
+              <Stack.Protected guard={routeAccess.canAccessApp}>
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="achievements" />
+                <Stack.Screen name="add-account" />
+                <Stack.Screen name="magic-items" />
+                <Stack.Screen name="privacy" />
+                <Stack.Screen name="pro" />
+                <Stack.Screen name="profile/troops" />
+                <Stack.Screen name="upload-json" />
+                <Stack.Screen name="value" />
+              </Stack.Protected>
+
+              <Stack.Screen name="+not-found" />
             </Stack>
             <ConfirmModal
               visible={updateModalVisible}

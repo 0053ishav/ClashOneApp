@@ -1,52 +1,40 @@
-export type AuthRouteDecision =
-  | { type: "wait" }
-  | { type: "allow" }
-  | { type: "redirect"; href: "/sign-in" | "/onboarding" | "/(tabs)" };
-
-export interface AuthRouteState {
+export interface AuthRouteAccessState {
   isLoaded: boolean;
   isSignedIn: boolean;
-  segments: readonly string[];
   onboardingComplete: boolean;
 }
 
+export interface AuthRouteAccess {
+  isReady: boolean;
+  canAccessSignIn: boolean;
+  canAccessOnboarding: boolean;
+  canAccessApp: boolean;
+}
+
 /**
- * Central route policy for the app.
+ * Derives the only three valid navigation states for Clash One.
  *
- * Authentication has a dedicated /sign-in route. The dashboard is the only
- * index route at /, inside the (tabs) group.
+ * Expo Router's Stack.Protected consumes these guards and enforces them when
+ * users navigate directly to a route or when their auth state changes.
  */
-export function resolveAuthRoute({
+export function resolveAuthRouteAccess({
   isLoaded,
   isSignedIn,
-  segments,
   onboardingComplete,
-}: AuthRouteState): AuthRouteDecision {
+}: AuthRouteAccessState): AuthRouteAccess {
   if (!isLoaded) {
-    return { type: "wait" };
-  }
-
-  const isAuthRoute = segments.length === 1 && segments[0] === "sign-in";
-  const isOnboardingRoute = segments[0] === "onboarding";
-
-  if (!isSignedIn) {
-    return isAuthRoute ? { type: "allow" } : { type: "redirect", href: "/sign-in" };
-  }
-
-  if (isAuthRoute) {
     return {
-      type: "redirect",
-      href: onboardingComplete ? "/(tabs)" : "/onboarding",
+      isReady: false,
+      canAccessSignIn: false,
+      canAccessOnboarding: false,
+      canAccessApp: false,
     };
   }
 
-  if (!onboardingComplete && !isOnboardingRoute) {
-    return { type: "redirect", href: "/onboarding" };
-  }
-
-  if (onboardingComplete && isOnboardingRoute) {
-    return { type: "redirect", href: "/(tabs)" };
-  }
-
-  return { type: "allow" };
+  return {
+    isReady: true,
+    canAccessSignIn: !isSignedIn,
+    canAccessOnboarding: isSignedIn && !onboardingComplete,
+    canAccessApp: isSignedIn && onboardingComplete,
+  };
 }

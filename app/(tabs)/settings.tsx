@@ -1402,7 +1402,7 @@ export default function SettingsScreen() {
           try {
             await signOut();
             setShowSignOutModal(false);
-            router.replace("/");
+            router.replace("/sign-in");
           } catch {
             setShowSignOutModal(false);
             Alert.alert("Couldn't sign out", "Please try again.");

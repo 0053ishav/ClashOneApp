@@ -1,124 +1,74 @@
-import { resolveAuthRoute } from "./authRoutePolicy";
+import { resolveAuthRouteAccess } from "./authRoutePolicy";
 
-describe("resolveAuthRoute", () => {
-  it("waits until Clerk restores the session", () => {
+describe("resolveAuthRouteAccess", () => {
+  it("keeps all routes unavailable until Clerk restores the session", () => {
     expect(
-      resolveAuthRoute({
+      resolveAuthRouteAccess({
         isLoaded: false,
         isSignedIn: false,
-        segments: ["(tabs)", "index"],
         onboardingComplete: true,
       }),
-    ).toEqual({ type: "wait" });
+    ).toEqual({
+      isReady: false,
+      canAccessSignIn: false,
+      canAccessOnboarding: false,
+      canAccessApp: false,
+    });
   });
 
-  it("redirects signed-out users from the unresolved root route to sign-in", () => {
+  it("allows only sign-in for signed-out users", () => {
     expect(
-      resolveAuthRoute({
+      resolveAuthRouteAccess({
         isLoaded: true,
         isSignedIn: false,
-        segments: [],
         onboardingComplete: true,
       }),
-    ).toEqual({ type: "redirect", href: "/sign-in" });
+    ).toEqual({
+      isReady: true,
+      canAccessSignIn: true,
+      canAccessOnboarding: false,
+      canAccessApp: false,
+    });
   });
 
-  it("allows signed-out users to access only the sign-in route", () => {
+  it("allows only onboarding for a signed-in user who has not completed setup", () => {
     expect(
-      resolveAuthRoute({
+      resolveAuthRouteAccess({
         isLoaded: true,
-        isSignedIn: false,
-        segments: ["sign-in"],
+        isSignedIn: true,
         onboardingComplete: false,
       }),
-    ).toEqual({ type: "allow" });
+    ).toEqual({
+      isReady: true,
+      canAccessSignIn: false,
+      canAccessOnboarding: true,
+      canAccessApp: false,
+    });
+  });
 
+  it("allows the app and disables auth routes for returning users", () => {
     expect(
-      resolveAuthRoute({
+      resolveAuthRouteAccess({
         isLoaded: true,
-        isSignedIn: false,
-        segments: ["(tabs)", "index"],
+        isSignedIn: true,
         onboardingComplete: true,
       }),
-    ).toEqual({ type: "redirect", href: "/sign-in" });
+    ).toEqual({
+      isReady: true,
+      canAccessSignIn: false,
+      canAccessOnboarding: false,
+      canAccessApp: true,
+    });
   });
 
-  it("sends a new signed-in user through onboarding", () => {
-    expect(
-      resolveAuthRoute({
-        isLoaded: true,
-        isSignedIn: true,
-        segments: ["sign-in"],
-        onboardingComplete: false,
-      }),
-    ).toEqual({ type: "redirect", href: "/onboarding" });
-  });
+  it("keeps app routes locked when the user signs out", () => {
+    const signedOutAccess = resolveAuthRouteAccess({
+      isLoaded: true,
+      isSignedIn: false,
+      onboardingComplete: true,
+    });
 
-  it("sends a returning signed-in user to the dashboard", () => {
-    expect(
-      resolveAuthRoute({
-        isLoaded: true,
-        isSignedIn: true,
-        segments: ["sign-in"],
-        onboardingComplete: true,
-      }),
-    ).toEqual({ type: "redirect", href: "/(tabs)" });
-  });
-
-  it("allows the initial root route for a returning signed-in user", () => {
-    expect(
-      resolveAuthRoute({
-        isLoaded: true,
-        isSignedIn: true,
-        segments: [],
-        onboardingComplete: true,
-      }),
-    ).toEqual({ type: "allow" });
-  });
-
-  it("sends a new signed-in user from the initial root route through onboarding", () => {
-    expect(
-      resolveAuthRoute({
-        isLoaded: true,
-        isSignedIn: true,
-        segments: [],
-        onboardingComplete: false,
-      }),
-    ).toEqual({ type: "redirect", href: "/onboarding" });
-  });
-
-  it("allows signed-in users to complete onboarding", () => {
-    expect(
-      resolveAuthRoute({
-        isLoaded: true,
-        isSignedIn: true,
-        segments: ["onboarding"],
-        onboardingComplete: false,
-      }),
-    ).toEqual({ type: "allow" });
-  });
-
-  it("redirects completed users away from onboarding", () => {
-    expect(
-      resolveAuthRoute({
-        isLoaded: true,
-        isSignedIn: true,
-        segments: ["onboarding"],
-        onboardingComplete: true,
-      }),
-    ).toEqual({ type: "redirect", href: "/(tabs)" });
-  });
-
-  it("allows signed-in users to access protected setup and app routes", () => {
-    for (const segments of [["add-account"], ["(tabs)", "settings"], ["privacy"]]) {
-      expect(
-        resolveAuthRoute({
-          isLoaded: true,
-          isSignedIn: true,
-          segments,
-          onboardingComplete: true,
-        }),
-      ).toEqual({ type: "allow" });
-    }
+    expect(signedOutAccess.canAccessApp).toBe(false);
+    expect(signedOutAccess.canAccessOnboarding).toBe(false);
   });
 });

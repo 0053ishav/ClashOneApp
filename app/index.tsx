@@ -42,7 +42,6 @@ export default function IndexScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-
   const handleCreateAccount = async () => {
     if (!signUp || isSubmitting) return;
 
@@ -167,7 +166,11 @@ export default function IndexScreen() {
 
           <Text style={styles.eyebrow}>STRNGE LABS</Text>
           <Text style={styles.title}>
-            {step === "verification" ? "Verify your email" : authMode === "sign-up" ? "Create your account" : "Welcome back"}
+            {step === "verification"
+              ? "Verify your email"
+              : authMode === "sign-up"
+                ? "Create your account"
+                : "Welcome back"}
           </Text>
           <Text style={styles.subtitle}>
             {step === "verification"
@@ -195,9 +198,11 @@ export default function IndexScreen() {
               <Text style={styles.label}>Password</Text>
               <TextInput
                 autoCapitalize="none"
-                autoComplete={authMode === "sign-in" ? "current-password" : "new-password"}
+                autoComplete={
+                  authMode === "sign-in" ? "current-password" : "new-password"
+                }
                 onChangeText={setPassword}
-                placeholder="Create a password"
+                placeholder={authMode === "sign-in" ? "Enter your password" : "Create a password"}
                 placeholderTextColor={colors.muted}
                 secureTextEntry
                 style={styles.input}

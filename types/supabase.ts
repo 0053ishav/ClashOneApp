@@ -7,6 +7,9 @@ export type Json =
   | Json[];
 
 export type Database = {
+  __InternalSupabase: {
+    PostgrestVersion: "17.1";
+  };
   public: {
     Tables: {
       player_accounts: {

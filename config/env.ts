@@ -25,4 +25,8 @@ export const ENV = {
     POSTHOG: process.env.EXPO_PUBLIC_POSTHOG_KEY || "",
     CLERK_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY || "",
   },
+  SUPABASE: {
+    URL: process.env.EXPO_PUBLIC_SUPABASE_URL || "",
+    PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "",
+  },
 };

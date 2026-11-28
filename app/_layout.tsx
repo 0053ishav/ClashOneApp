@@ -32,6 +32,8 @@ import { initWidgetManager } from "@/utils/widget/widgetManager";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import * as Sentry from "@sentry/react-native";
+import { ClerkProvider } from "@clerk/expo";
+import { tokenCache } from "@clerk/expo/token-cache";
 import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import * as Notifications from "expo-notifications";
@@ -99,7 +101,7 @@ type BootError = {
   error: unknown;
 };
 
-export default Sentry.wrap(function RootLayout() {
+function RootLayoutContent() {
   const colors = useHomeColors();
   const colorScheme = useThemeStore((state) => state.colorScheme);
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -623,7 +625,25 @@ Update now for the best experience.`}
       </BottomSheetModalProvider>
     </GestureHandlerRootView>
   );
-});
+}
+
+const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
+
+if (!publishableKey) {
+  throw new Error(
+    "Missing EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY. Add your Clerk Publishable Key to the project environment.",
+  );
+}
+
+function RootLayout() {
+  return (
+    <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+      <RootLayoutContent />
+    </ClerkProvider>
+  );
+}
+
+export default Sentry.wrap(RootLayout);
 
 /**
  * Last-resort UI for render errors in the route tree.

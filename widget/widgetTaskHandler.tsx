@@ -1,5 +1,6 @@
 import { initDatabase } from "@/db/initDatabase";
 import { getAccounts } from "@/services/accountService";
+import { restoreLocalOwnerContext } from "@/services/authenticatedOwnerContext";
 import { hydrateEntities } from "@/services/cdnEntities";
 import { getActiveAccount } from "@/storage/activeAccount";
 import { getWidgetPrefs } from "@/storage/widgetPrefs";
@@ -56,6 +57,11 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
     ) {
       return;
     }
+
+    // A headless widget runtime has no React/Clerk provider; restore only the
+    // last owner partition that the authenticated app persisted. Sign-out
+    // clears this binding, so no private village is read while signed out.
+    if (!restoreLocalOwnerContext()) return;
 
     // Widget tasks can run before the foreground app has initialized SQLite.
     await initDatabase();

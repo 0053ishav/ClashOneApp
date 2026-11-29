@@ -5,6 +5,7 @@ jest.mock("@/db/database", () => ({
 import { getDB } from "@/db/database";
 import { deleteClashOneAccountData } from "@/services/accountDeletionService";
 import {
+  captureAuthenticatedOwnerContext,
   clearAuthenticatedOwnerId,
   setAuthenticatedOwnerId,
 } from "@/services/authenticatedOwnerContext";
@@ -44,8 +45,7 @@ describe("deleteClashOneAccountData", () => {
     ]);
 
     setAuthenticatedOwnerId("user_alpha");
-    const ownerContext = require("@/services/authenticatedOwnerContext")
-      .captureAuthenticatedOwnerContext();
+    const ownerContext = captureAuthenticatedOwnerContext();
 
     await deleteClashOneAccountData(client, ownerContext);
 

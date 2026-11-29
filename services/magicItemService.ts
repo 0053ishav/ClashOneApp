@@ -112,8 +112,8 @@ export async function getMagicItemInventory(
 export async function getMagicItemQuantity(
   accountTag: string,
   itemId: string,
+  ownerUserId: ClerkUserId = requireAuthenticatedOwnerId(),
 ): Promise<number> {
-  const ownerUserId = requireAuthenticatedOwnerId();
 
   assertAccountAndItem(accountTag, itemId);
   const db = await getInitializedDB();
@@ -168,7 +168,7 @@ export async function addMagicItem(
      DO UPDATE SET quantity = magic_item_inventory.quantity + excluded.quantity`,
     [ownerUserId, accountTag, itemId, quantity],
   );
-  return getMagicItemQuantity(accountTag, itemId);
+  return getMagicItemQuantity(accountTag, itemId, ownerUserId);
 }
 
 /**
@@ -307,8 +307,8 @@ export async function getMagicItemUsageCount(accountTag: string): Promise<number
 /** Read timed effects for one account, including expired records for reconciliation. */
 export async function getActiveMagicEffects(
   accountTag: string,
+  ownerUserId: ClerkUserId = requireAuthenticatedOwnerId(),
 ): Promise<ActiveMagicEffect[]> {
-  const ownerUserId = requireAuthenticatedOwnerId();
 
   assertNonEmpty(accountTag, "account_tag");
 
@@ -379,8 +379,8 @@ export async function removeActiveMagicEffect(
 export async function removeExpiredMagicEffects(
   accountTag: string,
   now = Date.now(),
+  ownerUserId: ClerkUserId = requireAuthenticatedOwnerId(),
 ): Promise<number> {
-  const ownerUserId = requireAuthenticatedOwnerId();
 
   assertNonEmpty(accountTag, "account_tag");
   const db = await getInitializedDB();
@@ -402,7 +402,7 @@ export async function pruneExpiredMagicEffects(
 
   const db = await getInitializedDB();
   if (accountTag) {
-    await removeExpiredMagicEffects(accountTag, now);
+    await removeExpiredMagicEffects(accountTag, now, ownerUserId);
     return;
   }
 

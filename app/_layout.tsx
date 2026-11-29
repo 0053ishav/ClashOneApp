@@ -119,15 +119,24 @@ function RootLayoutContent() {
   // Signed-out/restoring sessions deliberately leave repositories unavailable.
   useLayoutEffect(() => {
     if (!isAuthLoaded) {
+      // Keep the last local partition while Clerk restores the session.
+      // Protected routes remain hidden until restoration completes.
       clearAuthenticatedOwnerId(undefined, false);
-      useAccountStore.getState().resetForOwner(null);
       return;
     }
 
     if (!isSignedIn || !userId) {
       clearAuthenticatedOwnerId();
       useAccountStore.getState().resetForOwner(null);
+      void Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
       return;
+    }
+
+    const previousOwnerId = useAccountStore.getState().ownerUserId;
+    if (previousOwnerId && previousOwnerId !== userId) {
+      // Notifications contain account-specific upgrade details. Remove the
+      // previous owner's schedule before the next owner's bootstrap reschedules.
+      void Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
     }
 
     setAuthenticatedOwnerId(userId);

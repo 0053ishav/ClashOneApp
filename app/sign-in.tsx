@@ -1,8 +1,11 @@
-import { useAuth, useSignIn, useSignUp } from "@clerk/expo";
-import { useState } from "react";
+import { useAuth, useClerk, useSignIn, useSignUp, useSSO, useUser } from "@clerk/expo";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import * as WebBrowser from "expo-web-browser";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -11,11 +14,24 @@ import {
   Text,
   TextInput,
   View,
+  type ImageSourcePropType,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-type SignUpStep = "credentials" | "verification";
+WebBrowser.maybeCompleteAuthSession();
+
+// Replace null with require("@/assets/images/auth-background.png") after adding
+// the final artwork. The fallback keeps the screen polished before artwork exists.
+const AUTH_BACKGROUND_IMAGE: ImageSourcePropType | null = null;
+
 type AuthMode = "sign-in" | "sign-up";
+type AuthStep =
+  | "credentials"
+  | "verification"
+  | "reset-code"
+  | "reset-password";
+
+type SocialStrategy = "oauth_google" | "oauth_discord";
 
 function getErrorMessage(error: unknown): string {
   if (
@@ -30,28 +46,74 @@ function getErrorMessage(error: unknown): string {
   return "Something went wrong. Please try again.";
 }
 
+function isOAuthCancellation(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { code?: string; message?: string };
+  return (
+    candidate.code === "ERR_REQUEST_CANCELED" ||
+    candidate.code === "SIGN_IN_CANCELLED" ||
+    candidate.code === "DISMISS" ||
+    candidate.code === "-5" ||
+    candidate.message?.toLowerCase().includes("cancel") === true
+  );
+}
+
 export default function SignInScreen() {
-  const { isLoaded } = useAuth();
-  const { mode } = useLocalSearchParams<{ mode?: string }>();
-  const router = useRouter();
+  const { isLoaded, isSignedIn } = useAuth();
+  const { user } = useUser();
+  const { signOut } = useClerk();
   const { signIn } = useSignIn();
   const { signUp } = useSignUp();
+  const { startSSOFlow } = useSSO();
+  const { mode } = useLocalSearchParams<{ mode?: string }>();
+  const router = useRouter();
 
-  const [authMode, setAuthMode] = useState<AuthMode>(mode === "sign-in" ? "sign-in" : "sign-up");
-  const [step, setStep] = useState<SignUpStep>("credentials");
+  const [authMode, setAuthMode] = useState<AuthMode>(
+    mode === "sign-in" ? "sign-in" : "sign-up",
+  );
+  const [step, setStep] = useState<AuthStep>("credentials");
   const [emailAddress, setEmailAddress] = useState("");
   const [password, setPassword] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
+  const [resetCode, setResetCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (mode === "sign-in" || mode === "sign-up") {
+      setAuthMode(mode);
+      setStep("credentials");
+      setErrorMessage(null);
+      setNoticeMessage(null);
+    }
+  }, [mode]);
+
+  const finishAuthentication = () => {
+    router.replace("/(tabs)");
+  };
+
+  // Clerk single-session instances reject a second sign-in while a session is
+  // active. Explicitly end that session first, then start the new login flow.
+  // This is account replacement, not simultaneous multi-session support.
+  const prepareForDifferentAccount = async () => {
+    if (isSignedIn) {
+      await signOut();
+    }
+  };
 
   const handleCreateAccount = async () => {
     if (!signUp || isSubmitting) return;
 
     setErrorMessage(null);
+    setNoticeMessage(null);
     setIsSubmitting(true);
 
     try {
+      await prepareForDifferentAccount();
       const { error } = await signUp.password({
         emailAddress: emailAddress.trim(),
         password,
@@ -71,6 +133,7 @@ export default function SignInScreen() {
       }
 
       setStep("verification");
+      setNoticeMessage("Check your inbox for the verification code.");
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
     } finally {
@@ -82,9 +145,11 @@ export default function SignInScreen() {
     if (!signIn || isSubmitting) return;
 
     setErrorMessage(null);
+    setNoticeMessage(null);
     setIsSubmitting(true);
 
     try {
+      await prepareForDifferentAccount();
       const { error } = await signIn.password({
         emailAddress: emailAddress.trim(),
         password,
@@ -98,14 +163,19 @@ export default function SignInScreen() {
       if (signIn.status !== "complete") {
         setErrorMessage(
           signIn.status === "needs_second_factor"
-            ? "Your account requires an additional verification step. Contact support to finish signing in."
-            : "Clerk requires an authentication step that this sign-in screen does not support yet.",
+            ? "This account requires an additional verification step. Use the verification option sent by Clerk or contact support."
+            : "Clerk requires another authentication step that is not available in this flow yet.",
         );
         return;
       }
 
-      await signIn.finalize();
-      router.replace("/(tabs)");
+      const { error: finalizeError } = await signIn.finalize();
+      if (finalizeError) {
+        setErrorMessage(finalizeError.message);
+        return;
+      }
+
+      finishAuthentication();
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
     } finally {
@@ -113,17 +183,11 @@ export default function SignInScreen() {
     }
   };
 
-  const switchAuthMode = (nextMode: AuthMode) => {
-    setAuthMode(nextMode);
-    setStep("credentials");
-    setVerificationCode("");
-    setErrorMessage(null);
-  };
-
   const handleVerifyEmail = async () => {
     if (!signUp || isSubmitting) return;
 
     setErrorMessage(null);
+    setNoticeMessage(null);
     setIsSubmitting(true);
 
     try {
@@ -136,13 +200,197 @@ export default function SignInScreen() {
         return;
       }
 
-      await signUp.finalize();
-      router.replace("/(tabs)");
+      if (signUp.status !== "complete") {
+        setErrorMessage("Email verification is not complete yet. Please try again.");
+        return;
+      }
+
+      const { error: finalizeError } = await signUp.finalize();
+      if (finalizeError) {
+        setErrorMessage(finalizeError.message);
+        return;
+      }
+
+      finishAuthentication();
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSendResetCode = async () => {
+    if (!signIn || isSubmitting || !emailAddress.trim()) return;
+
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setIsSubmitting(true);
+
+    try {
+      await prepareForDifferentAccount();
+      const { error: createError } = await signIn.create({
+        identifier: emailAddress.trim(),
+      });
+      if (createError) {
+        setErrorMessage(createError.message);
+        return;
+      }
+
+      const { error } = await signIn.resetPasswordEmailCode.sendCode();
+      if (error) {
+        setErrorMessage(error.message);
+        return;
+      }
+
+      setStep("reset-code");
+      setNoticeMessage("A password reset code has been sent to your email.");
+    } catch (error) {
+      setErrorMessage(getErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleVerifyResetCode = async () => {
+    if (!signIn || isSubmitting) return;
+
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setIsSubmitting(true);
+
+    try {
+      const { error } = await signIn.resetPasswordEmailCode.verifyCode({
+        code: resetCode.trim(),
+      });
+      if (error) {
+        setErrorMessage(error.message);
+        return;
+      }
+
+      setStep("reset-password");
+      setNoticeMessage("Create a new password for your account.");
+    } catch (error) {
+      setErrorMessage(getErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSaveNewPassword = async () => {
+    if (!signIn || isSubmitting) return;
+
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setIsSubmitting(true);
+
+    try {
+      const { error } = await signIn.resetPasswordEmailCode.submitPassword({
+        password: newPassword,
+      });
+      if (error) {
+        setErrorMessage(error.message);
+        return;
+      }
+
+      if (signIn.status !== "complete") {
+        setErrorMessage("Your password was not updated. Please try again.");
+        return;
+      }
+
+      const { error: finalizeError } = await signIn.finalize();
+      if (finalizeError) {
+        setErrorMessage(finalizeError.message);
+        return;
+      }
+
+      finishAuthentication();
+    } catch (error) {
+      setErrorMessage(getErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSocialSignIn = async (strategy: SocialStrategy) => {
+    if (isSubmitting) return;
+
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setIsSubmitting(true);
+
+    try {
+      await prepareForDifferentAccount();
+      const { createdSessionId, setActive } = await startSSOFlow({
+        strategy,
+        redirectUrl: "clashone://sign-in",
+        redirectCallbackUrl: "clashone://sign-in",
+      });
+
+      if (!createdSessionId || !setActive) {
+        setErrorMessage("The sign-in provider did not complete authentication. Please try again.");
+        return;
+      }
+
+      await setActive({ session: createdSessionId });
+      finishAuthentication();
+    } catch (error) {
+      if (!isOAuthCancellation(error)) {
+        setErrorMessage(getErrorMessage(error));
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const switchAuthMode = (nextMode: AuthMode) => {
+    setAuthMode(nextMode);
+    setStep("credentials");
+    setVerificationCode("");
+    setResetCode("");
+    setNewPassword("");
+    setErrorMessage(null);
+    setNoticeMessage(null);
+  };
+
+  const goBackToCredentials = () => {
+    setStep("credentials");
+    setResetCode("");
+    setNewPassword("");
+    setVerificationCode("");
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    void signIn?.reset();
+  };
+
+  const submitLabel =
+    step === "verification"
+      ? "Verify email"
+      : step === "reset-code"
+        ? "Verify code"
+        : step === "reset-password"
+          ? "Update password"
+          : authMode === "sign-in"
+            ? "Sign in"
+            : "Create account";
+
+  const isSubmitDisabled =
+    isSubmitting ||
+    (step === "credentials"
+      ? !emailAddress.trim() ||
+        !password ||
+        (authMode === "sign-up" && password.length < 8)
+      : step === "verification"
+        ? !verificationCode.trim()
+        : step === "reset-code"
+          ? !resetCode.trim()
+          : newPassword.length < 8);
+
+  const handleSubmit = () => {
+    if (step === "verification") return void handleVerifyEmail();
+    if (step === "reset-code") return void handleVerifyResetCode();
+    if (step === "reset-password") return void handleSaveNewPassword();
+    if (authMode === "sign-in") return void handleSignIn();
+    return void handleCreateAccount();
   };
 
   if (!isLoaded) {
@@ -153,279 +401,655 @@ export default function SignInScreen() {
     );
   }
 
+  const isRecoveryFlow = step === "reset-code" || step === "reset-password";
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.flex}
-      >
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
+    <View style={styles.screen}>
+      {AUTH_BACKGROUND_IMAGE ? (
+        <ImageBackground
+          source={AUTH_BACKGROUND_IMAGE}
+          resizeMode="cover"
+          style={StyleSheet.absoluteFill}
         >
-          <View style={styles.brandMark}>
-            <Text style={styles.brandMarkText}>C</Text>
-          </View>
+          <View style={styles.imageScrim} />
+        </ImageBackground>
+      ) : (
+        <View pointerEvents="none" style={styles.backgroundPlaceholder}>
+          <View style={styles.backgroundGlowTop} />
+          <View style={styles.backgroundGlowBottom} />
+          <View style={styles.backgroundGrid} />
+        </View>
+      )}
 
-          <Text style={styles.eyebrow}>STRNGE LABS</Text>
-          <Text style={styles.title}>
-            {step === "verification"
-              ? "Verify your email"
-              : authMode === "sign-up"
-                ? "Create your account"
-                : "Welcome back"}
-          </Text>
-          <Text style={styles.subtitle}>
-            {step === "verification"
-              ? `We sent a verification code to ${emailAddress.trim()}.`
-              : authMode === "sign-up"
-                ? "Save your Clash One progress and access your village from your account."
-                : "Sign in to continue tracking your Clash of Clans progress."}
-          </Text>
-
-          {step === "credentials" ? (
-            <>
-              <Text style={styles.label}>Email address</Text>
-              <TextInput
-                autoCapitalize="none"
-                autoComplete="email"
-                autoCorrect={false}
-                keyboardType="email-address"
-                onChangeText={setEmailAddress}
-                placeholder="you@example.com"
-                placeholderTextColor={colors.muted}
-                style={styles.input}
-                value={emailAddress}
-              />
-
-              <Text style={styles.label}>Password</Text>
-              <TextInput
-                autoCapitalize="none"
-                autoComplete={
-                  authMode === "sign-in" ? "current-password" : "new-password"
-                }
-                onChangeText={setPassword}
-                placeholder={authMode === "sign-in" ? "Enter your password" : "Create a password"}
-                placeholderTextColor={colors.muted}
-                secureTextEntry
-                style={styles.input}
-                value={password}
-              />
-            </>
-          ) : (
-            <>
-              <Text style={styles.label}>Verification code</Text>
-              <TextInput
-                autoComplete="one-time-code"
-                keyboardType="number-pad"
-                onChangeText={setVerificationCode}
-                placeholder="Enter the code from your email"
-                placeholderTextColor={colors.muted}
-                style={styles.input}
-                value={verificationCode}
-              />
-            </>
-          )}
-
-          {errorMessage ? (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {errorMessage}
-            </Text>
-          ) : null}
-
-          <Pressable
-            accessibilityRole="button"
-            disabled={
-              isSubmitting ||
-              (step === "credentials"
-                ? !emailAddress.trim() || !password
-                : !verificationCode.trim())
-            }
-            onPress={
-              step === "verification"
-                ? handleVerifyEmail
-                : authMode === "sign-in"
-                  ? handleSignIn
-                  : handleCreateAccount
-            }
-            style={({ pressed }) => [
-              styles.primaryButton,
-              pressed && styles.primaryButtonPressed,
-              (isSubmitting ||
-                (step === "credentials"
-                  ? !emailAddress.trim() || !password
-                  : !verificationCode.trim())) &&
-                styles.primaryButtonDisabled,
-            ]}
+      <SafeAreaView style={styles.safeArea}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.flex}
+        >
+          <ScrollView
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
           >
-            {isSubmitting ? (
-              <ActivityIndicator color={colors.navy} />
-            ) : (
-              <Text style={styles.primaryButtonText}>
+            <View style={styles.brandHeader}>
+              <View style={styles.brandMark}>
+                <Text style={styles.brandMarkText}>C</Text>
+              </View>
+              <Text style={styles.brandName}>CLASH ONE</Text>
+              <Text style={styles.brandCaption}>YOUR VILLAGE. YOUR PROGRESS.</Text>
+            </View>
+
+            <View style={styles.authCard}>
+              <View style={styles.cardTopLine} />
+              {isSignedIn && step === "credentials" && (
+                <View style={styles.accountNotice}>
+                  <Ionicons name="swap-horizontal" size={18} color={colors.gold} />
+                  <View style={styles.accountNoticeCopy}>
+                    <Text style={styles.accountNoticeTitle}>Switching login account</Text>
+                    <Text style={styles.accountNoticeText}>
+                      Currently signed in as {user?.primaryEmailAddress?.emailAddress ?? "your existing account"}.
+                      Signing in below will replace this session on this device.
+                    </Text>
+                  </View>
+                </View>
+              )}
+
+              <Text style={styles.eyebrow}>
                 {step === "verification"
-                  ? "Verify email"
-                  : authMode === "sign-in"
-                    ? "Sign in"
-                    : "Create account"}
+                  ? "SECURE YOUR ACCOUNT"
+                  : isRecoveryFlow
+                    ? "ACCOUNT RECOVERY"
+                    : authMode === "sign-up"
+                      ? "JOIN THE CLAN"
+                      : "WELCOME BACK"}
               </Text>
-            )}
-          </Pressable>
-
-          {step === "credentials" ? (
-            <Pressable
-              accessibilityRole="button"
-              disabled={isSubmitting}
-              onPress={() =>
-                switchAuthMode(authMode === "sign-in" ? "sign-up" : "sign-in")
-              }
-              style={styles.secondaryButton}
-            >
-              <Text style={styles.secondaryButtonText}>
-                {authMode === "sign-in"
-                  ? "New to Clash One? Create an account"
-                  : "Already have an account? Sign in"}
+              <Text style={styles.title}>
+                {step === "verification"
+                  ? "Verify your email"
+                  : step === "reset-code"
+                    ? "Check your email"
+                    : step === "reset-password"
+                      ? "Create a new password"
+                      : authMode === "sign-up"
+                        ? "Create your account"
+                        : "Good to see you"}
               </Text>
-            </Pressable>
-          ) : null}
+              <Text style={styles.subtitle}>
+                {step === "verification"
+                  ? `Enter the verification code sent to ${emailAddress.trim()}.`
+                  : step === "reset-code"
+                    ? `We sent a password reset code to ${emailAddress.trim()}.`
+                    : step === "reset-password"
+                      ? "Choose a strong password you have not used before."
+                      : authMode === "sign-up"
+                        ? "Track every upgrade, plan your progression, and keep your villages in sync."
+                        : "Sign in to pick up right where your village left off."}
+              </Text>
 
-          {step === "verification" ? (
-            <Pressable
-              accessibilityRole="button"
-              disabled={isSubmitting}
-              onPress={() => {
-                setErrorMessage(null);
-                setStep("credentials");
-              }}
-              style={styles.secondaryButton}
-            >
-              <Text style={styles.secondaryButtonText}>Back to account details</Text>
-            </Pressable>
-          ) : null}
+              {step === "credentials" ? (
+                <>
+                  {authMode === "sign-up" && (
+                    <View style={styles.benefitRow}>
+                      <View style={styles.benefitItem}>
+                        <Ionicons name="cloud-done-outline" size={14} color={colors.gold} />
+                        <Text style={styles.benefitText}>Cloud sync</Text>
+                      </View>
+                      <View style={styles.benefitItem}>
+                        <Ionicons name="time-outline" size={14} color={colors.gold} />
+                        <Text style={styles.benefitText}>Upgrade tracking</Text>
+                      </View>
+                    </View>
+                  )}
 
-          <Text style={styles.footer}>
-            By continuing, you agree to use Clash One responsibly and keep your
-            account credentials secure.
-          </Text>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+                  <Text style={styles.label}>Email address</Text>
+                  <View style={styles.inputShell}>
+                    <Ionicons name="mail-outline" size={18} color={colors.muted} />
+                    <TextInput
+                      autoCapitalize="none"
+                      autoComplete="email"
+                      autoCorrect={false}
+                      editable={!isSubmitting}
+                      keyboardType="email-address"
+                      onChangeText={setEmailAddress}
+                      placeholder="you@example.com"
+                      placeholderTextColor={colors.muted}
+                      returnKeyType="next"
+                      style={styles.input}
+                      value={emailAddress}
+                    />
+                  </View>
+
+                  <View style={styles.passwordLabelRow}>
+                    <Text style={styles.label}>Password</Text>
+                    {authMode === "sign-in" && (
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={isSubmitting}
+                        onPress={() => {
+                          setErrorMessage(null);
+                          setNoticeMessage(null);
+                          if (!emailAddress.trim()) {
+                            setErrorMessage("Enter your email address first.");
+                            return;
+                          }
+                          void handleSendResetCode();
+                        }}
+                        hitSlop={8}
+                      >
+                        <Text style={styles.forgotPassword}>Forgot password?</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                  <View style={styles.inputShell}>
+                    <Ionicons name="lock-closed-outline" size={18} color={colors.muted} />
+                    <TextInput
+                      autoCapitalize="none"
+                      autoComplete={authMode === "sign-in" ? "current-password" : "new-password"}
+                      editable={!isSubmitting}
+                      onChangeText={setPassword}
+                      onSubmitEditing={handleSubmit}
+                      placeholder={authMode === "sign-in" ? "Enter your password" : "At least 8 characters"}
+                      placeholderTextColor={colors.muted}
+                      returnKeyType="done"
+                      secureTextEntry={!showPassword}
+                      style={styles.input}
+                      value={password}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                      onPress={() => setShowPassword((visible) => !visible)}
+                      hitSlop={10}
+                      style={styles.eyeButton}
+                    >
+                      <Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={19} color={colors.muted} />
+                    </Pressable>
+                  </View>
+                  {authMode === "sign-up" && (
+                    <Text style={styles.helperText}>Use at least 8 characters.</Text>
+                  )}
+                </>
+              ) : step === "verification" || step === "reset-code" ? (
+                <>
+                  <Text style={styles.label}>Email verification code</Text>
+                  <View style={styles.inputShell}>
+                    <Ionicons name="keypad-outline" size={18} color={colors.muted} />
+                    <TextInput
+                      autoComplete="one-time-code"
+                      autoFocus
+                      editable={!isSubmitting}
+                      keyboardType="number-pad"
+                      onChangeText={step === "verification" ? setVerificationCode : setResetCode}
+                      placeholder="Enter 6-digit code"
+                      placeholderTextColor={colors.muted}
+                      style={styles.input}
+                      value={step === "verification" ? verificationCode : resetCode}
+                    />
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={isSubmitting}
+                    onPress={goBackToCredentials}
+                    style={styles.inlineBackButton}
+                  >
+                    <Ionicons name="arrow-back" size={14} color={colors.muted} />
+                    <Text style={styles.inlineBackText}>Change email or go back</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.label}>New password</Text>
+                  <View style={styles.inputShell}>
+                    <Ionicons name="lock-closed-outline" size={18} color={colors.muted} />
+                    <TextInput
+                      autoCapitalize="none"
+                      autoComplete="new-password"
+                      editable={!isSubmitting}
+                      onChangeText={setNewPassword}
+                      placeholder="At least 8 characters"
+                      placeholderTextColor={colors.muted}
+                      secureTextEntry={!showNewPassword}
+                      style={styles.input}
+                      value={newPassword}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={showNewPassword ? "Hide password" : "Show password"}
+                      onPress={() => setShowNewPassword((visible) => !visible)}
+                      hitSlop={10}
+                      style={styles.eyeButton}
+                    >
+                      <Ionicons name={showNewPassword ? "eye-off-outline" : "eye-outline"} size={19} color={colors.muted} />
+                    </Pressable>
+                  </View>
+                  <Text style={styles.helperText}>Use at least 8 characters.</Text>
+                </>
+              )}
+
+              {errorMessage ? (
+                <View style={styles.messageError}>
+                  <Ionicons name="alert-circle-outline" size={17} color={colors.danger} />
+                  <Text accessibilityRole="alert" style={styles.errorText}>{errorMessage}</Text>
+                </View>
+              ) : null}
+              {noticeMessage ? (
+                <View style={styles.messageNotice}>
+                  <Ionicons name="information-circle-outline" size={17} color={colors.success} />
+                  <Text style={styles.noticeText}>{noticeMessage}</Text>
+                </View>
+              ) : null}
+
+              <Pressable
+                accessibilityRole="button"
+                disabled={isSubmitDisabled}
+                onPress={handleSubmit}
+                style={({ pressed }) => [
+                  styles.primaryButton,
+                  pressed && styles.primaryButtonPressed,
+                  isSubmitDisabled && styles.primaryButtonDisabled,
+                ]}
+              >
+                {isSubmitting ? (
+                  <ActivityIndicator color={colors.navy} />
+                ) : (
+                  <>
+                    <Text style={styles.primaryButtonText}>{submitLabel}</Text>
+                    <Ionicons name="arrow-forward" size={18} color={colors.navy} />
+                  </>
+                )}
+              </Pressable>
+
+              {step === "credentials" ? (
+                <>
+                  <View style={styles.divider}>
+                    <View style={styles.dividerLine} />
+                    <Text style={styles.dividerText}>OR CONTINUE WITH</Text>
+                    <View style={styles.dividerLine} />
+                  </View>
+
+                  <View style={styles.socialRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={isSubmitting}
+                      onPress={() => void handleSocialSignIn("oauth_google")}
+                      style={({ pressed }) => [styles.socialButton, pressed && styles.socialButtonPressed]}
+                    >
+                      <MaterialCommunityIcons name="google" size={19} color={colors.text} />
+                      <Text style={styles.socialButtonText}>Google</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={isSubmitting}
+                      onPress={() => void handleSocialSignIn("oauth_discord")}
+                      style={({ pressed }) => [styles.socialButton, pressed && styles.socialButtonPressed]}
+                    >
+                      <MaterialCommunityIcons name="discord" size={20} color={colors.text} />
+                      <Text style={styles.socialButtonText}>Discord</Text>
+                    </Pressable>
+                  </View>
+
+                  <View style={styles.modeSwitch}>
+                    <Text style={styles.modeSwitchText}>
+                      {authMode === "sign-in" ? "New to Clash One?" : "Already have an account?"}
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={isSubmitting}
+                      onPress={() => switchAuthMode(authMode === "sign-in" ? "sign-up" : "sign-in")}
+                      hitSlop={8}
+                    >
+                      <Text style={styles.modeSwitchAction}>
+                        {authMode === "sign-in" ? "Create account" : "Sign in"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={isSubmitting}
+                  onPress={goBackToCredentials}
+                  style={styles.secondaryButton}
+                >
+                  <Text style={styles.secondaryButtonText}>Back to sign in</Text>
+                </Pressable>
+              )}
+            </View>
+
+            <View style={styles.footer}>
+              <View style={styles.footerSecurity}>
+                <Ionicons name="shield-checkmark-outline" size={13} color={colors.muted} />
+                <Text style={styles.footerSecurityText}>Secure authentication powered by Clerk</Text>
+              </View>
+              <Text style={styles.footerLegal}>
+                By continuing, you agree to keep your account credentials secure.
+              </Text>
+              {isSignedIn && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.replace("/(tabs)")}
+                  style={styles.returnButton}
+                >
+                  <Text style={styles.returnButtonText}>Return to your current account</Text>
+                </Pressable>
+              )}
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const colors = {
-  navy: "#0e1c3e",
-  surface: "#17294d",
-  border: "#2b4168",
-  gold: "#fbbf24",
+  navy: "#071326",
+  navySoft: "#0b1b33",
+  surface: "#101f37",
+  surfaceRaised: "#152742",
+  border: "rgba(148, 163, 184, 0.18)",
+  gold: "#f6c453",
+  goldBright: "#ffd777",
   text: "#f8fafc",
-  muted: "#94a3b8",
-  danger: "#f87171",
+  muted: "#91a2b9",
+  danger: "#fb7185",
+  success: "#6ee7b7",
 };
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  safeArea: { flex: 1, backgroundColor: colors.navy },
+  screen: { flex: 1, backgroundColor: colors.navy },
+  safeArea: { flex: 1 },
   loadingContainer: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.navy,
   },
+  backgroundPlaceholder: {
+    ...StyleSheet.absoluteFillObject,
+    overflow: "hidden",
+    backgroundColor: colors.navy,
+  },
+  backgroundGlowTop: {
+    position: "absolute",
+    top: -180,
+    right: -120,
+    width: 420,
+    height: 420,
+    borderRadius: 210,
+    backgroundColor: "rgba(246, 196, 83, 0.12)",
+  },
+  backgroundGlowBottom: {
+    position: "absolute",
+    bottom: -260,
+    left: -150,
+    width: 480,
+    height: 480,
+    borderRadius: 240,
+    backgroundColor: "rgba(49, 91, 145, 0.24)",
+  },
+  backgroundGrid: {
+    ...StyleSheet.absoluteFillObject,
+    borderTopWidth: 1,
+    borderColor: "rgba(255,255,255,0.025)",
+    opacity: 0.6,
+  },
+  imageScrim: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(4, 12, 26, 0.78)",
+  },
   content: {
     flexGrow: 1,
     justifyContent: "center",
-    paddingHorizontal: 28,
-    paddingVertical: 40,
+    paddingHorizontal: 22,
+    paddingTop: 28,
+    paddingBottom: 30,
+  },
+  brandHeader: {
+    alignItems: "center",
+    marginBottom: 25,
   },
   brandMark: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
+    width: 54,
+    height: 54,
+    borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
-    alignSelf: "center",
     backgroundColor: colors.gold,
-    marginBottom: 22,
+    shadowColor: colors.gold,
+    shadowOpacity: 0.22,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 5,
+    marginBottom: 12,
   },
   brandMarkText: {
     color: colors.navy,
-    fontSize: 30,
+    fontSize: 31,
     fontWeight: "900",
+    letterSpacing: -2,
   },
+  brandName: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: "900",
+    letterSpacing: 3.2,
+  },
+  brandCaption: {
+    color: colors.muted,
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 2,
+    marginTop: 5,
+  },
+  authCard: {
+    width: "100%",
+    maxWidth: 460,
+    alignSelf: "center",
+    paddingHorizontal: 22,
+    paddingTop: 25,
+    paddingBottom: 20,
+    borderRadius: 23,
+    backgroundColor: "rgba(16, 31, 55, 0.96)",
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOpacity: 0.3,
+    shadowRadius: 28,
+    shadowOffset: { width: 0, height: 14 },
+    elevation: 10,
+  },
+  cardTopLine: {
+    position: "absolute",
+    top: 0,
+    left: 24,
+    right: 24,
+    height: 2,
+    backgroundColor: colors.gold,
+    opacity: 0.85,
+  },
+  accountNotice: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    padding: 12,
+    borderRadius: 13,
+    backgroundColor: "rgba(246, 196, 83, 0.09)",
+    borderWidth: 1,
+    borderColor: "rgba(246, 196, 83, 0.2)",
+    marginBottom: 20,
+  },
+  accountNoticeCopy: { flex: 1, gap: 3 },
+  accountNoticeTitle: { color: colors.goldBright, fontSize: 12, fontWeight: "800" },
+  accountNoticeText: { color: colors.muted, fontSize: 11, lineHeight: 16 },
   eyebrow: {
     color: colors.gold,
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 2,
-    textAlign: "center",
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 2.2,
   },
   title: {
     color: colors.text,
-    fontSize: 28,
+    fontSize: 27,
     fontWeight: "900",
-    textAlign: "center",
-    marginTop: 12,
+    letterSpacing: -0.7,
+    marginTop: 9,
   },
   subtitle: {
     color: colors.muted,
-    fontSize: 14,
-    lineHeight: 21,
-    textAlign: "center",
-    marginTop: 10,
-    marginBottom: 30,
-  },
-  label: {
-    color: colors.text,
     fontSize: 13,
-    fontWeight: "700",
-    marginBottom: 8,
-    marginTop: 16,
+    lineHeight: 20,
+    marginTop: 8,
+    marginBottom: 20,
   },
-  input: {
+  benefitRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 14,
+    marginBottom: 6,
+  },
+  benefitItem: { flexDirection: "row", alignItems: "center", gap: 5 },
+  benefitText: { color: colors.muted, fontSize: 10, fontWeight: "700" },
+  label: {
+    color: "#dce5f2",
+    fontSize: 12,
+    fontWeight: "800",
+    marginBottom: 8,
+    marginTop: 13,
+  },
+  passwordLabelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  forgotPassword: {
+    color: colors.gold,
+    fontSize: 11,
+    fontWeight: "800",
+    marginTop: 13,
+    marginBottom: 8,
+  },
+  inputShell: {
     minHeight: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
+    borderColor: "rgba(148, 163, 184, 0.22)",
+    backgroundColor: "rgba(5, 16, 33, 0.68)",
+  },
+  input: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 50,
     color: colors.text,
-    paddingHorizontal: 15,
-    fontSize: 15,
+    paddingVertical: 0,
+    fontSize: 14,
   },
-  error: {
-    color: colors.danger,
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 14,
-  },
-  primaryButton: {
-    minHeight: 54,
+  eyeButton: {
+    width: 32,
+    height: 40,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 14,
-    backgroundColor: colors.gold,
-    marginTop: 26,
   },
-  primaryButtonPressed: { opacity: 0.85 },
-  primaryButtonDisabled: { opacity: 0.45 },
+  helperText: {
+    color: colors.muted,
+    fontSize: 10,
+    marginTop: 7,
+  },
+  messageError: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    padding: 11,
+    borderRadius: 10,
+    backgroundColor: "rgba(251, 113, 133, 0.09)",
+    marginTop: 14,
+  },
+  errorText: { flex: 1, color: colors.danger, fontSize: 12, lineHeight: 17 },
+  messageNotice: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    padding: 11,
+    borderRadius: 10,
+    backgroundColor: "rgba(110, 231, 183, 0.08)",
+    marginTop: 14,
+  },
+  noticeText: { flex: 1, color: colors.success, fontSize: 12, lineHeight: 17 },
+  primaryButton: {
+    minHeight: 53,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    borderRadius: 13,
+    backgroundColor: colors.gold,
+    marginTop: 22,
+    shadowColor: colors.gold,
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  primaryButtonPressed: { opacity: 0.86, transform: [{ scale: 0.99 }] },
+  primaryButtonDisabled: { opacity: 0.42 },
   primaryButtonText: {
     color: colors.navy,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "900",
+    letterSpacing: 0.2,
   },
-  secondaryButton: {
+  divider: {
+    flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 18,
+    gap: 10,
+    marginVertical: 21,
   },
-  secondaryButtonText: {
-    color: colors.muted,
-    fontSize: 13,
-    fontWeight: "600",
+  dividerLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  dividerText: { color: colors.muted, fontSize: 9, fontWeight: "800", letterSpacing: 1.2 },
+  socialRow: { flexDirection: "row", gap: 10 },
+  socialButton: {
+    flex: 1,
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 9,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: "rgba(148, 163, 184, 0.24)",
+    backgroundColor: "rgba(255,255,255,0.035)",
   },
-  footer: {
-    color: colors.muted,
-    fontSize: 11,
-    lineHeight: 17,
-    textAlign: "center",
-    marginTop: 28,
+  socialButtonPressed: { backgroundColor: "rgba(255,255,255,0.09)" },
+  socialButtonText: { color: colors.text, fontSize: 12, fontWeight: "800" },
+  modeSwitch: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 23,
   },
+  modeSwitchText: { color: colors.muted, fontSize: 12 },
+  modeSwitchAction: { color: colors.gold, fontSize: 12, fontWeight: "900" },
+  inlineBackButton: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 12,
+  },
+  inlineBackText: { color: colors.muted, fontSize: 11, fontWeight: "700" },
+  secondaryButton: { alignItems: "center", paddingVertical: 17 },
+  secondaryButtonText: { color: colors.gold, fontSize: 12, fontWeight: "800" },
+  footer: { alignItems: "center", gap: 7, marginTop: 21 },
+  footerSecurity: { flexDirection: "row", alignItems: "center", gap: 6 },
+  footerSecurityText: { color: colors.muted, fontSize: 10, fontWeight: "700" },
+  footerLegal: { color: "rgba(145, 162, 185, 0.72)", fontSize: 9, textAlign: "center", lineHeight: 14 },
+  returnButton: { paddingVertical: 8 },
+  returnButtonText: { color: colors.gold, fontSize: 11, fontWeight: "800" },
 });

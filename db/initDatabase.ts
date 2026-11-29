@@ -1,7 +1,10 @@
 import { log } from "@/utils/logger";
 import * as SQLite from "expo-sqlite";
 import { getDB } from "./database";
-import { migrateV14UserOwnership } from "./migrations/v14UserOwnership";
+import {
+  getV14OwnershipSchemaState,
+  migrateV14UserOwnership,
+} from "./migrations/v14UserOwnership";
 
 async function getSchemaVersion(db: SQLite.SQLiteDatabase) {
   await db.execAsync(`
@@ -433,11 +436,15 @@ async function migrateDatabase() {
     ON magic_item_usage_events(account_player_tag, item_type, used_at);
   `);
 
-  // V14 - Partition private progression by authenticated owner and player tag.
-  if (version < 14) {
+  // V14 - The recorded version is not proof that every private table was
+  // rebuilt. Inspect the physical schema so stale v14 markers can recover.
+  const ownershipSchemaState = await getV14OwnershipSchemaState(db);
+  if (ownershipSchemaState === "legacy") {
     await migrateV14UserOwnership(db);
-    version = 14;
+  } else if (version < 14) {
+    await setSchemaVersion(db, 14);
   }
+  version = 14;
 
   // log("✅ Database ready. Version:", version);
 

@@ -4,6 +4,9 @@ import { getLastJsonSync, setLastJsonSync } from "@/storage/jsonSyncStorage";
 import { getPlayerProfile, savePlayerProfile } from "@/storage/playerProfile";
 import { getWidgetPrefs, saveWidgetPrefs } from "@/storage/widgetPrefs";
 import { getNotificationsEnabled, setNotificationsEnabled } from "@/storage/notificationConfig";
+import { getGoblinBannerDismissedUntil, setGoblinBannerDismissedUntil } from "@/storage/goblinStorage";
+import { shouldShowHammerJamBanner, setHammerJamBannerDismissedUntil } from "@/storage/hammerJamStorage";
+import { getFeatureVote, setFeatureVote } from "@/storage/notesStorage";
 import { storage } from "@/storage/mmkv";
 
 describe("owner-scoped local preferences", () => {
@@ -13,6 +16,24 @@ describe("owner-scoped local preferences", () => {
   });
 
   afterEach(() => clearAuthenticatedOwnerId());
+
+  it("isolates banner dismissals and feature votes between owners", () => {
+    const eventEndsAt = "2026-12-01T00:00:00.000Z";
+    setAuthenticatedOwnerId("user_alpha");
+    setGoblinBannerDismissedUntil(123);
+    setHammerJamBannerDismissedUntil(eventEndsAt);
+    setFeatureVote("upgrade_planner", "like");
+
+    setAuthenticatedOwnerId("user_beta");
+    expect(getGoblinBannerDismissedUntil()).toBeNull();
+    expect(shouldShowHammerJamBanner(eventEndsAt)).toBe(true);
+    expect(getFeatureVote("upgrade_planner")).toBeNull();
+
+    setAuthenticatedOwnerId("user_alpha");
+    expect(getGoblinBannerDismissedUntil()).toBe(123);
+    expect(shouldShowHammerJamBanner(eventEndsAt)).toBe(false);
+    expect(getFeatureVote("upgrade_planner")).toBe("like");
+  });
 
   it("keeps active village, profile, widget preference, and sync timestamp isolated for the same player tag", () => {
     setAuthenticatedOwnerId("user_alpha");

@@ -1,5 +1,6 @@
 import { useAuth, useClerk, useSignIn, useSignUp, useSSO, useUser } from "@clerk/expo";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import * as AuthSession from "expo-auth-session";
 import * as WebBrowser from "expo-web-browser";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -322,8 +323,10 @@ export default function SignInScreen() {
       await prepareForDifferentAccount();
       const { createdSessionId, setActive } = await startSSOFlow({
         strategy,
-        redirectUrl: "clashone://sign-in",
-        redirectCallbackUrl: "clashone://sign-in",
+        redirectUrl: AuthSession.makeRedirectUri({
+          scheme: "clashone",
+          path: "sign-in",
+        }),
       });
 
       if (!createdSessionId || !setActive) {

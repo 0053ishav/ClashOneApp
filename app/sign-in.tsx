@@ -1,6 +1,6 @@
 import { useAuth, useSignIn, useSignUp } from "@clerk/expo";
 import { useState } from "react";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -33,6 +33,7 @@ function getErrorMessage(error: unknown): string {
 export default function SignInScreen() {
   const { isLoaded } = useAuth();
   const { mode } = useLocalSearchParams<{ mode?: string }>();
+  const router = useRouter();
   const { signIn } = useSignIn();
   const { signUp } = useSignUp();
 
@@ -104,7 +105,7 @@ export default function SignInScreen() {
       }
 
       await signIn.finalize();
-      // The root route policy observes Clerk's session update and routes the user.
+      router.replace("/(tabs)");
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
     } finally {
@@ -136,7 +137,7 @@ export default function SignInScreen() {
       }
 
       await signUp.finalize();
-      // The root route policy observes Clerk's session update and routes the new user.
+      router.replace("/(tabs)");
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
     } finally {

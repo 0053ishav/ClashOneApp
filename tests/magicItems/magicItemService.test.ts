@@ -2,6 +2,10 @@ jest.mock("@/db/database", () => ({
   getDB: jest.fn(),
 }));
 
+jest.mock("@/db/initDatabase", () => ({
+  initDatabase: jest.fn().mockResolvedValue(undefined),
+}));
+
 import { getDB } from "@/db/database";
 import {
   addMagicItem,

@@ -122,8 +122,12 @@ function RootLayoutContent() {
   // Signed-out/restoring sessions deliberately leave repositories unavailable.
   useLayoutEffect(() => {
     if (!isAuthLoaded || !isSessionLoaded) {
-      // No private repository access is allowed until Clerk restores a session.
+      // A session transition must not leave the previous owner's data visible
+      // while Clerk activates the next login.
       clearAuthenticatedOwnerId();
+      useAccountStore.getState().resetForOwner(null);
+      void Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
+      emitWidgetUpdate();
       return;
     }
 

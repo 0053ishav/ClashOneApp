@@ -55,6 +55,10 @@ export function ClerkAccountSection({
 
   const switchToSession = async (sessionId: string) => {
     if (sessionId === activeSession?.id || busySessionId) return;
+    if (!setActive) {
+      Alert.alert("Account switching unavailable", "Clerk is still initializing. Please try again.");
+      return;
+    }
     setBusySessionId(sessionId);
     try {
       await setActive({ session: sessionId });
@@ -78,6 +82,10 @@ export function ClerkAccountSection({
           text: "Sign out",
           style: "destructive",
           onPress: async () => {
+            if (!signOut || (isActive && remainingSession && !setActive)) {
+              Alert.alert("Account action unavailable", "Clerk is still initializing. Please try again.");
+              return;
+            }
             setBusySessionId(sessionId);
             try {
               // Keep another login active before ending the current session.

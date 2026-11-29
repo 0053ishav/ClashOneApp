@@ -370,7 +370,7 @@ export function ClerkAccountSection({
               </>
             )}
 
-            <Pressable disabled={isBusy} onPress={closeDialog} style={styles.cancelButton}>
+            <Pressable disabled={isBusy} onPress={() => closeDialog()} style={styles.cancelButton}>
               <Text style={styles.cancelText}>Close</Text>
             </Pressable>
           </View>

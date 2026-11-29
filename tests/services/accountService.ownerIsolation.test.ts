@@ -1,3 +1,11 @@
+jest.mock("@/storage/mmkv", () => ({
+  storage: {
+    getString: jest.fn(),
+    set: jest.fn(),
+    remove: jest.fn(),
+  },
+}));
+
 jest.mock("@/db/database", () => ({
   getDB: jest.fn(),
 }));

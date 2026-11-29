@@ -78,6 +78,11 @@ describe("initDatabase", () => {
     expect(executedSql).toContain("CREATE TABLE structure_instances_v14");
     expect(executedSql).toContain("CREATE TABLE planner_plans_v14");
     expect(executedSql).toContain("INSERT INTO planner_plans_v14");
+    expect(executedSql).toContain("CREATE TABLE planner_plan_items_v14");
+    expect(executedSql).toContain("INSERT INTO planner_plan_items_v14");
+    expect(executedSql).toContain("REFERENCES planner_plans_v14(owner_user_id, id, account_player_tag)");
+    expect(executedSql).toContain("DROP TABLE planner_plan_items");
+    expect(executedSql).toContain("ALTER TABLE planner_plan_items_v14 RENAME TO planner_plan_items");
     expect(executedSql).toContain("DROP TABLE planner_plans");
     expect(executedSql).toContain("ALTER TABLE planner_plans_v14 RENAME TO planner_plans");
     expect(executedSql).toContain("PRIMARY KEY (owner_user_id, id)");
@@ -196,7 +201,7 @@ describe("initDatabase", () => {
 
     // The connection was opened once successfully; only schema setup retries.
     expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
-    expect(database.getFirstAsync).toHaveBeenCalledTimes(23);
+    expect(database.getFirstAsync).toHaveBeenCalledTimes(24);
     expect(database.runAsync).toHaveBeenCalledTimes(14);
   });
 });

@@ -4,6 +4,7 @@ import {
   type AuthenticatedOwnerContext,
 } from "@/services/authenticatedOwnerContext";
 import { getDB } from "@/db/database";
+import { storage } from "@/storage/mmkv";
 
 const OWNER_PRIVATE_TABLES = [
   "planner_plan_items",

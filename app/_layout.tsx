@@ -639,7 +639,7 @@ function RootLayoutContent() {
                 headerShown: false,
               }}
             >
-              <Stack.Protected guard={routeAccess.canAccessSignIn}>
+              <Stack.Protected guard={routeAccess.canAccessSignIn || Boolean(isSignedIn)}>
                 <Stack.Screen name="sign-in" />
               </Stack.Protected>
 

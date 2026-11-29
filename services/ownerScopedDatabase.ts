@@ -1,19 +1,16 @@
 import { getDB } from "@/db/database";
 import {
-  assertAuthenticatedOwnerId,
-  requireAuthenticatedOwnerId,
+  assertAuthenticatedOwnerContext,
+  captureAuthenticatedOwnerContext,
 } from "@/services/authenticatedOwnerContext";
 
 /**
- * Open SQLite for the current Clerk owner.
- *
- * The owner is captured before the asynchronous database open and revalidated
- * afterwards so a sign-out/account switch cannot start a stale repository
- * operation against the previous session.
+ * Capture the active Clerk capability before opening SQLite, then verify that
+ * exact session is still active before a repository starts its operation.
  */
 export async function openAuthenticatedOwnerDatabase() {
-  const ownerUserId = requireAuthenticatedOwnerId();
+  const ownerContext = captureAuthenticatedOwnerContext();
   const db = await getDB();
-  assertAuthenticatedOwnerId(ownerUserId);
-  return { ownerUserId, db } as const;
+  assertAuthenticatedOwnerContext(ownerContext);
+  return { ownerContext, ownerUserId: ownerContext.ownerUserId, db } as const;
 }

@@ -1,5 +1,5 @@
 import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
-import { assertAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
+import { assertAuthenticatedOwnerContext } from "@/services/authenticatedOwnerContext";
 import { BuildingProgressRecord, EntityRecord, Upgrade } from "@/types/upgrade";
 
 export type Account = {
@@ -20,7 +20,7 @@ export const addAccount = async (
   builderCount: number,
   builderBasebuilderCount: number,
 ) => {
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
 
   
 
@@ -40,7 +40,7 @@ export const addAccount = async (
 };
 
 export const getAccounts = async (): Promise<Account[]> => {
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
 
   
 
@@ -56,14 +56,14 @@ export const getAccounts = async (): Promise<Account[]> => {
       WHERE owner_user_id = ?
       ORDER BY last_updated DESC
       `, [ownerUserId]);
-  assertAuthenticatedOwnerId(ownerUserId);
+  assertAuthenticatedOwnerContext(ownerContext);
   return accounts;
 };
 
 export async function getAccountByTag(
   tag: string
 ): Promise<Account | null> {
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
 
   
 
@@ -82,7 +82,7 @@ export async function getAccountByTag(
     [ownerUserId, tag]
   );
 
-  assertAuthenticatedOwnerId(ownerUserId);
+  assertAuthenticatedOwnerContext(ownerContext);
   return result ?? null;
 }
 
@@ -94,7 +94,7 @@ export const updateAccount = async (
   builderCount: number,
   builderBaseBuilderCount: number,
 ) => {
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
 
   
 
@@ -121,7 +121,7 @@ export const updateAccount = async (
   );
 };
 export const deleteAccount = async (tag: string) => {
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
 
   
 
@@ -135,7 +135,7 @@ export const deleteAccount = async (tag: string) => {
 export async function clearTrackedUpgrades(tag: string): Promise<void> {
   if (!tag.trim()) throw new Error("INVALID_ACCOUNT_TAG");
 
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
 
   
   await db.runAsync(
@@ -151,7 +151,7 @@ export async function clearTrackedUpgrades(tag: string): Promise<void> {
 export async function resetVillageData(tag: string): Promise<void> {
   if (!tag.trim()) throw new Error("INVALID_ACCOUNT_TAG");
 
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
 
   
   await db.execAsync("BEGIN TRANSACTION");
@@ -163,7 +163,7 @@ export async function resetVillageData(tag: string): Promise<void> {
     await db.runAsync("DELETE FROM magic_item_inventory WHERE owner_user_id = ? AND account_player_tag = ?", [ownerUserId, tag]);
     await db.runAsync("DELETE FROM active_magic_effects WHERE owner_user_id = ? AND account_player_tag = ?", [ownerUserId, tag]);
     await db.runAsync("DELETE FROM imported_boosts WHERE owner_user_id = ? AND account_player_tag = ?", [ownerUserId, tag]);
-    assertAuthenticatedOwnerId(ownerUserId);
+    assertAuthenticatedOwnerContext(ownerContext);
     await db.execAsync("COMMIT");
   } catch (error) {
     await db.execAsync("ROLLBACK");
@@ -172,7 +172,7 @@ export async function resetVillageData(tag: string): Promise<void> {
 }
 
 export const updateAccountColor = async (tag: string, color: string) => {
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
 
   
 
@@ -188,7 +188,7 @@ export const updateBuilderCount = async (
   tag: string,
   homeCount: number,
 ) => {
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
   
   if (!tag) return;
   await db.runAsync(
@@ -201,7 +201,7 @@ export const updateBuilderCount = async (
 };
 
 export async function replaceUpgrades(tag: string, upgrades: Upgrade[]) {
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
 
   
   if (!tag) return;
@@ -286,7 +286,7 @@ export async function replaceUpgrades(tag: string, upgrades: Upgrade[]) {
       );
     }
 
-    assertAuthenticatedOwnerId(ownerUserId);
+    assertAuthenticatedOwnerContext(ownerContext);
     await db.execAsync("COMMIT");
   } catch (e) {
     console.error("replaceUpgrades failed:", e);
@@ -299,7 +299,7 @@ export async function replaceEntities(
   tag: string,
   entities: Omit<EntityRecord, "accountTag">[]
 ) {
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
 
   
   if (!tag) return;
@@ -340,7 +340,7 @@ export async function replaceEntities(
     }
 
 
-    assertAuthenticatedOwnerId(ownerUserId);
+    assertAuthenticatedOwnerContext(ownerContext);
     await db.execAsync("COMMIT");
     //     console.log(
     //   "✅ replaceEntities COMMIT",
@@ -369,7 +369,7 @@ export async function replaceImportedVillageSnapshot(
 ): Promise<void> {
   if (!tag.trim()) throw new Error("INVALID_ACCOUNT_TAG");
 
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
 
   
 
@@ -423,7 +423,7 @@ export async function replaceImportedVillageSnapshot(
         [ownerUserId, building.id, tag, building.village, building.dataId, building.normalLevel, building.count, building.superchargeLevel],
       );
     }
-    assertAuthenticatedOwnerId(ownerUserId);
+    assertAuthenticatedOwnerContext(ownerContext);
     await db.execAsync("COMMIT");
   } catch (error) {
     try {
@@ -440,7 +440,7 @@ export async function replaceImportedVillageSnapshot(
 export async function getBuildingProgress(tag: string): Promise<BuildingProgressRecord[]> {
   if (!tag.trim()) throw new Error("INVALID_ACCOUNT_TAG");
 
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
   
   const rows = await db.getAllAsync<{
     id: string;
@@ -455,7 +455,7 @@ export async function getBuildingProgress(tag: string): Promise<BuildingProgress
       "ORDER BY data_id, normal_level, supercharge_level",
     [ownerUserId, tag],
   );
-  assertAuthenticatedOwnerId(ownerUserId);
+  assertAuthenticatedOwnerContext(ownerContext);
   return rows.map((row) => ({
     id: row.id,
     dataId: row.data_id,

@@ -1,5 +1,5 @@
 import { ConfirmModal } from "@/components/ConfirmModal";
-import { useClerk } from "@clerk/expo";
+import { useClerk, useUser } from "@clerk/expo";
 import type { HomeColors } from "@/theme/home";
 import { useHomeColors } from "@/theme/useHomeColors";
 import { useThemeStore } from "@/stores/themeStore";
@@ -274,6 +274,7 @@ export default function SettingsScreen() {
   const setColorScheme = useThemeStore((state) => state.setColorScheme);
   const router = useRouter();
   const { signOut } = useClerk();
+  const { user, isLoaded: isClerkUserLoaded } = useUser();
   const insets = useSafeAreaInsets();
 
   const accounts = useAccountStore((s) => s.accounts);
@@ -1196,8 +1197,31 @@ export default function SettingsScreen() {
           />
         </Section>
 
-        {/* ── Account ── */}
-        <Section title="Account">
+        {/* ── Signed-in identity ── */}
+        <Section title="Clash One account">
+          {isClerkUserLoaded && user ? (
+            <Row
+              title={user.fullName ?? user.username ?? "Clash One account"}
+              subtitle={
+                user.primaryEmailAddress?.emailAddress ??
+                "No primary email address is available"
+              }
+              icon="person-circle-outline"
+              iconColor={colors.gold}
+              value="Signed in"
+            />
+          ) : (
+            <Row
+              title={isClerkUserLoaded ? "Account unavailable" : "Loading account…"}
+              subtitle={
+                isClerkUserLoaded
+                  ? "We couldn't load your signed-in Clerk profile."
+                  : "Loading your signed-in identity"
+              }
+              icon="person-circle-outline"
+              iconColor="#94a3b8"
+            />
+          )}
           <Row
             icon="log-out-outline"
             destructive

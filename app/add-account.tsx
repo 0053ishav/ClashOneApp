@@ -135,7 +135,7 @@ export default function AddAccountScreen() {
         onCancel={() => setModalVisible(false)}
         onConfirm={() => {
           setModalVisible(false);
-          if (shouldNavigate) router.replace({ pathname: "/value", params: { tag } });
+          if (shouldNavigate) router.replace(`/value?tag=${encodeURIComponent(tag)}`);
         }}
       />
     </>

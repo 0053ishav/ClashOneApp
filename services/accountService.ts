@@ -176,7 +176,7 @@ export const updateAccountColor = async (tag: string, color: string) => {
     `UPDATE accounts
       SET display_color = ?
       WHERE owner_user_id = ? AND player_tag = ?`,
-    [ownerUserId, color, tag]
+    [color, ownerUserId, tag]
   );
 };
 

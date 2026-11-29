@@ -150,16 +150,20 @@ export const useAccountStore = create<AccountState>((set) => ({
     set((state) => {
       if (state.ownerUserId !== ownerUserId) return state;
       return {
-      lastJsonSyncMap: {
-        ...state.lastJsonSyncMap,
-        [tag]: time,
-      },
-    }));
+        lastJsonSyncMap: {
+          ...state.lastJsonSyncMap,
+          [tag]: time,
+        },
+      };
+    });
   },
 
   clearLastSync: (tag) => {
+    const ownerUserId = requireAuthenticatedOwnerId();
+    if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
     deleteLastJsonSync(tag);
     set((state) => {
+      if (state.ownerUserId !== ownerUserId) return state;
       const lastJsonSyncMap = { ...state.lastJsonSyncMap };
       delete lastJsonSyncMap[tag];
       return { lastJsonSyncMap };

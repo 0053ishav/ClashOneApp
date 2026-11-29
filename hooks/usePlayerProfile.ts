@@ -68,14 +68,18 @@ export const usePlayerProfile =
         const updateProfile = (
             updated: any,
         ) => {
-            if (
-                !ownerUserId ||
-                !activeTag ||
-                !profile ||
-                requireAuthenticatedOwnerId() !== ownerUserId ||
-                useAccountStore.getState().ownerUserId !== ownerUserId
-            )
+            if (!ownerUserId || !activeTag || !profile) return;
+
+            try {
+                if (
+                    requireAuthenticatedOwnerId() !== ownerUserId ||
+                    useAccountStore.getState().ownerUserId !== ownerUserId
+                ) {
+                    return;
+                }
+            } catch {
                 return;
+            }
 
             const merged = {
                 ...profile,

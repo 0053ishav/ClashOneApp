@@ -116,6 +116,7 @@ const CREATE_OWNER_AWARE_TABLES = `
     upgrade_kind TEXT DEFAULT 'NORMAL',
     current_supercharge_level INTEGER,
     next_supercharge_level INTEGER,
+    structure_instance_id TEXT,
     PRIMARY KEY (owner_user_id, id),
     UNIQUE (owner_user_id, account_player_tag, id),
     FOREIGN KEY (owner_user_id, account_player_tag)
@@ -253,7 +254,7 @@ const COPY_LEGACY_ROWS = `
     start_time, duration_minutes, finish_timestamp, is_completed, source,
     is_crafted, module_id, has_helper, recurrent_helper, helper_applied_seconds,
     village, crafted_module_levels, upgrade_kind, current_supercharge_level,
-    next_supercharge_level
+    next_supercharge_level, structure_instance_id
   )
   SELECT
     '${LEGACY_UNCLAIMED_OWNER_ID}', id, account_player_tag, data_id, entity,
@@ -261,7 +262,7 @@ const COPY_LEGACY_ROWS = `
     current_level, next_level, start_time, duration_minutes, finish_timestamp,
     is_completed, source, is_crafted, module_id, has_helper, recurrent_helper,
     helper_applied_seconds, village, crafted_module_levels, upgrade_kind,
-    current_supercharge_level, next_supercharge_level
+    current_supercharge_level, __UPGRADE_STRUCTURE_INSTANCE_ID__
   FROM upgrades;
 
   INSERT INTO entities_v14 (
@@ -373,6 +374,39 @@ const CREATE_OWNER_PREFIXED_INDEXES = `
  * Legacy rows are preserved but remain quarantined until an authenticated,
  * explicit claim flow transfers them to a Clerk user.
  */
+export async function getV14OwnershipSchemaState(
+  db: SQLite.SQLiteDatabase,
+): Promise<"legacy" | "owned"> {
+  const ownerScopedTables: string[] = [];
+
+  for (const table of PRIVATE_TABLES) {
+    const columns = await db.getAllAsync<{ name: string }>(
+      `PRAGMA table_info(${table})`,
+    );
+    if (columns.length === 0) {
+      throw new Error(`V14_SCHEMA_TABLE_MISSING:${table}`);
+    }
+    if (columns.some((column) => column.name === "owner_user_id")) {
+      ownerScopedTables.push(table);
+    }
+  }
+
+  if (ownerScopedTables.length === 0) {
+    return "legacy";
+  }
+
+  if (ownerScopedTables.length !== PRIVATE_TABLES.length) {
+    const missingOwnerTables = PRIVATE_TABLES.filter(
+      (table) => !ownerScopedTables.includes(table),
+    );
+    throw new Error(
+      `V14_SCHEMA_PARTIAL_OWNERSHIP:${missingOwnerTables.join(",")}`,
+    );
+  }
+
+  return "owned";
+}
+
 export async function migrateV14UserOwnership(
   db: SQLite.SQLiteDatabase,
 ): Promise<void> {
@@ -389,7 +423,18 @@ export async function migrateV14UserOwnership(
     transactionStarted = true;
 
     await db.execAsync(CREATE_OWNER_AWARE_TABLES);
-    await db.execAsync(COPY_LEGACY_ROWS);
+
+    const upgradeColumns = await db.getAllAsync<{ name: string }>(
+      "PRAGMA table_info(upgrades)",
+    );
+    const hasStructureInstanceId = upgradeColumns.some(
+      (column) => column.name === "structure_instance_id",
+    );
+    const copyLegacyRows = COPY_LEGACY_ROWS.replace(
+      "__UPGRADE_STRUCTURE_INSTANCE_ID__",
+      hasStructureInstanceId ? "structure_instance_id" : "NULL",
+    );
+    await db.execAsync(copyLegacyRows);
     await db.execAsync(REPLACE_LEGACY_TABLES);
     await db.execAsync(CREATE_OWNER_PREFIXED_INDEXES);
 

@@ -13,6 +13,7 @@ import {
   type ReEngagementBoostDraft,
 } from "@/components/reEngagement/ReEngagementBoostQuickPanel";
 import { getDB } from "@/db/database";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import { usePlayerProfile } from "@/hooks/usePlayerProfile";
 import {
   clearTrackedUpgrades,
@@ -116,6 +117,7 @@ async function insertTestUpgrade({
   type: "BUILDER" | "LAB" | "PET";
   delayMs: number;
 }) {
+  const ownerUserId = requireAuthenticatedOwnerId();
   const db = await getDB();
   const now = Date.now();
 
@@ -124,6 +126,7 @@ async function insertTestUpgrade({
 
   await db.runAsync(
     `INSERT INTO upgrades (
+      owner_user_id,
       id,
       account_player_tag,
       data_id,
@@ -138,8 +141,9 @@ async function insertTestUpgrade({
       finish_timestamp,
       is_completed,
       source
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
+      ownerUserId,
       Math.random().toString(),
       tag,
       999,
@@ -161,8 +165,8 @@ async function insertTestUpgrade({
     ],
   );
   return db.getAllSync(
-    `SELECT * FROM upgrades WHERE account_player_tag = ? ORDER BY start_time DESC LIMIT 1`,
-    [tag],
+    `SELECT * FROM upgrades WHERE owner_user_id = ? AND account_player_tag = ? ORDER BY start_time DESC LIMIT 1`,
+    [ownerUserId, tag],
   );
 }
 

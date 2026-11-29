@@ -17,7 +17,9 @@ function createDatabase(version = 0): MockDatabase {
     getFirstAsync: jest.fn(async (sql: string) =>
       sql.includes("MAX(version)") ? { version } : { count: 0 },
     ),
-    getAllAsync: jest.fn().mockResolvedValue([]),
+    getAllAsync: jest.fn(async (sql: string) =>
+      sql.startsWith("PRAGMA table_info(") ? [{ name: "id" }] : [],
+    ),
     runAsync: jest.fn().mockResolvedValue({ changes: 1 }),
   };
 }
@@ -108,6 +110,48 @@ describe("initDatabase", () => {
     expect(database.runAsync).toHaveBeenCalledWith(
       "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
       [14],
+    );
+  });
+
+  it("repairs legacy physical tables when schema_version already says 14", async () => {
+    const database = createDatabase(14);
+    database.getAllAsync.mockImplementation(async (sql: string) => {
+      if (sql === "PRAGMA table_info(upgrades)") {
+        return [{ name: "id" }, { name: "structure_instance_id" }];
+      }
+      return sql.startsWith("PRAGMA table_info(") ? [{ name: "id" }] : [];
+    });
+    mockOpenDatabaseAsync.mockResolvedValue(database);
+
+    const initDatabase = loadInitDatabase();
+    await expect(initDatabase()).resolves.toBeUndefined();
+
+    const executedSql = database.execAsync.mock.calls
+      .map(([sql]) => String(sql))
+      .join("\\n");
+
+    expect(executedSql).toContain("CREATE TABLE accounts_v14");
+    expect(executedSql).toContain("structure_instance_id TEXT");
+    expect(executedSql).toContain("current_supercharge_level, structure_instance_id");
+    expect(database.runAsync).toHaveBeenCalledWith(
+      "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
+      [14],
+    );
+  });
+
+  it("fails closed when only some private tables have owner_user_id", async () => {
+    const database = createDatabase(14);
+    database.getAllAsync.mockImplementation(async (sql: string) => {
+      if (sql === "PRAGMA table_info(accounts)") {
+        return [{ name: "owner_user_id" }, { name: "player_tag" }];
+      }
+      return sql.startsWith("PRAGMA table_info(") ? [{ name: "id" }] : [];
+    });
+    mockOpenDatabaseAsync.mockResolvedValue(database);
+
+    const initDatabase = loadInitDatabase();
+    await expect(initDatabase()).rejects.toThrow(
+      "V14_SCHEMA_PARTIAL_OWNERSHIP",
     );
   });
 

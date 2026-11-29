@@ -4,6 +4,7 @@ export const LEGACY_UNCLAIMED_OWNER_ID = "__legacy_unclaimed__";
 
 const PRIVATE_TABLES = [
   "accounts",
+  "structure_instances",
   "upgrades",
   "entities",
   "magic_item_inventory",
@@ -33,6 +34,7 @@ async function getRowCounts(
 ): Promise<Record<PrivateTableName, number>> {
   const counts: Record<PrivateTableName, number> = {
     accounts: 0,
+    structure_instances: 0,
     upgrades: 0,
     entities: 0,
     magic_item_inventory: 0,
@@ -85,6 +87,23 @@ const CREATE_OWNER_AWARE_TABLES = `
     notifications_enabled INTEGER DEFAULT 1,
     builder_base_builder_count INTEGER DEFAULT 1,
     PRIMARY KEY (owner_user_id, player_tag)
+  );
+
+  CREATE TABLE structure_instances_v14 (
+    owner_user_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    account_player_tag TEXT NOT NULL,
+    village TEXT NOT NULL DEFAULT 'home' CHECK (village = 'home'),
+    data_id INTEGER NOT NULL,
+    instance_number INTEGER NOT NULL,
+    current_level INTEGER NOT NULL,
+    supercharge_level INTEGER NOT NULL DEFAULT 0,
+    identity_confidence TEXT NOT NULL DEFAULT 'stable'
+      CHECK (identity_confidence IN ('stable', 'ambiguous')),
+    PRIMARY KEY (owner_user_id, id),
+    FOREIGN KEY (owner_user_id, account_player_tag)
+      REFERENCES accounts_v14(owner_user_id, player_tag)
+      ON DELETE CASCADE
   );
 
   CREATE TABLE upgrades_v14 (
@@ -248,6 +267,15 @@ const COPY_LEGACY_ROWS = `
     builder_base_builder_count
   FROM accounts;
 
+  INSERT INTO structure_instances_v14 (
+    owner_user_id, id, account_player_tag, village, data_id,
+    instance_number, current_level, supercharge_level, identity_confidence
+  )
+  SELECT
+    '${LEGACY_UNCLAIMED_OWNER_ID}', id, account_player_tag, village, data_id,
+    instance_number, current_level, supercharge_level, identity_confidence
+  FROM structure_instances;
+
   INSERT INTO upgrades_v14 (
     owner_user_id, id, account_player_tag, data_id, entity, type, sub_type,
     upgrade_type, builder_type, builder_slot, lab_slot, current_level, next_level,
@@ -334,10 +362,12 @@ const REPLACE_LEGACY_TABLES = `
   DROP TABLE active_magic_effects;
   DROP TABLE magic_item_inventory;
   DROP TABLE entities;
+  DROP TABLE structure_instances;
   DROP TABLE upgrades;
   DROP TABLE accounts;
 
   ALTER TABLE accounts_v14 RENAME TO accounts;
+  ALTER TABLE structure_instances_v14 RENAME TO structure_instances;
   ALTER TABLE upgrades_v14 RENAME TO upgrades;
   ALTER TABLE entities_v14 RENAME TO entities;
   ALTER TABLE magic_item_inventory_v14 RENAME TO magic_item_inventory;
@@ -350,6 +380,10 @@ const REPLACE_LEGACY_TABLES = `
 `;
 
 const CREATE_OWNER_PREFIXED_INDEXES = `
+  CREATE INDEX idx_structure_instances_account_entity
+    ON structure_instances(owner_user_id, account_player_tag, data_id);
+  CREATE UNIQUE INDEX idx_structure_instances_account_number
+    ON structure_instances(owner_user_id, account_player_tag, data_id, instance_number);
   CREATE INDEX idx_upgrades_account_finish
     ON upgrades(owner_user_id, account_player_tag, finish_timestamp);
   CREATE INDEX idx_upgrades_finish

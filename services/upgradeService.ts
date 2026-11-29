@@ -1,5 +1,5 @@
 import { getDB } from "@/db/database";
-import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
+import { assertAuthenticatedOwnerId, requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import { Upgrade } from "@/types/upgrade";
 import { deriveCompletionState } from "@/utils/deriveCompletionState";
 import { getActiveMagicEffects } from "@/services/magicItemService";
@@ -86,7 +86,9 @@ export async function getUpgrades(tag: string): Promise<Upgrade[]> {
     currentSuperchargeLevel: r.current_supercharge_level ?? undefined,
     nextSuperchargeLevel: r.next_supercharge_level ?? undefined,
   }));
-  const activeEffects = await getActiveMagicEffects(tag);
+  assertAuthenticatedOwnerId(ownerUserId);
+  const activeEffects = await getActiveMagicEffects(tag, ownerUserId);
+  assertAuthenticatedOwnerId(ownerUserId);
   return deriveCompletionState(
     applyMagicItemEffectsToUpgrades(normalized, activeEffects),
   );

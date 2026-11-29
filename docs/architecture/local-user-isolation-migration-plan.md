@@ -12,6 +12,8 @@ The current schema uses `accounts.player_tag` as the primary key. Child tables r
 Current private account-scoped tables:
 
 - `accounts`
+- `structure_instances`
+- `planner_plans`
 - `upgrades`
 - `entities`
 - `magic_item_inventory`

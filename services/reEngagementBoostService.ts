@@ -1,5 +1,5 @@
-import { getDB } from "@/db/database";
-import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
+import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
+import { assertAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import type { ReEngagementBoostSettings } from "@/types/reEngagementBoost";
 
 type ReEngagementBoostSettingsRow = {
@@ -60,8 +60,7 @@ export async function getReEngagementBoostSettings(
 ): Promise<ReEngagementBoostSettings> {
   assertAccountTag(accountTag);
 
-  const ownerUserId = requireAuthenticatedOwnerId();
-  const db = await getDB();
+  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
   const row = await db.getFirstAsync<ReEngagementBoostSettingsRow>(
     `SELECT account_player_tag, builder_boost_percent, builder_boost_expires_at,
             research_boost_percent, research_boost_expires_at
@@ -70,6 +69,7 @@ export async function getReEngagementBoostSettings(
      LIMIT 1`,
     [ownerUserId, accountTag],
   );
+  assertAuthenticatedOwnerId(ownerUserId);
 
   if (!row) {
     return {
@@ -94,8 +94,7 @@ export async function saveReEngagementBoostSettings(
   assertPercent(settings.researchBoostPercent, "research");
   assertExpiresAt(settings.researchBoostExpiresAt, "research");
 
-  const ownerUserId = requireAuthenticatedOwnerId();
-  const db = await getDB();
+  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
   await db.runAsync(
     `INSERT INTO re_engagement_boost_settings
        (owner_user_id, account_player_tag, builder_boost_percent, builder_boost_expires_at,
@@ -123,8 +122,7 @@ export async function deleteReEngagementBoostSettings(
 ): Promise<void> {
   assertAccountTag(accountTag);
 
-  const ownerUserId = requireAuthenticatedOwnerId();
-  const db = await getDB();
+  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
   await db.runAsync(
     `DELETE FROM re_engagement_boost_settings WHERE owner_user_id = ? AND account_player_tag = ?`,
     [ownerUserId, accountTag],

@@ -1,5 +1,5 @@
-import { getDB } from "@/db/database";
-import { assertAuthenticatedOwnerId, requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
+import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
+import { assertAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import { Upgrade } from "@/types/upgrade";
 import { deriveCompletionState } from "@/utils/deriveCompletionState";
 import { getActiveMagicEffects } from "@/services/magicItemService";
@@ -30,8 +30,8 @@ function parseCraftedModuleLevels(value: unknown): Record<number, number> | unde
  */
 
 export async function getUpgrades(tag: string): Promise<Upgrade[]> {
-  const ownerUserId = requireAuthenticatedOwnerId();
-  const db = await getDB();
+  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  
 
   const rows = await db.getAllAsync(
     `SELECT * FROM upgrades WHERE owner_user_id = ? AND account_player_tag=?`,
@@ -96,8 +96,8 @@ export async function getUpgrades(tag: string): Promise<Upgrade[]> {
 
 
 export async function getActiveUpgrades(tag: string): Promise<Upgrade[]> {
-  const ownerUserId = requireAuthenticatedOwnerId();
-  const db = await getDB();
+  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  
   const now = Date.now();
 
   const rows = await db.getAllAsync(
@@ -169,8 +169,8 @@ export async function getActiveUpgrades(tag: string): Promise<Upgrade[]> {
  */
 
 export async function addUpgrade(tag: string, upgrade: Upgrade) {
-  const ownerUserId = requireAuthenticatedOwnerId();
-  const db = await getDB();
+  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  
 
   if (upgrade.upgradeType === "BUILDER") {
     const existing = await db.getFirstAsync(
@@ -214,6 +214,7 @@ export async function addUpgrade(tag: string, upgrade: Upgrade) {
     if (existing) throw new Error("PET_HOUSE_OCCUPIED");
   }
 
+  assertAuthenticatedOwnerId(ownerUserId);
   await db.runAsync(
     `INSERT INTO upgrades
   (
@@ -292,8 +293,8 @@ export async function addUpgrade(tag: string, upgrade: Upgrade) {
  * Delete one upgrade
  */
 export async function deleteUpgrade(id: string) {
-  const ownerUserId = requireAuthenticatedOwnerId();
-  const db = await getDB();
+  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  
 
   await db.runAsync(
     `DELETE FROM upgrades WHERE owner_user_id = ? AND id=?`,
@@ -302,8 +303,8 @@ export async function deleteUpgrade(id: string) {
 }
 
 export async function cleanupCompletedUpgrades(tag: string) {
-  const ownerUserId = requireAuthenticatedOwnerId();
-  const db = await getDB();
+  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  
   const now = Date.now();
 
   await db.runAsync(
@@ -315,8 +316,8 @@ export async function cleanupCompletedUpgrades(tag: string) {
 }
 
 export async function completeFinishedUpgrades(tag: string) {
-  const ownerUserId = requireAuthenticatedOwnerId();
-  const db = await getDB();
+  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  
   const now = Date.now();
 
   await db.runAsync(

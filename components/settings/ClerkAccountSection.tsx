@@ -18,7 +18,7 @@ type ProfileDialog = "profile" | "email" | null;
 
 interface ClerkAccountSectionProps {
   onSignOut: () => void;
-  onAccountDeleted: () => Promise<void>;
+  onDeleteAccount: (deleteClerkUser: () => Promise<void>) => Promise<void>;
 }
 
 function getErrorMessage(error: unknown): string {
@@ -44,7 +44,7 @@ function getErrorMessage(error: unknown): string {
 
 export function ClerkAccountSection({
   onSignOut,
-  onAccountDeleted,
+  onDeleteAccount,
 }: ClerkAccountSectionProps) {
   const colors = useHomeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -58,8 +58,8 @@ export function ClerkAccountSection({
   const [pendingEmailId, setPendingEmailId] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
 
-  const closeDialog = () => {
-    if (isBusy) return;
+  const closeDialog = (force = false) => {
+    if (isBusy && !force) return;
     setDialog(null);
     setPendingEmailId(null);
     setVerificationCode("");
@@ -81,7 +81,7 @@ export function ClerkAccountSection({
         lastName: lastName.trim() || undefined,
       });
       await user.reload();
-      closeDialog();
+      closeDialog(true);
     } catch (error) {
       Alert.alert("Couldn't update profile", getErrorMessage(error));
     } finally {
@@ -139,7 +139,7 @@ export function ClerkAccountSection({
 
       await user.update({ primaryEmailAddressId: pendingAddress.id });
       await user.reload();
-      closeDialog();
+      closeDialog(true);
       Alert.alert("Email updated", "Your new email is now the primary email for Clash One.");
     } catch (error) {
       Alert.alert("Couldn't verify email", getErrorMessage(error));
@@ -176,7 +176,7 @@ export function ClerkAccountSection({
     if (!user || !user.deleteSelfEnabled || isBusy) return;
     Alert.alert(
       "Delete your Clash One account?",
-      "This permanently deletes your Clerk identity and signs you out. This cannot be undone. Your local and cloud game data must also be removed by the app's account-deletion cleanup.",
+      "This permanently deletes your Clerk identity, your locally stored village progression, and your cloud-synced progression. This cannot be undone.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -185,8 +185,7 @@ export function ClerkAccountSection({
           onPress: async () => {
             setIsBusy(true);
             try {
-              await user.delete();
-              await onAccountDeleted();
+              await onDeleteAccount(() => user.delete());
             } catch (error) {
               setIsBusy(false);
               Alert.alert("Couldn't delete account", getErrorMessage(error));

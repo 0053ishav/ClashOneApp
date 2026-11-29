@@ -2,7 +2,10 @@ import { getMagicItem } from "@/config/magicItems";
 import { recordMagicItemUsageEvent } from "@/services/magicItemService";
 import { resolveInstantMagicItem } from "@/engine/magicItems/resolveInstantMagicItem";
 import { getDB } from "@/db/database";
-import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
+import {
+  assertAuthenticatedOwnerId,
+  requireAuthenticatedOwnerId,
+} from "@/services/authenticatedOwnerContext";
 import { getEntity } from "@/utils/getEntity";
 import type { Village } from "@/types/entity";
 
@@ -49,6 +52,7 @@ export async function applyBookToActiveUpgrade({
   }
 
   const db = await getDB();
+  assertAuthenticatedOwnerId(ownerUserId);
   await db.execAsync("BEGIN TRANSACTION");
 
   try {
@@ -130,8 +134,9 @@ export async function applyBookToActiveUpgrade({
       itemId,
       quantity: 1,
       usedAt: now,
-    }, ownerUserId);
+    });
 
+    assertAuthenticatedOwnerId(ownerUserId);
     await db.execAsync("COMMIT");
     return { used: true, itemId, upgradeId };
   } catch (error) {

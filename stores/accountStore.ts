@@ -89,11 +89,11 @@ export const useAccountStore = create<AccountState>((set) => ({
     set((state) => {
       if (state.ownerUserId !== ownerUserId) return state;
       return {
-      profilesByTag: {
-        ...state.profilesByTag,
-        [tag]: profile,
-      },
-    };
+        profilesByTag: {
+          ...state.profilesByTag,
+          [tag]: profile,
+        },
+      };
     });
   },
 

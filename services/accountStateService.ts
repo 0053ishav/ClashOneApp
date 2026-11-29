@@ -1,15 +1,18 @@
 import { Upgrade } from "@/types/upgrade";
-import { assertAuthenticatedOwnerId, requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
+import {
+  assertAuthenticatedOwnerContext,
+  captureAuthenticatedOwnerContext,
+} from "@/services/authenticatedOwnerContext";
 import { isWorkForHireActive } from "@/utils/goblin";
 import { getEntities } from "./entityService";
 import { getUpgrades } from "./upgradeService";
 
 export async function getAccountState(tag: string) {
-  const ownerUserId = requireAuthenticatedOwnerId();
+  const ownerContext = captureAuthenticatedOwnerContext();
   const upgrades = await getUpgrades(tag);
-  assertAuthenticatedOwnerId(ownerUserId);
+  assertAuthenticatedOwnerContext(ownerContext);
   const entities = await getEntities(tag);
-  assertAuthenticatedOwnerId(ownerUserId);
+  assertAuthenticatedOwnerContext(ownerContext);
   const now = Date.now();
 
   const activeUpgrades = upgrades.filter(

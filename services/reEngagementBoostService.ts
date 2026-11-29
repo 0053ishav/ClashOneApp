@@ -1,4 +1,5 @@
 import { getDB } from "@/db/database";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import type { ReEngagementBoostSettings } from "@/types/reEngagementBoost";
 
 type ReEngagementBoostSettingsRow = {
@@ -59,14 +60,15 @@ export async function getReEngagementBoostSettings(
 ): Promise<ReEngagementBoostSettings> {
   assertAccountTag(accountTag);
 
+  const ownerUserId = requireAuthenticatedOwnerId();
   const db = await getDB();
   const row = await db.getFirstAsync<ReEngagementBoostSettingsRow>(
     `SELECT account_player_tag, builder_boost_percent, builder_boost_expires_at,
             research_boost_percent, research_boost_expires_at
      FROM re_engagement_boost_settings
-     WHERE account_player_tag = ?
+     WHERE owner_user_id = ? AND account_player_tag = ?
      LIMIT 1`,
-    [accountTag],
+    [ownerUserId, accountTag],
   );
 
   if (!row) {
@@ -92,18 +94,20 @@ export async function saveReEngagementBoostSettings(
   assertPercent(settings.researchBoostPercent, "research");
   assertExpiresAt(settings.researchBoostExpiresAt, "research");
 
+  const ownerUserId = requireAuthenticatedOwnerId();
   const db = await getDB();
   await db.runAsync(
     `INSERT INTO re_engagement_boost_settings
-       (account_player_tag, builder_boost_percent, builder_boost_expires_at,
+       (owner_user_id, account_player_tag, builder_boost_percent, builder_boost_expires_at,
         research_boost_percent, research_boost_expires_at)
-     VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(account_player_tag) DO UPDATE SET
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(owner_user_id, account_player_tag) DO UPDATE SET
        builder_boost_percent = excluded.builder_boost_percent,
        builder_boost_expires_at = excluded.builder_boost_expires_at,
        research_boost_percent = excluded.research_boost_percent,
        research_boost_expires_at = excluded.research_boost_expires_at`,
     [
+      ownerUserId,
       settings.accountTag,
       settings.builderBoostPercent,
       settings.builderBoostExpiresAt,
@@ -119,9 +123,10 @@ export async function deleteReEngagementBoostSettings(
 ): Promise<void> {
   assertAccountTag(accountTag);
 
+  const ownerUserId = requireAuthenticatedOwnerId();
   const db = await getDB();
   await db.runAsync(
-    `DELETE FROM re_engagement_boost_settings WHERE account_player_tag = ?`,
-    [accountTag],
+    `DELETE FROM re_engagement_boost_settings WHERE owner_user_id = ? AND account_player_tag = ?`,
+    [ownerUserId, accountTag],
   );
 }

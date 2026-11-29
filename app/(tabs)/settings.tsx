@@ -687,6 +687,8 @@ export default function SettingsScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        <ChiefCard />
+
         <ClerkAccountSection
           onSignOut={() => setShowSignOutModal(true)}
           onDeleteAccount={async (deleteClerkUser) => {
@@ -712,8 +714,6 @@ export default function SettingsScreen() {
             router.replace("/sign-in");
           }}
         />
-
-        <ChiefCard />
 
         <Section title="Game tools">
           <Row
@@ -1358,9 +1358,9 @@ export default function SettingsScreen() {
       {/* Sign Out Modal */}
       <ConfirmModal
         visible={showSignOutModal}
-        title="Sign out?"
-        message="You will need to sign in again to access your Clash One account. Your locally saved village data will remain on this device."
-        confirmText="Sign out"
+        title="Sign out of all accounts?"
+        message="This signs out every Clash One login saved on this device. Your locally saved village data will remain on this device."
+        confirmText="Sign out all"
         destructive
         onCancel={() => setShowSignOutModal(false)}
         onConfirm={async () => {

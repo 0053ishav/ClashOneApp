@@ -28,6 +28,10 @@ import { useHammerJamStore } from "@/stores/hammerJamStore";
 import { setSessionSource, track } from "@/utils/analytics/analytics";
 import { log } from "@/utils/logger";
 import { resolveAuthRouteAccess } from "@/services/auth/authRoutePolicy";
+import {
+  clearAuthenticatedOwnerId,
+  setAuthenticatedOwnerId,
+} from "@/services/authenticatedOwnerContext";
 import { startSmartWidgetScheduler } from "@/utils/scheduleWidgetRefresh";
 import { emitWidgetUpdate } from "@/utils/widget/widgetEvents";
 import { initWidgetManager } from "@/utils/widget/widgetManager";
@@ -106,10 +110,22 @@ type BootError = {
 
 function RootLayoutContent() {
   const colors = useHomeColors();
-  const { isLoaded: isAuthLoaded, isSignedIn } = useAuth();
+  const { isLoaded: isAuthLoaded, isSignedIn, userId } = useAuth();
   const colorScheme = useThemeStore((state) => state.colorScheme);
   const styles = useMemo(() => createStyles(colors), [colors]);
   const loadActiveAccount = useAccountStore((s) => s.loadActiveAccount);
+
+  // Install the Clerk identity before bootstrap can touch private local data.
+  // Signed-out/restoring sessions deliberately leave repositories unavailable.
+  useEffect(() => {
+    if (!isAuthLoaded || !isSignedIn || !userId) {
+      clearAuthenticatedOwnerId();
+      return;
+    }
+
+    setAuthenticatedOwnerId(userId);
+    return () => clearAuthenticatedOwnerId(userId);
+  }, [isAuthLoaded, isSignedIn, userId]);
 
   const [bootStage, setBootStage] = useState(BootStage.Initializing);
   const [bootError, setBootError] = useState<BootError | null>(null);

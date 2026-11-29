@@ -98,8 +98,9 @@ export const useAccountStore = create<AccountState>((set) => ({
   },
 
   getProfile: (tag: string): PlayerProfile | null => {
-    const state =
-      useAccountStore.getState();
+    const ownerUserId = requireAuthenticatedOwnerId();
+    const state = useAccountStore.getState();
+    if (state.ownerUserId !== ownerUserId) return null;
 
     return (
       state.profilesByTag[

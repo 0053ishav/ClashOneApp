@@ -89,5 +89,5 @@ export function deleteWidgetCaches(tag: string): void {
     storage.remove(getKey(tag, type));
   }
   // Upcoming upgrades is a combined, cross-account cache, so invalidate it too.
-  storage.remove(UPCOMING_WIDGET_KEY);
+  storage.remove(getUpcomingWidgetKey());
 }

@@ -46,7 +46,7 @@ import * as SplashScreen from "expo-splash-screen";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
 import { Stack, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 // Keep the native splash visible until React has committed the first themed frame.
@@ -117,7 +117,7 @@ function RootLayoutContent() {
 
   // Install the Clerk identity before bootstrap can touch private local data.
   // Signed-out/restoring sessions deliberately leave repositories unavailable.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isAuthLoaded) {
       clearAuthenticatedOwnerId(undefined, false);
       useAccountStore.getState().resetForOwner(null);

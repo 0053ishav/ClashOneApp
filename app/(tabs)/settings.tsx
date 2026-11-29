@@ -1,5 +1,7 @@
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { ClerkAccountSection } from "@/components/settings/ClerkAccountSection";
+import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
+import { deleteClashOneAccountData } from "@/services/accountDeletionService";
 import { useClerk } from "@clerk/expo";
 import type { HomeColors } from "@/theme/home";
 import { useHomeColors } from "@/theme/useHomeColors";
@@ -275,6 +277,7 @@ export default function SettingsScreen() {
   const setColorScheme = useThemeStore((state) => state.setColorScheme);
   const router = useRouter();
   const { signOut } = useClerk();
+  const supabaseClient = useOptionalSupabaseClient();
   const insets = useSafeAreaInsets();
 
   const accounts = useAccountStore((s) => s.accounts);
@@ -686,23 +689,19 @@ export default function SettingsScreen() {
       >
         <ClerkAccountSection
           onSignOut={() => setShowSignOutModal(true)}
-          onAccountDeleted={async () => {
-            const ownerContext = (() => {
-              try {
-                return captureAuthenticatedOwnerContext();
-              } catch {
-                return null;
-              }
-            })();
-
+          onDeleteAccount={async (deleteClerkUser) => {
+            const ownerContext = captureAuthenticatedOwnerContext();
             for (const account of useAccountStore.getState().accounts) {
               deleteWidgetCaches(account.tag);
             }
             stopSmartWidgetScheduler();
             await Notifications.cancelAllScheduledNotificationsAsync();
-            if (ownerContext) {
-              clearAuthenticatedOwnerContext(ownerContext);
-            }
+
+            // Remove app-owned data while the Clerk JWT is still valid for RLS.
+            await deleteClashOneAccountData(supabaseClient, ownerContext);
+            await deleteClerkUser();
+
+            clearAuthenticatedOwnerContext(ownerContext);
             useAccountStore.getState().resetForOwner(null);
             emitWidgetUpdate();
             router.replace("/sign-in");

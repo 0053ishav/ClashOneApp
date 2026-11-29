@@ -1,11 +1,11 @@
 # Local SQLite User-Isolation Migration Plan
 
-**Status:** v14 migration implemented and SQLite-tested; do not ship until owner-scoped repositories, auth-boundary isolation, and explicit legacy claim flow are complete  
-**Current schema:** v13  
+**Status:** v14 migration, owner-scoped local repositories, Clerk-bound owner context, MMKV/Zustand isolation, and headless widget owner restoration implemented and CI-verified. The explicit legacy claim flow and Android device smoke tests remain pending; this is not release-ready.  
+**Current schema:** v14  
 **Target schema:** v14 ownership boundary  
 **Database:** `coc_tracker.db`
 
-## Current-state findings
+## Pre-v14 findings
 
 The current schema uses `accounts.player_tag` as the primary key. Child tables reference `accounts(player_tag)` through `account_player_tag`. Some one-to-one tables also use `account_player_tag` as their primary key. This makes a player tag globally unique inside one installation and prevents two local users from independently linking the same tag.
 
@@ -26,7 +26,7 @@ Current private account-scoped tables:
 
 MMKV currently stores active account, player profiles, widget preferences, and JSON sync timestamps under installation-global keys. These values can leak across Clerk sessions unless their private keys are namespaced by Clerk user ID. Shared CDN/reference-data keys should remain global.
 
-## Target local schema
+## Implemented v14 local schema
 
 1. Add non-null `owner_user_id TEXT` to every private account-scoped table.
 2. Change `accounts` identity to composite primary key `(owner_user_id, player_tag)`.
@@ -65,9 +65,15 @@ SQLite cannot change a table's primary key or foreign-key target using a simple 
 
 The exact table definitions and copy column lists must be generated from the actual v13 schema and tested against a real SQLite database, not only string-matched mocks.
 
-## MMKV isolation plan
+## MMKV isolation status
 
-Classify keys before changing them:
+The following private values are now namespaced by the current Clerk owner: active village, saved player profiles, widget preferences, JSON import timestamps, widget caches, notification preferences, banner dismissals, and local feature votes. Shared CDN/progression metadata, remote configuration, and the public player-profile API cache remain global.
+
+The current owner ID is persisted in MMKV only as a local partition selector so Android headless widget tasks can restore the last signed-in partition. It is not an authentication token or backend authorization. The Clerk sign-out path clears this binding before sign-out; if sign-out fails, it restores the prior local context.
+
+Legacy installation-global MMKV keys are deliberately ignored rather than copied into the first user's namespace. The explicit claim/recovery flow must decide whether and how to transfer those values.
+
+Classify any future keys before adding them:
 
 - User-scoped: active player tag, saved player profiles/preferences, widget-selected player tag, per-player JSON import timestamps, and any user-specific dismissal/notification settings.
 - Shared: CDN entity/progression metadata, remote configuration, and other immutable/reference caches.
@@ -75,29 +81,26 @@ Classify keys before changing them:
 
 Introduce typed key builders that require `ownerUserId` for private keys, e.g. `user:<clerkUserId>:active-account` and `user:<clerkUserId>:player-profile:<playerTag>`. Migrate legacy MMKV values into the same quarantined legacy namespace; do not copy them into a signed-in user's namespace without the explicit claim flow. Clear Zustand state and user-scoped in-memory caches on identity changes and sign-out.
 
-## Repository/API migration sequence
+## Repository/API migration status
 
-1. Add explicit `ClerkUserId`, `PlayerTag`, and `UserAccountKey` domain types.
-2. Make the active authenticated owner an explicit input to account/progression repository methods.
-3. Update all SQL reads, writes, deletes, joins, and transactions to filter by owner.
-4. Update account switch, import/reset/delete flows and all consumers.
-5. Namespace private MMKV keys and invalidate user-scoped Zustand state at auth boundaries.
-6. Add migration and repository integration tests using real SQLite.
-7. Only after local ownership is correct, implement Supabase tables/RLS and the durable sync outbox.
+1. `ClerkUserId`, `PlayerTag`, and `UserAccountKey` domain types exist in `types/identity.ts`.
+2. The foreground app installs the owner context from the Clerk session. Private local repositories fail closed without an owner. The Android widget headless task restores the last local partition from MMKV.
+3. Account, upgrade, entity, building-progress, magic-item, Gold Pass, re-engagement, imported-boost, and usage-event SQL operations are owner-scoped. Inserts include the owner and deletes/updates include it in their predicates.
+4. Account switching, JSON import, reset/delete, and account-state hydration are guarded against owner changes. Zustand private state is reset before the new session renders.
+5. Private MMKV keys are owner-namespaced; public API cache and shared reference data remain global.
+6. Jest covers repository owner predicates, state reset, and MMKV isolation. The real SQLite v14 migration test covers populated-table preservation, same-tag multi-owner rows, composite foreign keys, owner-scoped cascades, rollback, and retry.
+7. Supabase owner tables and RLS are already part of the branch. The durable sync outbox and conflict-resolution engine have not started.
 
-## Required migration tests
+## Verification status and remaining tests
 
-- Upgrade an empty v13 database to v14.
-- Upgrade a populated v13 fixture containing rows in every private table; assert exact row preservation.
-- Assert all legacy rows use the legacy marker and are invisible to authenticated repositories before claim.
-- Claim legacy data for one Clerk user and assert every parent/child row moves atomically.
-- Assert a second Clerk user cannot read, update, or delete the first user's records.
-- Assert two users can link the same player tag and have different upgrades/settings.
-- Assert foreign keys cascade only within the same owner and player tag.
-- Inject a failure mid-migration; assert rollback, unchanged v13 data, and successful retry.
-- Assert repeated migration and repeated claim are idempotent.
-- Assert no user-scoped MMKV key is read by another user after identity switching/sign-out.
+- **Passed:** empty and populated v13-to-v14 migration fixtures, including row preservation across all private tables.
+- **Passed:** same player tag and child IDs can exist under different owners; composite foreign keys and owner-scoped cascades prevent cross-owner linkage.
+- **Passed:** injected migration failure rolls back and a retry succeeds.
+- **Passed:** Jest owner-context, account repository, state-reset, and MMKV namespace tests.
+- **Pending:** authenticated legacy claim transfers parent and every child row atomically.
+- **Pending:** repeated claim/idempotency and conflict behavior for a target owner that already has the same player tag.
+- **Pending:** Android device/emulator smoke tests for owner switching, widget refresh, notifications, sign-out, and sign-in as a second user.
 
 ## Stop conditions
 
-Do not proceed to sync-engine work until v14 migration, owner-scoped repositories, auth-boundary cache isolation, real SQLite migration tests, Jest, lint, and TypeScript checks pass. Do not add Supabase credentials or client code to the app until the local ownership boundary is proven.
+Do not ship the multi-user feature until the explicit legacy claim/recovery flow is implemented and tested, and Android widget/notification behavior is smoke-tested across sign-out and owner changes. Do not begin the sync outbox/conflict-resolution implementation until the local ownership boundary and legacy claim policy are complete. Supabase schema/RLS are already present; production synchronization is not yet enabled.

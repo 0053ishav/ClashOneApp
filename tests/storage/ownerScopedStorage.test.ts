@@ -18,7 +18,7 @@ describe("owner-scoped local preferences", () => {
   afterEach(() => clearAuthenticatedOwnerId());
 
   it("isolates banner dismissals and feature votes between owners", () => {
-    const eventEndsAt = "2026-12-01T00:00:00.000Z";
+    const eventEndsAt = new Date(Date.now() + 60_000).toISOString();
     setAuthenticatedOwnerId("user_alpha");
     setGoblinBannerDismissedUntil(123);
     setHammerJamBannerDismissedUntil(eventEndsAt);

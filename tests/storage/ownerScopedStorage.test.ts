@@ -3,6 +3,7 @@ import { getActiveAccount, setActiveAccount } from "@/storage/activeAccount";
 import { getLastJsonSync, setLastJsonSync } from "@/storage/jsonSyncStorage";
 import { getPlayerProfile, savePlayerProfile } from "@/storage/playerProfile";
 import { getWidgetPrefs, saveWidgetPrefs } from "@/storage/widgetPrefs";
+import { getNotificationsEnabled, setNotificationsEnabled } from "@/storage/notificationConfig";
 import { storage } from "@/storage/mmkv";
 
 describe("owner-scoped local preferences", () => {
@@ -18,6 +19,7 @@ describe("owner-scoped local preferences", () => {
     setActiveAccount("#SAME");
     saveWidgetPrefs({ selectedAccountTag: "#SAME" });
     setLastJsonSync("#SAME", 111);
+    setNotificationsEnabled(false);
     savePlayerProfile("#SAME", {
       playerTag: "#SAME",
       playerName: "Alpha village",
@@ -28,11 +30,13 @@ describe("owner-scoped local preferences", () => {
     expect(getActiveAccount()).toBeUndefined();
     expect(getWidgetPrefs()).toEqual({ selectedAccountTag: null });
     expect(getLastJsonSync("#SAME")).toBeUndefined();
+    expect(getNotificationsEnabled()).toBe(true);
     expect(getPlayerProfile("#SAME").playerName).toBe("Chief");
 
     setActiveAccount("#SAME");
     saveWidgetPrefs({ selectedAccountTag: "#SAME" });
     setLastJsonSync("#SAME", 222);
+    setNotificationsEnabled(false);
     savePlayerProfile("#SAME", {
       playerTag: "#SAME",
       playerName: "Beta village",
@@ -42,6 +46,7 @@ describe("owner-scoped local preferences", () => {
     expect(getActiveAccount()).toBe("#SAME");
     expect(getWidgetPrefs()).toEqual({ selectedAccountTag: "#SAME" });
     expect(getLastJsonSync("#SAME")).toBe(111);
+    expect(getNotificationsEnabled()).toBe(false);
     expect(getPlayerProfile("#SAME").playerName).toBe("Alpha village");
 
     setAuthenticatedOwnerId("user_beta");

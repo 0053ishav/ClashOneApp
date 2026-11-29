@@ -1,6 +1,6 @@
 # Local SQLite User-Isolation Migration Plan
 
-**Status:** Proposed; do not ship schema changes until migration tests cover the complete v13 schema  
+**Status:** v14 migration implemented and SQLite-tested; do not ship until owner-scoped repositories, auth-boundary isolation, and explicit legacy claim flow are complete  
 **Current schema:** v13  
 **Target schema:** v14 ownership boundary  
 **Database:** `coc_tracker.db`

@@ -14,6 +14,7 @@ PRIVATE_TABLES = (
     "accounts",
     "structure_instances",
     "planner_plans",
+    "planner_plan_items",
     "upgrades",
     "entities",
     "magic_item_inventory",
@@ -81,6 +82,22 @@ def create_v13_fixture() -> sqlite3.Connection:
           snapshot_at_ms INTEGER,
           FOREIGN KEY(account_player_tag) REFERENCES accounts(player_tag) ON DELETE CASCADE,
           UNIQUE(id, account_player_tag)
+        );
+
+        CREATE TABLE planner_plan_items (
+          id TEXT NOT NULL,
+          plan_id TEXT NOT NULL,
+          account_player_tag TEXT NOT NULL,
+          candidate_id TEXT NOT NULL,
+          target_level INTEGER NOT NULL CHECK (target_level > 0),
+          lane_json TEXT NOT NULL,
+          user_order INTEGER NOT NULL,
+          created_at_ms INTEGER NOT NULL,
+          updated_at_ms INTEGER NOT NULL,
+          structure_instance_id TEXT,
+          PRIMARY KEY(plan_id, id),
+          FOREIGN KEY(plan_id, account_player_tag)
+            REFERENCES planner_plans(id, account_player_tag) ON DELETE CASCADE
         );
 
         CREATE TABLE structure_instances (
@@ -215,6 +232,14 @@ def create_v13_fixture() -> sqlite3.Connection:
         """INSERT INTO planner_plans (
           id, account_player_tag, village, name, created_at_ms, updated_at_ms, snapshot_at_ms
         ) VALUES ('plan-1', ?, 'home', 'Legacy Plan', 100, 200, 150)""",
+        (tag,),
+    )
+    connection.execute(
+        """INSERT INTO planner_plan_items (
+          id, plan_id, account_player_tag, candidate_id, target_level,
+          lane_json, user_order, created_at_ms, updated_at_ms, structure_instance_id
+        ) VALUES ('item-1', 'plan-1', ?, 'candidate-1', 17,
+          '{"lane":"builder"}', 4, 110, 210, 'structure-123')""",
         (tag,),
     )
     connection.execute(
@@ -366,6 +391,25 @@ def main() -> None:
         ("account_player_tag", "player_tag", "accounts"),
     }
     assert connection.execute(
+        "SELECT owner_user_id FROM planner_plan_items WHERE id = 'item-1'"
+    ).fetchone()[0] == LEGACY_OWNER
+    planner_item = connection.execute(
+        """SELECT plan_id, account_player_tag, candidate_id, target_level,
+                  lane_json, user_order, created_at_ms, updated_at_ms, structure_instance_id
+           FROM planner_plan_items WHERE id = 'item-1'"""
+    ).fetchone()
+    assert tuple(planner_item) == (
+        "plan-1", tag, "candidate-1", 17, '{"lane":"builder"}', 4, 110, 210, "structure-123"
+    )
+    planner_item_fk = connection.execute(
+        "PRAGMA foreign_key_list(planner_plan_items)"
+    ).fetchall()
+    assert {(row["from"], row["to"], row["table"]) for row in planner_item_fk} == {
+        ("owner_user_id", "owner_user_id", "planner_plans"),
+        ("plan_id", "id", "planner_plans"),
+        ("account_player_tag", "account_player_tag", "planner_plans"),
+    }
+    assert connection.execute(
         "SELECT owner_user_id FROM structure_instances WHERE id = 'structure-123'"
     ).fetchone()[0] == LEGACY_OWNER
     structure = connection.execute(
@@ -424,6 +468,21 @@ def main() -> None:
         ) VALUES ('user_b', 'structure-123', ?, 'home', 3, 1, 10, 0, 'stable')""",
         (tag,),
     )
+
+    # The planner item must not be able to reference a plan owned by another user.
+    try:
+        connection.execute(
+            """INSERT INTO planner_plan_items (
+              owner_user_id, id, plan_id, account_player_tag, candidate_id,
+              target_level, lane_json, user_order, created_at_ms, updated_at_ms
+            ) VALUES ('user_b', 'bad-plan-item', 'plan-1', ?, 'candidate-x',
+              18, '{}', 1, 1, 1)""",
+            (tag,),
+        )
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("Cross-owner planner item unexpectedly inserted")
 
     # Composite foreign keys prevent cross-owner children.
     try:

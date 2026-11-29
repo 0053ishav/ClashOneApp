@@ -15,7 +15,11 @@ let authenticatedOwnerId: ClerkUserId | null = null;
 
 export function setAuthenticatedOwnerId(ownerId: string): void {
   authenticatedOwnerId = toClerkUserId(ownerId);
-  storage.set(LOCAL_OWNER_STORAGE_KEY, authenticatedOwnerId);
+  try {
+    storage.set(LOCAL_OWNER_STORAGE_KEY, authenticatedOwnerId);
+  } catch {
+    // Foreground access remains valid; headless widget restoration will fail closed.
+  }
 }
 
 /**
@@ -36,12 +40,16 @@ export function clearAuthenticatedOwnerId(
 
   authenticatedOwnerId = null;
   if (persist) {
-    const storedOwnerId = storage.getString(LOCAL_OWNER_STORAGE_KEY);
-    if (
-      expectedOwnerId === undefined ||
-      storedOwnerId === expectedOwnerId
-    ) {
-      storage.remove(LOCAL_OWNER_STORAGE_KEY);
+    try {
+      const storedOwnerId = storage.getString(LOCAL_OWNER_STORAGE_KEY);
+      if (
+        expectedOwnerId === undefined ||
+        storedOwnerId === expectedOwnerId
+      ) {
+        storage.remove(LOCAL_OWNER_STORAGE_KEY);
+      }
+    } catch {
+      // The in-memory owner is still cleared; no background restoration is allowed.
     }
   }
 }
@@ -50,7 +58,12 @@ export function clearAuthenticatedOwnerId(
 export function restoreLocalOwnerContext(): ClerkUserId | null {
   if (authenticatedOwnerId) return authenticatedOwnerId;
 
-  const storedOwnerId = storage.getString(LOCAL_OWNER_STORAGE_KEY);
+  let storedOwnerId: string | undefined;
+  try {
+    storedOwnerId = storage.getString(LOCAL_OWNER_STORAGE_KEY);
+  } catch {
+    return null;
+  }
   if (!storedOwnerId) return null;
 
   try {

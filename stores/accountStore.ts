@@ -109,7 +109,9 @@ export const useAccountStore = create<AccountState>((set) => ({
   },
 
   setWidgetAccount: (tag) => {
+    const ownerUserId = requireAuthenticatedOwnerId();
     set((state) => {
+      if (state.ownerUserId !== ownerUserId) return state;
       const exists = state.accounts.some(a => a.tag === tag);
 
       const updated = {
@@ -125,6 +127,8 @@ export const useAccountStore = create<AccountState>((set) => ({
   },
 
   loadLastSync: () => {
+    const ownerUserId = requireAuthenticatedOwnerId();
+    if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
     const tag = getActiveAccount();
 
     if (!tag) return;
@@ -142,7 +146,10 @@ export const useAccountStore = create<AccountState>((set) => ({
   },
 
   setLastSync: (tag, time) => {
-    set((state) => ({
+    const ownerUserId = requireAuthenticatedOwnerId();
+    set((state) => {
+      if (state.ownerUserId !== ownerUserId) return state;
+      return {
       lastJsonSyncMap: {
         ...state.lastJsonSyncMap,
         [tag]: time,

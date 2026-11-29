@@ -3,6 +3,7 @@ jest.mock("@/db/database", () => ({
 }));
 
 import { getDB } from "@/db/database";
+import { clearAuthenticatedOwnerId, setAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import {
   getGoldPassBoostSettings,
   saveGoldPassBoostSettings,
@@ -18,6 +19,8 @@ describe("goldPassBoostService", () => {
   let db: MockDb;
 
   beforeEach(() => {
+    clearAuthenticatedOwnerId();
+    setAuthenticatedOwnerId("user_test");
     jest.clearAllMocks();
     db = {
       getFirstAsync: jest.fn(),
@@ -36,7 +39,7 @@ describe("goldPassBoostService", () => {
     });
     expect(db.getFirstAsync).toHaveBeenCalledWith(
       expect.stringContaining("FROM gold_pass_settings"),
-      ["#ACCOUNT"],
+      ["user_test", "#ACCOUNT"],
     );
   });
 
@@ -53,7 +56,7 @@ describe("goldPassBoostService", () => {
       researchBoostPercent: 10,
     });
     expect(db.getFirstAsync).toHaveBeenCalledWith(
-      expect.stringContaining("WHERE account_player_tag = ?"),
+      expect.stringContaining("WHERE owner_user_id = ? AND account_player_tag = ?"),
       ["#ACCOUNT"],
     );
   });
@@ -68,8 +71,8 @@ describe("goldPassBoostService", () => {
     await saveGoldPassBoostSettings(settings);
 
     expect(db.runAsync).toHaveBeenCalledWith(
-      expect.stringContaining("ON CONFLICT(account_player_tag) DO UPDATE SET"),
-      ["#ACCOUNT", 15, 20],
+      expect.stringContaining("ON CONFLICT(owner_user_id, account_player_tag) DO UPDATE SET"),
+      ["user_test", "#ACCOUNT", 15, 20],
     );
   });
 

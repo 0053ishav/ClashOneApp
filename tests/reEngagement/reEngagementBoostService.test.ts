@@ -3,6 +3,7 @@ jest.mock("@/db/database", () => ({
 }));
 
 import { getDB } from "@/db/database";
+import { clearAuthenticatedOwnerId, setAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import {
   deleteReEngagementBoostSettings,
   getReEngagementBoostSettings,
@@ -19,6 +20,8 @@ describe("reEngagementBoostService", () => {
   let db: MockDb;
 
   beforeEach(() => {
+    clearAuthenticatedOwnerId();
+    setAuthenticatedOwnerId("user_test");
     jest.clearAllMocks();
     db = {
       getFirstAsync: jest.fn(),
@@ -39,7 +42,7 @@ describe("reEngagementBoostService", () => {
     });
     expect(db.getFirstAsync).toHaveBeenCalledWith(
       expect.stringContaining("FROM re_engagement_boost_settings"),
-      ["#ACCOUNT"],
+      ["user_test", "#ACCOUNT"],
     );
   });
 
@@ -60,7 +63,7 @@ describe("reEngagementBoostService", () => {
       researchBoostExpiresAt: null,
     });
     expect(db.getFirstAsync).toHaveBeenCalledWith(
-      expect.stringContaining("WHERE account_player_tag = ?"),
+      expect.stringContaining("WHERE owner_user_id = ? AND account_player_tag = ?"),
       ["#ACCOUNT"],
     );
   });
@@ -77,8 +80,8 @@ describe("reEngagementBoostService", () => {
     await saveReEngagementBoostSettings(settings);
 
     expect(db.runAsync).toHaveBeenCalledWith(
-      expect.stringContaining("ON CONFLICT(account_player_tag) DO UPDATE SET"),
-      ["#ACCOUNT", 25, 1_800_000_100_000, 40, 1_800_000_200_000],
+      expect.stringContaining("ON CONFLICT(owner_user_id, account_player_tag) DO UPDATE SET"),
+      ["user_test", "#ACCOUNT", 25, 1_800_000_100_000, 40, 1_800_000_200_000],
     );
   });
 
@@ -116,8 +119,8 @@ describe("reEngagementBoostService", () => {
     await deleteReEngagementBoostSettings("#ACCOUNT");
 
     expect(db.runAsync).toHaveBeenCalledWith(
-      "DELETE FROM re_engagement_boost_settings WHERE account_player_tag = ?",
-      ["#ACCOUNT"],
+      "DELETE FROM re_engagement_boost_settings WHERE owner_user_id = ? AND account_player_tag = ?",
+      ["user_test", "#ACCOUNT"],
     );
   });
 

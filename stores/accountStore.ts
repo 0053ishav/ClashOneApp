@@ -85,12 +85,16 @@ export const useAccountStore = create<AccountState>((set) => ({
     tag,
     profile,
   ) => {
-    set((state) => ({
+    const ownerUserId = requireAuthenticatedOwnerId();
+    set((state) => {
+      if (state.ownerUserId !== ownerUserId) return state;
+      return {
       profilesByTag: {
         ...state.profilesByTag,
         [tag]: profile,
       },
-    }));
+    };
+    });
   },
 
   getProfile: (tag: string): PlayerProfile | null => {
@@ -332,6 +336,7 @@ export const useAccountStore = create<AccountState>((set) => ({
 
       if (removingActiveAccount && nextActiveTag) {
         await switchAccountService(nextActiveTag);
+        if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
       } else if (removingActiveAccount) {
         clearActiveAccount();
       }
@@ -386,6 +391,7 @@ export const useAccountStore = create<AccountState>((set) => ({
       await loadAccounts();
 
       await switchAccount(tag);
+      if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
       const now = Date.now();
       setLastJsonSync(tag, now);
       setLastSync(tag, now);

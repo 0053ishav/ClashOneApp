@@ -31,19 +31,30 @@ interface ForeignKeyViolation {
 async function getRowCounts(
   db: SQLite.SQLiteDatabase,
 ): Promise<Record<PrivateTableName, number>> {
-  const entries = await Promise.all(
-    PRIVATE_TABLES.map(async (table) => {
-      const result = await db.getFirstAsync<RowCount>(
-        `SELECT COUNT(*) AS count FROM ${table}`,
-      );
-      if (!result) {
-        throw new Error(`V14_ROW_COUNT_UNAVAILABLE:${table}`);
-      }
-      return [table, result.count] as const;
-    }),
-  );
+  const counts: Record<PrivateTableName, number> = {
+    accounts: 0,
+    upgrades: 0,
+    entities: 0,
+    magic_item_inventory: 0,
+    active_magic_effects: 0,
+    imported_boosts: 0,
+    gold_pass_settings: 0,
+    re_engagement_boost_settings: 0,
+    building_progress: 0,
+    magic_item_usage_events: 0,
+  };
 
-  return Object.fromEntries(entries) as Record<PrivateTableName, number>;
+  for (const table of PRIVATE_TABLES) {
+    const result = await db.getFirstAsync<RowCount>(
+      `SELECT COUNT(*) AS count FROM ${table}`,
+    );
+    if (!result) {
+      throw new Error(`V14_ROW_COUNT_UNAVAILABLE:${table}`);
+    }
+    counts[table] = result.count;
+  }
+
+  return counts;
 }
 
 async function assertNoForeignKeyViolations(

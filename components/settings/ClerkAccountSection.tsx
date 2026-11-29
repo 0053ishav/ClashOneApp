@@ -70,6 +70,8 @@ export function ClerkAccountSection({
   };
 
   const signOutSession = (sessionId: string, accountLabel: string) => {
+    const activate = setActive;
+    const signOutCurrent = signOut;
     const isActive = sessionId === activeSession?.id;
     const remainingSession = sessions?.find((item) => item.id !== sessionId);
 
@@ -82,7 +84,7 @@ export function ClerkAccountSection({
           text: "Sign out",
           style: "destructive",
           onPress: async () => {
-            if (!signOut || (isActive && remainingSession && !setActive)) {
+            if (!signOutCurrent || (isActive && remainingSession && !activate)) {
               Alert.alert("Account action unavailable", "Clerk is still initializing. Please try again.");
               return;
             }
@@ -91,9 +93,9 @@ export function ClerkAccountSection({
               // Keep another login active before ending the current session.
               // This avoids briefly exposing the signed-out owner's data context.
               if (isActive && remainingSession) {
-                await setActive({ session: remainingSession.id });
+                await activate({ session: remainingSession.id });
               }
-              await signOut({ sessionId });
+              await signOutCurrent({ sessionId });
               if (isActive && !remainingSession) {
                 router.replace("/sign-in");
               }

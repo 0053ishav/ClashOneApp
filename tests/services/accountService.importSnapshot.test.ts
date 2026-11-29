@@ -1,3 +1,11 @@
+jest.mock("@/storage/mmkv", () => ({
+  storage: {
+    getString: jest.fn(),
+    set: jest.fn(),
+    remove: jest.fn(),
+  },
+}));
+
 import { replaceImportedVillageSnapshot } from "@/services/accountService";
 import { setAuthenticatedOwnerId, clearAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import type { BuildingProgressRecord, EntityRecord, Upgrade } from "@/types/upgrade";

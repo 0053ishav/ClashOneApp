@@ -1,20 +1,17 @@
-import { useUser } from "@clerk/expo";
+import { useClerk, useSession, useSessionList, useUser } from "@clerk/expo";
 import { useHomeColors } from "@/theme/useHomeColors";
 import type { HomeColors } from "@/theme/home";
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-
-type ProfileDialog = "profile" | "email" | null;
+import { useRouter } from "expo-router";
 
 interface ClerkAccountSectionProps {
   onSignOut: () => void;
@@ -39,7 +36,7 @@ function getErrorMessage(error: unknown): string {
       return first.longMessage;
     }
   }
-  return "Please try again. Your account has not been changed.";
+  return "Please try again.";
 }
 
 export function ClerkAccountSection({
@@ -48,123 +45,54 @@ export function ClerkAccountSection({
 }: ClerkAccountSectionProps) {
   const colors = useHomeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { isLoaded, isSignedIn, user } = useUser();
+  const router = useRouter();
+  const { signOut } = useClerk();
+  const { isLoaded: isSessionsLoaded, sessions, setActive } = useSessionList();
+  const { session: activeSession } = useSession();
+  const { isLoaded: isUserLoaded, isSignedIn, user } = useUser();
+  const [busySessionId, setBusySessionId] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  const [dialog, setDialog] = useState<ProfileDialog>(null);
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [email, setEmail] = useState("");
-  const [verificationCode, setVerificationCode] = useState("");
-  const [pendingEmailId, setPendingEmailId] = useState<string | null>(null);
-  const [isBusy, setIsBusy] = useState(false);
-
-  const closeDialog = (force = false) => {
-    if (isBusy && !force) return;
-    setDialog(null);
-    setPendingEmailId(null);
-    setVerificationCode("");
-    setEmail("");
-  };
-
-  const openProfileEditor = () => {
-    setFirstName(user?.firstName ?? "");
-    setLastName(user?.lastName ?? "");
-    setDialog("profile");
-  };
-
-  const saveProfile = async () => {
-    if (!user || isBusy) return;
-    setIsBusy(true);
+  const switchToSession = async (sessionId: string) => {
+    if (sessionId === activeSession?.id || busySessionId) return;
+    setBusySessionId(sessionId);
     try {
-      await user.update({
-        firstName: firstName.trim() || undefined,
-        lastName: lastName.trim() || undefined,
-      });
-      await user.reload();
-      closeDialog(true);
+      await setActive({ session: sessionId });
     } catch (error) {
-      Alert.alert("Couldn't update profile", getErrorMessage(error));
+      Alert.alert("Couldn't switch account", getErrorMessage(error));
     } finally {
-      setIsBusy(false);
+      setBusySessionId(null);
     }
   };
 
-  const startEmailChange = async () => {
-    if (!user || isBusy) return;
-    const normalizedEmail = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      Alert.alert("Enter a valid email", "Check the email address and try again.");
-      return;
-    }
-    if (user.emailAddresses.some((address) => address.emailAddress.toLowerCase() === normalizedEmail)) {
-      Alert.alert("Email already added", "This email address is already linked to your account.");
-      return;
-    }
+  const signOutSession = (sessionId: string, accountLabel: string) => {
+    const isActive = sessionId === activeSession?.id;
+    const remainingSession = sessions?.find((item) => item.id !== sessionId);
 
-    setIsBusy(true);
-    try {
-      const newAddress = await user.createEmailAddress({ email: normalizedEmail });
-      await newAddress.prepareVerification({ strategy: "email_code" });
-      setPendingEmailId(newAddress.id);
-      setVerificationCode("");
-    } catch (error) {
-      Alert.alert("Couldn't send verification code", getErrorMessage(error));
-    } finally {
-      setIsBusy(false);
-    }
-  };
-
-  const verifyAndSetPrimaryEmail = async () => {
-    if (!user || !pendingEmailId || isBusy) return;
-    const code = verificationCode.trim();
-    if (!code) {
-      Alert.alert("Enter verification code", "Use the code sent to your new email address.");
-      return;
-    }
-
-    setIsBusy(true);
-    try {
-      await user.reload();
-      const pendingAddress = user.emailAddresses.find(
-        (address) => address.id === pendingEmailId,
-      );
-      if (!pendingAddress) {
-        throw new Error("The pending email address could not be found. Start again.");
-      }
-
-      const result = await pendingAddress.attemptVerification({ code });
-      if (result.verification.status !== "verified") {
-        throw new Error("Email verification is not complete. Check the code and try again.");
-      }
-
-      await user.update({ primaryEmailAddressId: pendingAddress.id });
-      await user.reload();
-      closeDialog(true);
-      Alert.alert("Email updated", "Your new email is now the primary email for Clash One.");
-    } catch (error) {
-      Alert.alert("Couldn't verify email", getErrorMessage(error));
-    } finally {
-      setIsBusy(false);
-    }
-  };
-
-  const removeEmail = (emailId: string, emailAddress: string) => {
-    if (!user || emailId === user.primaryEmailAddressId) return;
     Alert.alert(
-      "Remove email address?",
-      `Remove ${emailAddress} from your Clerk account?`,
+      "Sign out this account?",
+      `Sign out ${accountLabel} on this device? Other login accounts will remain available.`,
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: "Remove",
+          text: "Sign out",
           style: "destructive",
           onPress: async () => {
+            setBusySessionId(sessionId);
             try {
-              const address = user.emailAddresses.find((item) => item.id === emailId);
-              await address?.destroy();
-              await user.reload();
+              // Keep another login active before ending the current session.
+              // This avoids briefly exposing the signed-out owner's data context.
+              if (isActive && remainingSession) {
+                await setActive({ session: remainingSession.id });
+              }
+              await signOut({ sessionId });
+              if (isActive && !remainingSession) {
+                router.replace("/sign-in");
+              }
             } catch (error) {
-              Alert.alert("Couldn't remove email", getErrorMessage(error));
+              Alert.alert("Couldn't sign out", getErrorMessage(error));
+            } finally {
+              setBusySessionId(null);
             }
           },
         },
@@ -173,21 +101,21 @@ export function ClerkAccountSection({
   };
 
   const deleteAccount = () => {
-    if (!user || !user.deleteSelfEnabled || isBusy) return;
+    if (!user || !user.deleteSelfEnabled || isDeleting) return;
     Alert.alert(
       "Delete your Clash One account?",
-      "This permanently deletes your Clerk identity, your locally stored village progression, and your cloud-synced progression. This cannot be undone.",
+      "This permanently deletes this login's Clerk identity, locally stored village progression, and cloud-synced progression. Other login accounts are not intentionally targeted. This cannot be undone.",
       [
         { text: "Cancel", style: "cancel" },
         {
           text: "Delete account",
           style: "destructive",
           onPress: async () => {
-            setIsBusy(true);
+            setIsDeleting(true);
             try {
               await onDeleteAccount(() => user.delete());
             } catch (error) {
-              setIsBusy(false);
+              setIsDeleting(false);
               Alert.alert("Couldn't delete account", getErrorMessage(error));
             }
           },
@@ -196,187 +124,145 @@ export function ClerkAccountSection({
     );
   };
 
-  if (!isLoaded || !isSignedIn || !user) {
+  if (!isSessionsLoaded || !isUserLoaded || !isSignedIn || !user) {
     return (
       <View style={styles.card}>
         <View style={styles.loadingRow}>
           <ActivityIndicator color={colors.gold} />
-          <Text style={styles.muted}>Loading your Clash One account…</Text>
+          <Text style={styles.muted}>Loading login accounts…</Text>
         </View>
       </View>
     );
   }
 
+  const visibleSessions = sessions ?? [];
+
   return (
-    <>
-      <View style={styles.card}>
-        <View style={styles.profileHeader}>
-          <View style={styles.avatar}>
-            <Ionicons name="person" size={24} color={colors.gold} />
-          </View>
-          <View style={styles.identity}>
-            <Text style={styles.name} numberOfLines={1}>
-              {user.fullName || user.username || "Clash One account"}
-            </Text>
-            <Text style={styles.email} numberOfLines={1}>
-              {user.primaryEmailAddress?.emailAddress ?? "No primary email"}
-            </Text>
-            <Text style={styles.accountStatus}>Signed in with Clerk</Text>
-          </View>
+    <View style={styles.card}>
+      <View style={styles.sectionHeader}>
+        <View style={styles.headingGroup}>
+          <Text style={styles.heading}>Login accounts</Text>
+          <Text style={styles.description}>
+            Switch between separate Clash One accounts. Each keeps its own villages and progress.
+          </Text>
         </View>
-
-        <View style={styles.actions}>
-          <Pressable accessibilityRole="button" onPress={openProfileEditor} style={styles.actionButton}>
-            <Ionicons name="person-outline" size={16} color={colors.textPrimary} />
-            <Text style={styles.actionText}>Edit profile</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => setDialog("email")} style={styles.actionButton}>
-            <Ionicons name="mail-outline" size={16} color={colors.textPrimary} />
-            <Text style={styles.actionText}>Manage email</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={onSignOut} style={styles.actionButton}>
-            <Ionicons name="log-out-outline" size={16} color={colors.textPrimary} />
-            <Text style={styles.actionText}>Sign out</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.dangerArea}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !user.deleteSelfEnabled || isBusy }}
-            disabled={!user.deleteSelfEnabled || isBusy}
-            onPress={deleteAccount}
-            style={styles.deleteButton}
-          >
-            <Ionicons name="trash-outline" size={16} color={colors.danger} />
-            <Text style={styles.deleteText}>Delete account</Text>
-          </Pressable>
-          {!user.deleteSelfEnabled && (
-            <Text style={styles.helperText}>
-              Account deletion is currently disabled in the Clerk instance settings.
-            </Text>
-          )}
+        <View style={styles.countBadge}>
+          <Text style={styles.countText}>{visibleSessions.length}</Text>
         </View>
       </View>
 
-      <Modal
-        visible={dialog !== null}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => closeDialog()}
-      >
-        <View style={styles.modalOverlay}>
-          <Pressable accessibilityLabel="Close account editor" style={styles.backdrop} onPress={() => closeDialog()} />
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>
-              {dialog === "profile" ? "Edit profile" : "Manage email"}
-            </Text>
+      <View style={styles.sessionList}>
+        {visibleSessions.map((session) => {
+          const accountUser = session.user;
+          const email =
+            accountUser?.primaryEmailAddress?.emailAddress ??
+            accountUser?.emailAddresses?.[0]?.emailAddress ??
+            accountUser?.username ??
+            "Clash One account";
+          const name =
+            accountUser?.fullName ??
+            accountUser?.username ??
+            email;
+          const isActive = session.id === activeSession?.id;
+          const isBusy = busySessionId === session.id;
 
-            {dialog === "profile" && (
-              <>
-                <Text style={styles.fieldLabel}>First name</Text>
-                <TextInput
-                  value={firstName}
-                  onChangeText={setFirstName}
-                  placeholder="First name"
-                  placeholderTextColor={colors.textMuted}
-                  autoCapitalize="words"
-                  style={styles.input}
-                  editable={!isBusy}
+          return (
+            <View key={session.id} style={styles.sessionRow}>
+              <View style={[styles.avatar, isActive && styles.activeAvatar]}>
+                <Ionicons
+                  name="person"
+                  size={18}
+                  color={isActive ? colors.gold : colors.textSecondary}
                 />
-                <Text style={styles.fieldLabel}>Last name</Text>
-                <TextInput
-                  value={lastName}
-                  onChangeText={setLastName}
-                  placeholder="Last name"
-                  placeholderTextColor={colors.textMuted}
-                  autoCapitalize="words"
-                  style={styles.input}
-                  editable={!isBusy}
-                />
-                <Pressable disabled={isBusy} onPress={saveProfile} style={styles.primaryButton}>
-                  {isBusy ? <ActivityIndicator color={colors.textDark} /> : <Text style={styles.primaryButtonText}>Save changes</Text>}
-                </Pressable>
-              </>
-            )}
-
-            {dialog === "email" && (
-              <>
-                <Text style={styles.fieldLabel}>Email addresses</Text>
-                {user.emailAddresses.map((address) => (
-                  <View key={address.id} style={styles.emailRow}>
-                    <View style={styles.emailDetails}>
-                      <Text style={styles.emailAddressText}>{address.emailAddress}</Text>
-                      <Text style={styles.helperText}>
-                        {address.id === user.primaryEmailAddressId
-                          ? "Primary email"
-                          : address.verification.status === "verified"
-                            ? "Verified"
-                            : "Not verified"}
-                      </Text>
+              </View>
+              <View style={styles.sessionIdentity}>
+                <View style={styles.nameLine}>
+                  <Text style={styles.accountName} numberOfLines={1}>
+                    {name}
+                  </Text>
+                  {isActive && (
+                    <View style={styles.activeBadge}>
+                      <Text style={styles.activeBadgeText}>Active</Text>
                     </View>
-                    {address.id !== user.primaryEmailAddressId && (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Remove ${address.emailAddress}`}
-                        onPress={() => removeEmail(address.id, address.emailAddress)}
-                        hitSlop={8}
-                      >
-                        <Ionicons name="trash-outline" size={18} color={colors.danger} />
-                      </Pressable>
-                    )}
-                  </View>
-                ))}
-
-                {!pendingEmailId ? (
-                  <>
-                    <Text style={styles.fieldLabel}>New email address</Text>
-                    <TextInput
-                      value={email}
-                      onChangeText={setEmail}
-                      placeholder="name@example.com"
-                      placeholderTextColor={colors.textMuted}
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      style={styles.input}
-                      editable={!isBusy}
-                    />
-                    <Pressable disabled={isBusy} onPress={startEmailChange} style={styles.primaryButton}>
-                      {isBusy ? <ActivityIndicator color={colors.textDark} /> : <Text style={styles.primaryButtonText}>Send verification code</Text>}
+                  )}
+                </View>
+                <Text style={styles.email} numberOfLines={1}>
+                  {email}
+                </Text>
+              </View>
+              {isBusy ? (
+                <ActivityIndicator color={colors.gold} />
+              ) : (
+                <View style={styles.sessionActions}>
+                  {!isActive && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Switch to ${email}`}
+                      onPress={() => void switchToSession(session.id)}
+                      style={styles.switchButton}
+                    >
+                      <Text style={styles.switchText}>Switch</Text>
                     </Pressable>
-                  </>
-                ) : (
-                  <>
-                    <Text style={styles.helperText}>
-                      Enter the verification code sent to {email.trim().toLowerCase()}.
-                    </Text>
-                    <TextInput
-                      value={verificationCode}
-                      onChangeText={setVerificationCode}
-                      placeholder="Verification code"
-                      placeholderTextColor={colors.textMuted}
-                      keyboardType="number-pad"
-                      autoCapitalize="none"
-                      style={styles.input}
-                      editable={!isBusy}
+                  )}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Sign out ${email}`}
+                    hitSlop={8}
+                    onPress={() => signOutSession(session.id, email)}
+                    style={styles.signOutButton}
+                  >
+                    <Ionicons
+                      name="log-out-outline"
+                      size={17}
+                      color={colors.textMuted}
                     />
-                    <Pressable disabled={isBusy} onPress={verifyAndSetPrimaryEmail} style={styles.primaryButton}>
-                      {isBusy ? <ActivityIndicator color={colors.textDark} /> : <Text style={styles.primaryButtonText}>Verify and change email</Text>}
-                    </Pressable>
-                  </>
-                )}
-              </>
-            )}
+                  </Pressable>
+                </View>
+              )}
+            </View>
+          );
+        })}
+      </View>
 
-            <Pressable disabled={isBusy} onPress={() => closeDialog()} style={styles.cancelButton}>
-              <Text style={styles.cancelText}>Close</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-    </>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push("/add-login-account")}
+        style={styles.addAccountButton}
+      >
+        <Ionicons name="add-circle-outline" size={19} color={colors.gold} />
+        <Text style={styles.addAccountText}>Add another login account</Text>
+      </Pressable>
+
+      <View style={styles.footerActions}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onSignOut}
+          style={styles.secondaryAction}
+        >
+          <Ionicons name="log-out-outline" size={15} color={colors.textSecondary} />
+          <Text style={styles.secondaryActionText}>Sign out all accounts</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !user.deleteSelfEnabled || isDeleting }}
+          disabled={!user.deleteSelfEnabled || isDeleting}
+          onPress={deleteAccount}
+          style={styles.deleteAction}
+        >
+          {isDeleting ? (
+            <ActivityIndicator size="small" color={colors.danger} />
+          ) : (
+            <Ionicons name="trash-outline" size={15} color={colors.danger} />
+          )}
+          <Text style={styles.deleteText}>Delete this account</Text>
+        </Pressable>
+      </View>
+      {!user.deleteSelfEnabled && (
+        <Text style={styles.helperText}>
+          Account deletion is disabled in the Clerk instance settings.
+        </Text>
+      )}
+    </View>
   );
 }
 
@@ -391,51 +277,95 @@ const createStyles = (colors: HomeColors) =>
       borderWidth: 1,
       borderColor: colors.border,
     },
-    profileHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
-    avatar: {
-      width: 48,
-      height: 48,
-      borderRadius: 24,
+    sectionHeader: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+    headingGroup: { flex: 1, gap: 4 },
+    heading: { color: colors.textPrimary, fontSize: 16, fontWeight: "800" },
+    description: { color: colors.textSecondary, fontSize: 12, lineHeight: 17 },
+    countBadge: {
+      minWidth: 26,
+      height: 26,
+      borderRadius: 13,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: colors.gold + "20",
+      backgroundColor: colors.background,
       borderWidth: 1,
-      borderColor: colors.gold + "55",
+      borderColor: colors.border,
+      paddingHorizontal: 7,
     },
-    identity: { flex: 1, gap: 3 },
-    name: { color: colors.textPrimary, fontSize: 16, fontWeight: "800" },
-    email: { color: colors.textSecondary, fontSize: 13 },
-    accountStatus: { color: colors.success, fontSize: 11, fontWeight: "700" },
-    actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 16 },
-    actionButton: {
+    countText: { color: colors.textSecondary, fontSize: 12, fontWeight: "800" },
+    sessionList: { marginTop: 14 },
+    sessionRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 6,
-      paddingVertical: 9,
-      paddingHorizontal: 10,
-      borderRadius: 10,
+      gap: 10,
+      paddingVertical: 11,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    avatar: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      alignItems: "center",
+      justifyContent: "center",
       backgroundColor: colors.background,
       borderWidth: 1,
       borderColor: colors.border,
     },
-    actionText: { color: colors.textPrimary, fontSize: 12, fontWeight: "700" },
-    dangerArea: { marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border },
-    deleteButton: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start", paddingVertical: 4 },
-    deleteText: { color: colors.danger, fontSize: 13, fontWeight: "700" },
-    helperText: { color: colors.textMuted, fontSize: 11, lineHeight: 16, marginTop: 4 },
+    activeAvatar: {
+      backgroundColor: colors.gold + "18",
+      borderColor: colors.gold + "55",
+    },
+    sessionIdentity: { flex: 1, gap: 3 },
+    nameLine: { flexDirection: "row", alignItems: "center", gap: 7 },
+    accountName: { color: colors.textPrimary, fontSize: 13, fontWeight: "700", flexShrink: 1 },
+    email: { color: colors.textMuted, fontSize: 11 },
+    activeBadge: {
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+      borderRadius: 8,
+      backgroundColor: colors.gold + "22",
+    },
+    activeBadgeText: { color: colors.gold, fontSize: 9, fontWeight: "800" },
+    sessionActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+    switchButton: {
+      paddingVertical: 7,
+      paddingHorizontal: 10,
+      borderRadius: 9,
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+    },
+    switchText: { color: colors.textPrimary, fontSize: 11, fontWeight: "700" },
+    signOutButton: { padding: 6 },
+    addAccountButton: {
+      minHeight: 44,
+      marginTop: 8,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      borderRadius: 11,
+      borderWidth: 1,
+      borderColor: colors.gold + "55",
+      backgroundColor: colors.gold + "0D",
+    },
+    addAccountText: { color: colors.gold, fontSize: 13, fontWeight: "800" },
+    footerActions: {
+      marginTop: 13,
+      paddingTop: 11,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      flexDirection: "row",
+      justifyContent: "space-between",
+      flexWrap: "wrap",
+      gap: 12,
+    },
+    secondaryAction: { flexDirection: "row", alignItems: "center", gap: 6 },
+    secondaryActionText: { color: colors.textSecondary, fontSize: 11, fontWeight: "700" },
+    deleteAction: { flexDirection: "row", alignItems: "center", gap: 6 },
+    deleteText: { color: colors.danger, fontSize: 11, fontWeight: "700" },
+    helperText: { color: colors.textMuted, fontSize: 11, lineHeight: 16, marginTop: 6 },
     loadingRow: { flexDirection: "row", alignItems: "center", gap: 10 },
     muted: { color: colors.textSecondary, fontSize: 13 },
-    modalOverlay: { flex: 1, justifyContent: "center", padding: 20, backgroundColor: "rgba(0,0,0,0.65)" },
-    backdrop: { ...StyleSheet.absoluteFillObject },
-    modalCard: { backgroundColor: colors.surface, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 20, gap: 10, maxHeight: "85%" },
-    modalTitle: { color: colors.textPrimary, fontSize: 18, fontWeight: "800", marginBottom: 4 },
-    fieldLabel: { color: colors.textSecondary, fontSize: 12, fontWeight: "700", marginTop: 4 },
-    input: { minHeight: 46, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: 10, paddingHorizontal: 12, color: colors.textPrimary, backgroundColor: colors.background, fontSize: 14 },
-    primaryButton: { minHeight: 46, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: colors.gold, marginTop: 8, paddingHorizontal: 12 },
-    primaryButtonText: { color: colors.textDark, fontWeight: "800", fontSize: 13 },
-    cancelButton: { alignItems: "center", paddingVertical: 10 },
-    cancelText: { color: colors.textSecondary, fontWeight: "700" },
-    emailRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border },
-    emailDetails: { flex: 1 },
-    emailAddressText: { color: colors.textPrimary, fontSize: 13, fontWeight: "600" },
   });

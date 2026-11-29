@@ -1,0 +1,59 @@
+import type { ClashOneSupabaseClient } from "@/services/supabase/supabaseClient";
+import {
+  assertAuthenticatedOwnerContext,
+  type AuthenticatedOwnerContext,
+} from "@/services/authenticatedOwnerContext";
+import { getDB } from "@/db/database";
+
+const OWNER_PRIVATE_TABLES = [
+  "planner_plan_items",
+  "planner_plans",
+  "structure_instances",
+  "upgrades",
+  "entities",
+  "magic_item_inventory",
+  "active_magic_effects",
+  "imported_boosts",
+  "gold_pass_settings",
+  "re_engagement_boost_settings",
+  "building_progress",
+  "magic_item_usage_events",
+  "accounts",
+] as const;
+
+/**
+ * Erases the signed-in owner's cloud progression and local SQLite records.
+ * Supabase RLS derives the cloud owner from the Clerk JWT; no owner ID is
+ * accepted by the cloud repository.
+ */
+export async function deleteClashOneAccountData(
+  client: ClashOneSupabaseClient | null,
+  ownerContext: AuthenticatedOwnerContext,
+): Promise<void> {
+  assertAuthenticatedOwnerContext(ownerContext);
+
+  if (client) {
+    const { error } = await client
+      .from("player_accounts")
+      .delete()
+      .not("player_tag", "is", null);
+    if (error) throw error;
+  }
+
+  assertAuthenticatedOwnerContext(ownerContext);
+  const db = await getDB();
+  assertAuthenticatedOwnerContext(ownerContext);
+
+  await db.withTransactionAsync(async () => {
+    assertAuthenticatedOwnerContext(ownerContext);
+    for (const table of OWNER_PRIVATE_TABLES) {
+      await db.runAsync(
+        `DELETE FROM ${table} WHERE owner_user_id = ?`,
+        [ownerContext.ownerUserId],
+      );
+    }
+    assertAuthenticatedOwnerContext(ownerContext);
+  });
+
+  assertAuthenticatedOwnerContext(ownerContext);
+}

@@ -1428,6 +1428,7 @@ export default function SettingsScreen() {
               // Restore local access if Clerk rejected the sign-out request.
               setAuthenticatedOwnerId(ownerUserId);
               useAccountStore.getState().resetForOwner(ownerUserId);
+              emitWidgetUpdate();
               await resyncNotifications();
             }
             setShowSignOutModal(false);

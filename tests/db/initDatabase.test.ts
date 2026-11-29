@@ -204,7 +204,7 @@ describe("initDatabase", () => {
     const schemaVersionReads = database.getFirstAsync.mock.calls.filter(
       ([sql]) => String(sql).includes("MAX(version)"),
     );
-    expect(schemaVersionReads).toHaveLength(2);
+    expect(schemaVersionReads).toHaveLength(1);
     expect(database.runAsync).toHaveBeenCalledTimes(14);
   });
 });

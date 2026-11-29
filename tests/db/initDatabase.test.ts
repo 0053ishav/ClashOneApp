@@ -14,7 +14,9 @@ type MockDatabase = {
 function createDatabase(version = 0): MockDatabase {
   return {
     execAsync: jest.fn().mockResolvedValue(undefined),
-    getFirstAsync: jest.fn().mockResolvedValue({ version }),
+    getFirstAsync: jest.fn(async (sql: string) =>
+      sql.includes("MAX(version)") ? { version } : { count: 0 },
+    ),
     getAllAsync: jest.fn().mockResolvedValue([]),
     runAsync: jest.fn().mockResolvedValue({ changes: 1 }),
   };
@@ -70,13 +72,17 @@ describe("initDatabase", () => {
     expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS building_progress");
     expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS player_profile_cache");
     expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS magic_item_usage_events");
+    expect(executedSql).toContain("CREATE TABLE accounts_v14");
+    expect(executedSql).toContain("PRIMARY KEY (owner_user_id, player_tag)");
+    expect(executedSql).toContain("__legacy_unclaimed__");
+    expect(executedSql).toContain("PRAGMA foreign_key_check");
     expect(executedSql).toContain("ADD COLUMN item_type TEXT NOT NULL DEFAULT 'unknown'");
     expect(executedSql).toContain("idx_magic_item_usage_account_type_time");
     expect(executedSql).toContain("WHEN item_id IN ('study-soup', 'builder-bite') THEN 'snack'");
     expect(executedSql).toContain("WHEN item_id LIKE 'book-of-%' THEN 'book'");
     expect(executedSql).toContain("WHEN item_id LIKE 'hammer-of-%' THEN 'hammer'");
 
-    expect(database.runAsync).toHaveBeenCalledTimes(13);
+    expect(database.runAsync).toHaveBeenCalledTimes(14);
     expect(database.getAllAsync).toHaveBeenCalledWith(
       "PRAGMA table_info(upgrades)",
     );
@@ -98,7 +104,11 @@ describe("initDatabase", () => {
     expect(executedSql).toContain("item_type TEXT NOT NULL DEFAULT 'unknown'");
     expect(executedSql).toContain("idx_magic_item_usage_account_source_time");
     expect(executedSql).toContain("idx_magic_item_usage_account_type_time");
-    expect(database.runAsync).not.toHaveBeenCalled();
+    expect(database.runAsync).toHaveBeenCalledTimes(1);
+    expect(database.runAsync).toHaveBeenCalledWith(
+      "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
+      [14],
+    );
   });
 
   it("allows schema initialization to retry after a migration failure", async () => {
@@ -126,6 +136,6 @@ describe("initDatabase", () => {
     // The connection was opened once successfully; only schema setup retries.
     expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
     expect(database.getFirstAsync).toHaveBeenCalledTimes(1);
-    expect(database.runAsync).toHaveBeenCalledTimes(13);
+    expect(database.runAsync).toHaveBeenCalledTimes(14);
   });
 });

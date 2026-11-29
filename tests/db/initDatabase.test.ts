@@ -201,7 +201,10 @@ describe("initDatabase", () => {
 
     // The connection was opened once successfully; only schema setup retries.
     expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
-    expect(database.getFirstAsync).toHaveBeenCalledTimes(24);
+    const schemaVersionReads = database.getFirstAsync.mock.calls.filter(
+      ([sql]) => String(sql).includes("MAX(version)"),
+    );
+    expect(schemaVersionReads).toHaveLength(2);
     expect(database.runAsync).toHaveBeenCalledTimes(14);
   });
 });

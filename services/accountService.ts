@@ -185,8 +185,6 @@ export const updateAccountColor = async (tag: string, color: string) => {
 //   homeCount: number,
 //   builderBaseCount: number,
 // ) => {
-  const ownerUserId = requireAuthenticatedOwnerId();
-
 //   const db = await getDB();
 //   if (!tag) return;
 //   await db.runAsync(

@@ -76,6 +76,10 @@ describe("initDatabase", () => {
     expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS magic_item_usage_events");
     expect(executedSql).toContain("CREATE TABLE accounts_v14");
     expect(executedSql).toContain("CREATE TABLE structure_instances_v14");
+    expect(executedSql).toContain("CREATE TABLE planner_plans_v14");
+    expect(executedSql).toContain("INSERT INTO planner_plans_v14");
+    expect(executedSql).toContain("DROP TABLE planner_plans");
+    expect(executedSql).toContain("ALTER TABLE planner_plans_v14 RENAME TO planner_plans");
     expect(executedSql).toContain("PRIMARY KEY (owner_user_id, id)");
     expect(executedSql).toContain(
       "FOREIGN KEY (owner_user_id, account_player_tag)",

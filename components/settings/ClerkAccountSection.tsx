@@ -264,10 +264,10 @@ export function ClerkAccountSection({
         transparent
         animationType="fade"
         statusBarTranslucent
-        onRequestClose={closeDialog}
+        onRequestClose={() => closeDialog()}
       >
         <View style={styles.modalOverlay}>
-          <Pressable accessibilityLabel="Close account editor" style={styles.backdrop} onPress={closeDialog} />
+          <Pressable accessibilityLabel="Close account editor" style={styles.backdrop} onPress={() => closeDialog()} />
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>
               {dialog === "profile" ? "Edit profile" : "Manage email"}

@@ -53,6 +53,12 @@ export function ClerkAccountSection({
   const [busySessionId, setBusySessionId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const activateSession = async (sessionId: string): Promise<void> => {
+    const activate = setActive;
+    if (!activate) throw new Error("CLERK_SESSION_ACTION_UNAVAILABLE");
+    await activate({ session: sessionId });
+  };
+
   const switchToSession = async (sessionId: string) => {
     if (sessionId === activeSession?.id || busySessionId) return;
     if (!setActive) {
@@ -61,7 +67,7 @@ export function ClerkAccountSection({
     }
     setBusySessionId(sessionId);
     try {
-      await setActive({ session: sessionId });
+      await activateSession(sessionId);
     } catch (error) {
       Alert.alert("Couldn't switch account", getErrorMessage(error));
     } finally {
@@ -70,7 +76,6 @@ export function ClerkAccountSection({
   };
 
   const signOutSession = (sessionId: string, accountLabel: string) => {
-    const activate = setActive;
     const signOutCurrent = signOut;
     const isActive = sessionId === activeSession?.id;
     const remainingSession = sessions?.find((item) => item.id !== sessionId);
@@ -84,7 +89,7 @@ export function ClerkAccountSection({
           text: "Sign out",
           style: "destructive",
           onPress: async () => {
-            if (!signOutCurrent || (isActive && remainingSession && !activate)) {
+            if (!signOutCurrent) {
               Alert.alert("Account action unavailable", "Clerk is still initializing. Please try again.");
               return;
             }
@@ -93,7 +98,7 @@ export function ClerkAccountSection({
               // Keep another login active before ending the current session.
               // This avoids briefly exposing the signed-out owner's data context.
               if (isActive && remainingSession) {
-                await activate({ session: remainingSession.id });
+                await activateSession(remainingSession.id);
               }
               await signOutCurrent({ sessionId });
               if (isActive && !remainingSession) {

@@ -1,5 +1,6 @@
 // import { getPlayerProfile, savePlayerProfile } from "@/storage/playerProfile";
 // import { useAccountStore } from "@/stores/accountStore";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 // import { PlayerProfile } from "@/types/player";
 // import { useFocusEffect } from "expo-router";
 // import { useCallback, useState } from "react";
@@ -38,6 +39,11 @@ import { useAccountStore } from "@/stores/accountStore";
 
 export const usePlayerProfile =
     () => {
+        const ownerUserId =
+            useAccountStore(
+                (s) => s.ownerUserId,
+            );
+
         const activeTag =
             useAccountStore(
                 (s: any) => s.activeTag,
@@ -63,8 +69,11 @@ export const usePlayerProfile =
             updated: any,
         ) => {
             if (
+                !ownerUserId ||
                 !activeTag ||
-                !profile
+                !profile ||
+                requireAuthenticatedOwnerId() !== ownerUserId ||
+                useAccountStore.getState().ownerUserId !== ownerUserId
             )
                 return;
 

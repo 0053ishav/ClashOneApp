@@ -118,7 +118,13 @@ function RootLayoutContent() {
   // Install the Clerk identity before bootstrap can touch private local data.
   // Signed-out/restoring sessions deliberately leave repositories unavailable.
   useEffect(() => {
-    if (!isAuthLoaded || !isSignedIn || !userId) {
+    if (!isAuthLoaded) {
+      clearAuthenticatedOwnerId(undefined, false);
+      useAccountStore.getState().resetForOwner(null);
+      return;
+    }
+
+    if (!isSignedIn || !userId) {
       clearAuthenticatedOwnerId();
       useAccountStore.getState().resetForOwner(null);
       return;
@@ -126,7 +132,7 @@ function RootLayoutContent() {
 
     setAuthenticatedOwnerId(userId);
     useAccountStore.getState().resetForOwner(userId);
-    return () => clearAuthenticatedOwnerId(userId);
+    return () => clearAuthenticatedOwnerId(userId, false);
   }, [isAuthLoaded, isSignedIn, userId]);
 
   const [bootStage, setBootStage] = useState(BootStage.Initializing);

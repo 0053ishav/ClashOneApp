@@ -1405,10 +1405,15 @@ export default function SettingsScreen() {
         onConfirm={async () => {
           const ownerUserId = useAccountStore.getState().ownerUserId;
           if (ownerUserId) {
+            // Remove the previous owner's cached widget payloads before sign-out.
+            for (const account of useAccountStore.getState().accounts) {
+              deleteWidgetCaches(account.tag);
+            }
             // Remove the headless widget's owner binding before Clerk begins
             // sign-out, so no background task can continue reading this user's data.
             clearAuthenticatedOwnerId(ownerUserId);
             useAccountStore.getState().resetForOwner(null);
+            emitWidgetUpdate();
           }
 
           try {

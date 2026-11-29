@@ -57,4 +57,12 @@ export async function deleteClashOneAccountData(
   });
 
   assertAuthenticatedOwnerContext(ownerContext);
+
+  // Remove only owner-namespaced MMKV entries; shared game-data caches remain.
+  const ownerId = ownerContext.ownerUserId;
+  for (const key of storage.getAllKeys()) {
+    if (key.endsWith(`_${ownerId}`) || key.includes(`_${ownerId}_`)) {
+      storage.remove(key);
+    }
+  }
 }

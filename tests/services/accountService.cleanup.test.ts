@@ -36,8 +36,8 @@ describe("account cleanup operations", () => {
     await clearTrackedUpgrades("#PLAYER");
 
     expect(db.runAsync).toHaveBeenCalledWith(
-      "DELETE FROM upgrades WHERE account_player_tag = ?",
-      ["#PLAYER"],
+      "DELETE FROM upgrades WHERE owner_user_id = ? AND account_player_tag = ?",
+      ["jest-test-owner", "#PLAYER"],
     );
     expect(db.execAsync).not.toHaveBeenCalled();
   });
@@ -52,12 +52,12 @@ describe("account cleanup operations", () => {
       ["COMMIT"],
     ]);
     expect(db.runAsync.mock.calls).toEqual([
-      ["DELETE FROM upgrades WHERE account_player_tag = ?", ["#PLAYER"]],
-      ["DELETE FROM entities WHERE account_player_tag = ?", ["#PLAYER"]],
-      ["DELETE FROM building_progress WHERE account_player_tag = ?", ["#PLAYER"]],
-      ["DELETE FROM magic_item_inventory WHERE account_player_tag = ?", ["#PLAYER"]],
-      ["DELETE FROM active_magic_effects WHERE account_player_tag = ?", ["#PLAYER"]],
-      ["DELETE FROM imported_boosts WHERE account_player_tag = ?", ["#PLAYER"]],
+      ["DELETE FROM upgrades WHERE owner_user_id = ? AND account_player_tag = ?", ["jest-test-owner", "#PLAYER"]],
+      ["DELETE FROM entities WHERE owner_user_id = ? AND account_player_tag = ?", ["jest-test-owner", "#PLAYER"]],
+      ["DELETE FROM building_progress WHERE owner_user_id = ? AND account_player_tag = ?", ["jest-test-owner", "#PLAYER"]],
+      ["DELETE FROM magic_item_inventory WHERE owner_user_id = ? AND account_player_tag = ?", ["jest-test-owner", "#PLAYER"]],
+      ["DELETE FROM active_magic_effects WHERE owner_user_id = ? AND account_player_tag = ?", ["jest-test-owner", "#PLAYER"]],
+      ["DELETE FROM imported_boosts WHERE owner_user_id = ? AND account_player_tag = ?", ["jest-test-owner", "#PLAYER"]],
     ]);
   });
 

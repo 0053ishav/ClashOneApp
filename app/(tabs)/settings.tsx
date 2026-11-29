@@ -1409,10 +1409,12 @@ export default function SettingsScreen() {
             // sign-out, so no background task can continue reading this user's data.
             clearAuthenticatedOwnerId(ownerUserId);
             useAccountStore.getState().resetForOwner(null);
-            await Notifications.cancelAllScheduledNotificationsAsync();
           }
 
           try {
+            if (ownerUserId) {
+              await Notifications.cancelAllScheduledNotificationsAsync();
+            }
             await signOut();
             setShowSignOutModal(false);
             router.replace("/sign-in");

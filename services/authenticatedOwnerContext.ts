@@ -62,6 +62,12 @@ export function restoreLocalOwnerContext(): ClerkUserId | null {
   }
 }
 
+export function assertAuthenticatedOwnerId(expectedOwnerId: ClerkUserId): void {
+  if (authenticatedOwnerId !== expectedOwnerId) {
+    throw new Error("AUTHENTICATED_OWNER_CHANGED");
+  }
+}
+
 export function requireAuthenticatedOwnerId(): ClerkUserId {
   if (!authenticatedOwnerId) {
     throw new Error("AUTHENTICATED_OWNER_REQUIRED");

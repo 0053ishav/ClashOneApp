@@ -228,7 +228,7 @@ export const useAccountStore = create<AccountState>((set) => ({
     set({ isLoadingProfile: true });
 
     try {
-      const tag = await getActiveAccount();
+      const tag = getActiveAccount();
       const profile = tag
         ? getPlayerProfile(tag)
         : null;

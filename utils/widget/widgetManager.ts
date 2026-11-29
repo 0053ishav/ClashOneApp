@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import { renderBuilderWidget } from "@/utils/widget/renderBuilderWidget";
 import { subscribeWidgetUpdate } from "@/utils/widget/widgetEvents";
 import { restoreLocalOwnerContext } from "@/services/authenticatedOwnerContext";
@@ -14,7 +15,7 @@ let timeout: ReturnType<typeof setTimeout> | null = null;
 async function updateWidget() {
   try {
     if (!restoreLocalOwnerContext()) {
-      const renderSignedOut = async () => <SignedOutWidget />;
+      const renderSignedOut = async () => createElement(SignedOutWidget);
       await requestWidgetUpdate({ widgetName: "BuilderStatusWidget", renderWidget: renderSignedOut });
       await requestWidgetUpdate({ widgetName: "MultiAccountWidget", renderWidget: renderSignedOut });
       await requestWidgetUpdate({ widgetName: "LabWidget", renderWidget: renderSignedOut });

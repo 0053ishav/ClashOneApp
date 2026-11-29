@@ -1,11 +1,3 @@
-jest.mock("@/storage/mmkv", () => ({
-  storage: {
-    getString: jest.fn(),
-    set: jest.fn(),
-    remove: jest.fn(),
-  },
-}));
-
 import { storage } from "@/storage/mmkv";
 import {
   clearAuthenticatedOwnerId,
@@ -18,6 +10,7 @@ describe("authenticatedOwnerContext", () => {
   afterEach(() => clearAuthenticatedOwnerId());
 
   it("fails closed without an authenticated Clerk owner", () => {
+    clearAuthenticatedOwnerId();
     expect(() => requireAuthenticatedOwnerId()).toThrow(
       "AUTHENTICATED_OWNER_REQUIRED",
     );

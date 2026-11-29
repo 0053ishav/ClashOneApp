@@ -132,7 +132,7 @@ describe("initDatabase", () => {
 
     expect(executedSql).toContain("CREATE TABLE accounts_v14");
     expect(executedSql).toContain("structure_instance_id TEXT");
-    expect(executedSql).toContain("current_supercharge_level, structure_instance_id");
+    expect(executedSql).toContain("next_supercharge_level, structure_instance_id");
     expect(database.runAsync).toHaveBeenCalledWith(
       "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
       [14],

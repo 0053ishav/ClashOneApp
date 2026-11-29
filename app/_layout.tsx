@@ -39,7 +39,7 @@ import { initWidgetManager } from "@/utils/widget/widgetManager";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import * as Sentry from "@sentry/react-native";
-import { ClerkProvider, useAuth } from "@clerk/expo";
+import { ClerkProvider, useAuth, useSession } from "@clerk/expo";
 import { SupabaseProvider } from "@/provider/supabaseProvider";
 import { tokenCache } from "@clerk/expo/token-cache";
 import * as Linking from "expo-linking";
@@ -112,6 +112,8 @@ type BootError = {
 function RootLayoutContent() {
   const colors = useHomeColors();
   const { isLoaded: isAuthLoaded, isSignedIn, userId } = useAuth();
+  const { isLoaded: isSessionLoaded, session } = useSession();
+  const sessionId = session?.id ?? null;
   const colorScheme = useThemeStore((state) => state.colorScheme);
   const styles = useMemo(() => createStyles(colors), [colors]);
   const loadActiveAccount = useAccountStore((s) => s.loadActiveAccount);
@@ -119,13 +121,13 @@ function RootLayoutContent() {
   // Install the Clerk identity before bootstrap can touch private local data.
   // Signed-out/restoring sessions deliberately leave repositories unavailable.
   useLayoutEffect(() => {
-    if (!isAuthLoaded) {
+    if (!isAuthLoaded || !isSessionLoaded) {
       // No private repository access is allowed until Clerk restores a session.
       clearAuthenticatedOwnerId();
       return;
     }
 
-    if (!isSignedIn || !userId) {
+    if (!isSignedIn || !userId || !sessionId) {
       clearAuthenticatedOwnerId();
       useAccountStore.getState().resetForOwner(null);
       void Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
@@ -143,7 +145,7 @@ function RootLayoutContent() {
     const ownerContext = setAuthenticatedOwnerId(userId);
     useAccountStore.getState().resetForOwner(userId);
     return () => clearAuthenticatedOwnerContext(ownerContext);
-  }, [isAuthLoaded, isSignedIn, userId]);
+  }, [isAuthLoaded, isSessionLoaded, isSignedIn, userId, sessionId]);
 
   const [bootStage, setBootStage] = useState(BootStage.Initializing);
   const [bootError, setBootError] = useState<BootError | null>(null);
@@ -645,6 +647,7 @@ function RootLayoutContent() {
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="achievements" />
                 <Stack.Screen name="add-account" />
+                <Stack.Screen name="add-login-account" />
                 <Stack.Screen name="magic-items" />
                 <Stack.Screen name="privacy" />
                 <Stack.Screen name="pro" />

@@ -329,3 +329,65 @@ export async function completeFinishedUpgrades(tag: string) {
     [ownerUserId, tag, now]
   );
 }
+
+export async function insertTestUpgrade({
+  tag,
+  type,
+  delayMs,
+}: {
+  tag: string;
+  type: "BUILDER" | "LAB" | "PET";
+  delayMs: number;
+}): Promise<unknown[]> {
+  if (!tag.trim()) throw new Error("INVALID_ACCOUNT_TAG");
+
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const now = Date.now();
+  const entityType =
+    type === "BUILDER" ? "BUILDING" : type === "LAB" ? "LAB" : "PET";
+
+  assertAuthenticatedOwnerContext(ownerContext);
+  await db.runAsync(
+    `INSERT INTO upgrades (
+      owner_user_id,
+      id,
+      account_player_tag,
+      data_id,
+      entity,
+      type,
+      upgrade_type,
+      builder_slot,
+      builder_type,
+      lab_slot,
+      start_time,
+      duration_minutes,
+      finish_timestamp,
+      is_completed,
+      source
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      ownerUserId,
+      Math.random().toString(),
+      tag,
+      999,
+      "Test Upgrade",
+      entityType,
+      type,
+      type === "BUILDER" ? "99" : null,
+      type === "BUILDER" ? "NORMAL" : null,
+      type === "LAB" ? "NORMAL" : null,
+      now,
+      Math.ceil(delayMs / 60000),
+      now + delayMs,
+      0,
+      "DEV",
+    ],
+  );
+  assertAuthenticatedOwnerContext(ownerContext);
+  return db.getAllSync(
+    `SELECT * FROM upgrades
+     WHERE owner_user_id = ? AND account_player_tag = ?
+     ORDER BY start_time DESC LIMIT 1`,
+    [ownerUserId, tag],
+  );
+}

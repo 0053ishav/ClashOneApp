@@ -12,13 +12,13 @@ import {
   ReEngagementBoostQuickPanel,
   type ReEngagementBoostDraft,
 } from "@/components/reEngagement/ReEngagementBoostQuickPanel";
-import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
 import {
   captureAuthenticatedOwnerContext,
   clearAuthenticatedOwnerContext,
   setAuthenticatedOwnerId,
 } from "@/services/authenticatedOwnerContext";
 import { usePlayerProfile } from "@/hooks/usePlayerProfile";
+import { insertTestUpgrade } from "@/services/upgradeService";
 import {
   clearTrackedUpgrades,
   resetVillageData,
@@ -111,67 +111,6 @@ const ACCOUNT_COLORS = [
   "#22d3ee", // cyan
   "#f87171", // red
 ];
-
-async function insertTestUpgrade({
-  tag,
-  type,
-  delayMs,
-}: {
-  tag: string;
-  type: "BUILDER" | "LAB" | "PET";
-  delayMs: number;
-}) {
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
-  const now = Date.now();
-
-  const entityType =
-    type === "BUILDER" ? "BUILDING" : type === "LAB" ? "LAB" : "PET";
-
-  await db.runAsync(
-    `INSERT INTO upgrades (
-      owner_user_id,
-      id,
-      account_player_tag,
-      data_id,
-      entity,
-      type,
-      upgrade_type,
-      builder_slot,
-      builder_type,
-      lab_slot,
-      start_time,
-      duration_minutes,
-      finish_timestamp,
-      is_completed,
-      source
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      ownerUserId,
-      Math.random().toString(),
-      tag,
-      999,
-      "Test Upgrade",
-
-      entityType, // ✅ FIXED
-      type, // upgradeType
-
-      type === "BUILDER" ? "99" : null,
-      type === "BUILDER" ? "NORMAL" : null,
-
-      type === "LAB" ? "NORMAL" : null, // ✅ CRITICAL
-
-      now,
-      Math.ceil(delayMs / 60000),
-      now + delayMs,
-      0,
-      "DEV",
-    ],
-  );
-  return db.getAllSync(
-    `SELECT * FROM upgrades WHERE owner_user_id = ? AND account_player_tag = ? ORDER BY start_time DESC LIMIT 1`,
-    [ownerUserId, tag],
-  );
-}
 
 /* ────────────────────────────────────────────────────────────
  * Building blocks: Section (grouped card) + Row (list item)

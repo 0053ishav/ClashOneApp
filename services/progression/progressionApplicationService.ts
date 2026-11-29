@@ -17,6 +17,10 @@ import { getReEngagementBoostSettings } from "@/services/reEngagementBoostServic
 import { resolveGoldPassBoostForUpgradeType } from "@/engine/progression/resolveGoldPassBoostForUpgradeType";
 import { resolveReEngagementBoostForUpgradeType } from "@/engine/progression/resolveReEngagementBoostForUpgradeType";
 
+import {
+  assertAuthenticatedOwnerContext,
+  captureAuthenticatedOwnerContext,
+} from "@/services/authenticatedOwnerContext";
 import { useAccountStore } from "@/stores/accountStore";
 import { useHammerJamStore } from "@/stores/hammerJamStore";
 import { CraftedDefenseProgressionApplicationService } from "./craftedDefenseProgressionApplicationService";
@@ -36,6 +40,7 @@ export class ProgressionApplicationService {
     upgrade: Upgrade,
     options: ResolveUpgradeOptions = {},
   ): Promise<ProgressionApplicationResult | null> {
+    const ownerContext = captureAuthenticatedOwnerContext();
     const now = Date.now();
     const hammerJamBoost: HammerJamBoostSelection = options.hammerJamBoost ?? {
       startsAt: now,
@@ -86,6 +91,7 @@ export class ProgressionApplicationService {
       getGoldPassBoostSettings(upgrade.accountTag),
       getReEngagementBoostSettings(upgrade.accountTag),
     ]);
+    assertAuthenticatedOwnerContext(ownerContext);
     const boostContext = {
       upgradeType: upgrade.upgradeType,
       entityType: entity.type,
@@ -122,9 +128,11 @@ export class ProgressionApplicationService {
   static async resolveAll(
     upgrades: Upgrade[],
   ): Promise<ProgressionApplicationResult[]> {
+    const ownerContext = captureAuthenticatedOwnerContext();
     const results = await Promise.all(
       upgrades.map((upgrade) => this.resolveUpgrade(upgrade)),
     );
+    assertAuthenticatedOwnerContext(ownerContext);
     return results.filter(
       (result): result is ProgressionApplicationResult => result !== null,
     );

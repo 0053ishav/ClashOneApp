@@ -59,7 +59,7 @@ async function getRowCounts(
 
 async function assertNoForeignKeyViolations(
   db: SQLite.SQLiteDatabase,
-  phase: "before" | "after",
+  phase: "before" | "after" | "after_commit",
 ): Promise<void> {
   const violations = await db.getAllAsync<ForeignKeyViolation>(
     "PRAGMA foreign_key_check",

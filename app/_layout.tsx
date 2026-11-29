@@ -120,10 +120,12 @@ function RootLayoutContent() {
   useEffect(() => {
     if (!isAuthLoaded || !isSignedIn || !userId) {
       clearAuthenticatedOwnerId();
+      useAccountStore.getState().resetForOwner(null);
       return;
     }
 
     setAuthenticatedOwnerId(userId);
+    useAccountStore.getState().resetForOwner(userId);
     return () => clearAuthenticatedOwnerId(userId);
   }, [isAuthLoaded, isSignedIn, userId]);
 

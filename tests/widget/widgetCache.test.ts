@@ -1,5 +1,6 @@
 import { STORAGE_KEYS } from "@/storage/keys";
 import { storage } from "@/storage/mmkv";
+import { clearAuthenticatedOwnerId, setAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import type { WidgetCacheData } from "@/types/widgetTypes";
 import {
   deleteWidgetCaches,
@@ -27,7 +28,9 @@ const mockStorage = storage as typeof storage & {
 
 describe("widget cache lifecycle", () => {
   beforeEach(() => {
+    clearAuthenticatedOwnerId();
     mockStorage.__values.clear();
+    setAuthenticatedOwnerId("user_test");
     jest.clearAllMocks();
   });
 
@@ -47,7 +50,7 @@ describe("widget cache lifecycle", () => {
 
     expect(getWidgetCache("#PLAYER", "builder")).toEqual(data);
     expect(mockStorage.set).toHaveBeenCalledWith(
-      `${STORAGE_KEYS.WIDGET_CACHE}_#PLAYER_builder`,
+      `${STORAGE_KEYS.WIDGET_CACHE}_user_test_#PLAYER_builder`,
       JSON.stringify(data),
     );
   });

@@ -133,9 +133,9 @@ export const deleteAccount = async (tag: string) => {
 
 /** Remove progression data while keeping the village/account itself. */
 export async function clearTrackedUpgrades(tag: string): Promise<void> {
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
-
   if (!tag.trim()) throw new Error("INVALID_ACCOUNT_TAG");
+
+  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
 
   
   await db.runAsync(
@@ -149,9 +149,9 @@ export async function clearTrackedUpgrades(tag: string): Promise<void> {
  * User-configured per-account boost preferences are intentionally preserved.
  */
 export async function resetVillageData(tag: string): Promise<void> {
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
-
   if (!tag.trim()) throw new Error("INVALID_ACCOUNT_TAG");
+
+  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
 
   
   await db.execAsync("BEGIN TRANSACTION");
@@ -367,9 +367,9 @@ export async function replaceImportedVillageSnapshot(
   entities: Omit<EntityRecord, "accountTag">[],
   buildingProgress: BuildingProgressRecord[] = [],
 ): Promise<void> {
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
-
   if (!tag.trim()) throw new Error("INVALID_ACCOUNT_TAG");
+
+  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
 
   
 
@@ -438,9 +438,9 @@ export async function replaceImportedVillageSnapshot(
 
 /** Read the most recently imported building progression snapshot for an account. */
 export async function getBuildingProgress(tag: string): Promise<BuildingProgressRecord[]> {
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
-
   if (!tag.trim()) throw new Error("INVALID_ACCOUNT_TAG");
+
+  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
   
   const rows = await db.getAllAsync<{
     id: string;

@@ -75,7 +75,7 @@ describe("initDatabase", () => {
     expect(executedSql).toContain("CREATE TABLE accounts_v14");
     expect(executedSql).toContain("PRIMARY KEY (owner_user_id, player_tag)");
     expect(executedSql).toContain("__legacy_unclaimed__");
-    expect(executedSql).toContain("PRAGMA foreign_key_check");
+    expect(database.getAllAsync).toHaveBeenCalledWith("PRAGMA foreign_key_check");
     expect(executedSql).toContain("ADD COLUMN item_type TEXT NOT NULL DEFAULT 'unknown'");
     expect(executedSql).toContain("idx_magic_item_usage_account_type_time");
     expect(executedSql).toContain("WHEN item_id IN ('study-soup', 'builder-bite') THEN 'snack'");
@@ -135,7 +135,7 @@ describe("initDatabase", () => {
 
     // The connection was opened once successfully; only schema setup retries.
     expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
-    expect(database.getFirstAsync).toHaveBeenCalledTimes(1);
+    expect(database.getFirstAsync).toHaveBeenCalledTimes(21);
     expect(database.runAsync).toHaveBeenCalledTimes(14);
   });
 });

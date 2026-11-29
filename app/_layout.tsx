@@ -651,7 +651,6 @@ function RootLayoutContent() {
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="achievements" />
                 <Stack.Screen name="add-account" />
-                <Stack.Screen name="add-login-account" />
                 <Stack.Screen name="magic-items" />
                 <Stack.Screen name="privacy" />
                 <Stack.Screen name="pro" />

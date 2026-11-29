@@ -75,6 +75,17 @@ describe("initDatabase", () => {
     expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS player_profile_cache");
     expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS magic_item_usage_events");
     expect(executedSql).toContain("CREATE TABLE accounts_v14");
+    expect(executedSql).toContain("CREATE TABLE structure_instances_v14");
+    expect(executedSql).toContain("PRIMARY KEY (owner_user_id, id)");
+    expect(executedSql).toContain(
+      "FOREIGN KEY (owner_user_id, account_player_tag)",
+    );
+    expect(executedSql).toContain(
+      "ON structure_instances(owner_user_id, account_player_tag, data_id)",
+    );
+    expect(executedSql).toContain(
+      "ON structure_instances(owner_user_id, account_player_tag, data_id, instance_number)",
+    );
     expect(executedSql).toContain("PRIMARY KEY (owner_user_id, player_tag)");
     expect(executedSql).toContain("__legacy_unclaimed__");
     expect(database.getAllAsync).toHaveBeenCalledWith("PRAGMA foreign_key_check");
@@ -131,6 +142,8 @@ describe("initDatabase", () => {
       .join("\\n");
 
     expect(executedSql).toContain("CREATE TABLE accounts_v14");
+    expect(executedSql).toContain("CREATE TABLE structure_instances_v14");
+    expect(executedSql).toContain("structure_instances_v14");
     expect(executedSql).toContain("structure_instance_id TEXT");
     expect(executedSql).toContain("next_supercharge_level, structure_instance_id");
     expect(database.runAsync).toHaveBeenCalledWith(

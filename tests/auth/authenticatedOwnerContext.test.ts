@@ -1,6 +1,16 @@
+jest.mock("@/storage/mmkv", () => ({
+  storage: {
+    getString: jest.fn(),
+    set: jest.fn(),
+    remove: jest.fn(),
+  },
+}));
+
+import { storage } from "@/storage/mmkv";
 import {
   clearAuthenticatedOwnerId,
   requireAuthenticatedOwnerId,
+  restoreLocalOwnerContext,
   setAuthenticatedOwnerId,
 } from "@/services/authenticatedOwnerContext";
 
@@ -25,6 +35,13 @@ describe("authenticatedOwnerContext", () => {
     clearAuthenticatedOwnerId("user_first");
 
     expect(requireAuthenticatedOwnerId()).toBe("user_second");
+  });
+
+  it("restores the last signed-in owner for a headless widget runtime", () => {
+    (storage.getString as jest.Mock).mockReturnValue("user_widget");
+
+    expect(restoreLocalOwnerContext()).toBe("user_widget");
+    expect(requireAuthenticatedOwnerId()).toBe("user_widget");
   });
 
   it("clears the owner on sign-out", () => {

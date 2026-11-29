@@ -1,4 +1,6 @@
 import {
+  assertAuthenticatedOwnerContext,
+  captureAuthenticatedOwnerContext,
   clearAuthenticatedOwnerId,
   requireAuthenticatedOwnerId,
   setAuthenticatedOwnerId,
@@ -9,7 +11,7 @@ describe("authenticatedOwnerContext", () => {
 
   it("fails closed without an authenticated Clerk owner", () => {
     clearAuthenticatedOwnerId();
-    expect(() => requireAuthenticatedOwnerId()).toThrow(
+    expect(() => captureAuthenticatedOwnerContext()).toThrow(
       "AUTHENTICATED_OWNER_REQUIRED",
     );
   });
@@ -18,6 +20,7 @@ describe("authenticatedOwnerContext", () => {
     setAuthenticatedOwnerId("user_first");
 
     expect(requireAuthenticatedOwnerId()).toBe("user_first");
+    expect(captureAuthenticatedOwnerContext().ownerUserId).toBe("user_first");
   });
 
   it("does not let stale cleanup clear a newer owner's context", () => {
@@ -28,21 +31,27 @@ describe("authenticatedOwnerContext", () => {
     expect(requireAuthenticatedOwnerId()).toBe("user_second");
   });
 
-  it("does not restore private access after the in-memory Clerk context is cleared", () => {
-    setAuthenticatedOwnerId("user_widget");
-    clearAuthenticatedOwnerId();
+  it("invalidates a captured context when the session is replaced", () => {
+    setAuthenticatedOwnerId("user_first");
+    const previousContext = captureAuthenticatedOwnerContext();
 
-    expect(() => requireAuthenticatedOwnerId()).toThrow(
-      "AUTHENTICATED_OWNER_REQUIRED",
+    setAuthenticatedOwnerId("user_first");
+
+    expect(() => assertAuthenticatedOwnerContext(previousContext)).toThrow(
+      "AUTHENTICATED_OWNER_CHANGED",
     );
   });
 
   it("clears the owner on sign-out", () => {
     setAuthenticatedOwnerId("user_first");
+    const previousContext = captureAuthenticatedOwnerContext();
     clearAuthenticatedOwnerId();
 
     expect(() => requireAuthenticatedOwnerId()).toThrow(
       "AUTHENTICATED_OWNER_REQUIRED",
+    );
+    expect(() => assertAuthenticatedOwnerContext(previousContext)).toThrow(
+      "AUTHENTICATED_OWNER_CHANGED",
     );
   });
 });

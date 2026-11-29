@@ -2,7 +2,7 @@ import { getMagicItem } from "@/config/magicItems";
 import { recordMagicItemUsageEvent } from "@/services/magicItemService";
 import { resolveInstantMagicItem } from "@/engine/magicItems/resolveInstantMagicItem";
 import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
-import { assertAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
+import { assertAuthenticatedOwnerContext } from "@/services/authenticatedOwnerContext";
 import { getEntity } from "@/utils/getEntity";
 import type { Village } from "@/types/entity";
 
@@ -38,7 +38,7 @@ export async function applyBookToActiveUpgrade({
   upgradeId,
   now = Date.now(),
 }: UseBookOnUpgradeInput): Promise<UseBookOnUpgradeResult> {
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
   if (!accountTag.trim()) throw new Error("INVALID_ACCOUNT_TAG");
   if (!upgradeId.trim()) throw new Error("INVALID_UPGRADE_ID");
 
@@ -131,7 +131,7 @@ export async function applyBookToActiveUpgrade({
       usedAt: now,
     });
 
-    assertAuthenticatedOwnerId(ownerUserId);
+    assertAuthenticatedOwnerContext(ownerContext);
     await db.execAsync("COMMIT");
     return { used: true, itemId, upgradeId };
   } catch (error) {

@@ -1,5 +1,5 @@
 import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
-import { assertAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
+import { assertAuthenticatedOwnerContext } from "@/services/authenticatedOwnerContext";
 import {
   GOLD_PASS_BOOST_PERCENTAGES,
   type GoldPassBoostPercent,
@@ -53,7 +53,7 @@ export async function getGoldPassBoostSettings(
 ): Promise<GoldPassBoostSettings> {
   assertAccountTag(accountTag);
 
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
   const row = await db.getFirstAsync<GoldPassSettingsRow>(
     `SELECT account_player_tag, builder_boost_percent, research_boost_percent
      FROM gold_pass_settings
@@ -61,7 +61,7 @@ export async function getGoldPassBoostSettings(
      LIMIT 1`,
     [ownerUserId, accountTag],
   );
-  assertAuthenticatedOwnerId(ownerUserId);
+  assertAuthenticatedOwnerContext(ownerContext);
 
   if (!row) {
     return {
@@ -82,7 +82,7 @@ export async function saveGoldPassBoostSettings(
   assertBoostPercent(settings.builderBoostPercent, "builder");
   assertBoostPercent(settings.researchBoostPercent, "research");
 
-  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
   await db.runAsync(
     `INSERT INTO gold_pass_settings
        (owner_user_id, account_player_tag, builder_boost_percent, research_boost_percent)

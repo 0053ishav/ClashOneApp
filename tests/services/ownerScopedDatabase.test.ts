@@ -13,6 +13,7 @@ jest.mock("@/storage/mmkv", () => ({
 import { getDB } from "@/db/database";
 import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
 import {
+  assertAuthenticatedOwnerContext,
   clearAuthenticatedOwnerId,
   setAuthenticatedOwnerId,
 } from "@/services/authenticatedOwnerContext";
@@ -49,14 +50,31 @@ describe("openAuthenticatedOwnerDatabase", () => {
     await expect(opening).rejects.toThrow("AUTHENTICATED_OWNER_CHANGED");
   });
 
+  it("rejects a stale context even when the same Clerk user signs in again", async () => {
+    let resolveDatabase!: (database: object) => void;
+    (getDB as jest.Mock).mockReturnValue(
+      new Promise((resolve) => {
+        resolveDatabase = resolve;
+      }),
+    );
+
+    setAuthenticatedOwnerId("user_alpha");
+    const opening = openAuthenticatedOwnerDatabase();
+
+    setAuthenticatedOwnerId("user_alpha");
+    resolveDatabase({});
+
+    await expect(opening).rejects.toThrow("AUTHENTICATED_OWNER_CHANGED");
+  });
+
   it("returns the database and captured owner while the same session remains active", async () => {
     const database = {};
     (getDB as jest.Mock).mockResolvedValue(database);
     setAuthenticatedOwnerId("user_alpha");
 
-    await expect(openAuthenticatedOwnerDatabase()).resolves.toEqual({
-      ownerUserId: "user_alpha",
-      db: database,
-    });
+    const opened = await openAuthenticatedOwnerDatabase();
+    expect(opened.ownerUserId).toBe("user_alpha");
+    expect(opened.db).toBe(database);
+    expect(() => assertAuthenticatedOwnerContext(opened.ownerContext)).not.toThrow();
   });
 });

@@ -1,27 +1,27 @@
 import { scheduleAllNotifications } from "@/engine/notifications/notificationEngine";
 import { getAccounts } from "@/services/accountService";
 import {
-  assertAuthenticatedOwnerId,
-  requireAuthenticatedOwnerId,
+  assertAuthenticatedOwnerContext,
+  captureAuthenticatedOwnerContext,
+  type AuthenticatedOwnerContext,
 } from "@/services/authenticatedOwnerContext";
 import { getNotificationsEnabled } from "@/storage/notificationConfig";
-import type { ClerkUserId } from "@/types/identity";
 import * as Notifications from "expo-notifications";
 
 let isRunning = false;
-let pendingOwnerId: ClerkUserId | null = null;
+let pendingOwnerContext: AuthenticatedOwnerContext | null = null;
 
 export async function resyncNotifications(): Promise<void> {
-  let ownerUserId: ClerkUserId;
+  let ownerContext: AuthenticatedOwnerContext;
 
   try {
-    ownerUserId = requireAuthenticatedOwnerId();
+    ownerContext = captureAuthenticatedOwnerContext();
   } catch {
     return;
   }
 
   if (isRunning) {
-    pendingOwnerId = ownerUserId;
+    pendingOwnerContext = ownerContext;
     return;
   }
 
@@ -31,10 +31,10 @@ export async function resyncNotifications(): Promise<void> {
     if (!getNotificationsEnabled()) return;
 
     const accounts = await getAccounts();
-    assertAuthenticatedOwnerId(ownerUserId);
+    assertAuthenticatedOwnerContext(ownerContext);
 
     await scheduleAllNotifications(accounts);
-    assertAuthenticatedOwnerId(ownerUserId);
+    assertAuthenticatedOwnerContext(ownerContext);
   } catch (error) {
     if (
       error instanceof Error &&
@@ -44,9 +44,9 @@ export async function resyncNotifications(): Promise<void> {
       // changed. Remove that schedule, then process the latest owner's request.
       await Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
       try {
-        pendingOwnerId = requireAuthenticatedOwnerId();
+        pendingOwnerContext = captureAuthenticatedOwnerContext();
       } catch {
-        pendingOwnerId = null;
+        pendingOwnerContext = null;
       }
     } else {
       console.warn("Notification resync failed:", error);
@@ -54,14 +54,13 @@ export async function resyncNotifications(): Promise<void> {
   } finally {
     isRunning = false;
 
-    const nextOwnerId = pendingOwnerId;
-    pendingOwnerId = null;
+    const nextOwnerContext = pendingOwnerContext;
+    pendingOwnerContext = null;
 
-    if (nextOwnerId) {
+    if (nextOwnerContext) {
       try {
-        if (requireAuthenticatedOwnerId() === nextOwnerId) {
-          void resyncNotifications();
-        }
+        assertAuthenticatedOwnerContext(nextOwnerContext);
+        void resyncNotifications();
       } catch {
         // Signed-out state intentionally has no notification schedule.
       }

@@ -64,7 +64,7 @@ describe("reEngagementBoostService", () => {
     });
     expect(db.getFirstAsync).toHaveBeenCalledWith(
       expect.stringContaining("WHERE owner_user_id = ? AND account_player_tag = ?"),
-      ["#ACCOUNT"],
+      ["user_test", "#ACCOUNT"],
     );
   });
 

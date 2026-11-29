@@ -1409,6 +1409,7 @@ export default function SettingsScreen() {
             // sign-out, so no background task can continue reading this user's data.
             clearAuthenticatedOwnerId(ownerUserId);
             useAccountStore.getState().resetForOwner(null);
+            await Notifications.cancelAllScheduledNotificationsAsync();
           }
 
           try {
@@ -1420,6 +1421,7 @@ export default function SettingsScreen() {
               // Restore local access if Clerk rejected the sign-out request.
               setAuthenticatedOwnerId(ownerUserId);
               useAccountStore.getState().resetForOwner(ownerUserId);
+              await resyncNotifications();
             }
             setShowSignOutModal(false);
             Alert.alert("Couldn't sign out", "Please try again.");

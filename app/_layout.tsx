@@ -29,6 +29,7 @@ import { setSessionSource, track } from "@/utils/analytics/analytics";
 import { log } from "@/utils/logger";
 import { resolveAuthRouteAccess } from "@/services/auth/authRoutePolicy";
 import {
+  clearAuthenticatedOwnerContext,
   clearAuthenticatedOwnerId,
   setAuthenticatedOwnerId,
 } from "@/services/authenticatedOwnerContext";

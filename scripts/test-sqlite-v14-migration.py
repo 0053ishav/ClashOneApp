@@ -13,6 +13,7 @@ LEGACY_OWNER = "__legacy_unclaimed__"
 PRIVATE_TABLES = (
     "accounts",
     "structure_instances",
+    "planner_plans",
     "upgrades",
     "entities",
     "magic_item_inventory",
@@ -68,6 +69,18 @@ def create_v13_fixture() -> sqlite3.Connection:
           last_updated INTEGER,
           notifications_enabled INTEGER DEFAULT 1,
           builder_base_builder_count INTEGER DEFAULT 1
+        );
+
+        CREATE TABLE planner_plans (
+          id TEXT PRIMARY KEY,
+          account_player_tag TEXT NOT NULL,
+          village TEXT NOT NULL DEFAULT 'home' CHECK (village = 'home'),
+          name TEXT NOT NULL DEFAULT 'Upgrade Plan',
+          created_at_ms INTEGER NOT NULL,
+          updated_at_ms INTEGER NOT NULL,
+          snapshot_at_ms INTEGER,
+          FOREIGN KEY(account_player_tag) REFERENCES accounts(player_tag) ON DELETE CASCADE,
+          UNIQUE(id, account_player_tag)
         );
 
         CREATE TABLE structure_instances (
@@ -197,6 +210,12 @@ def create_v13_fixture() -> sqlite3.Connection:
     connection.execute(
         "INSERT INTO accounts VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (tag, "Legacy Village", "#FF0000", 17, 6, 123, 1, 2),
+    )
+    connection.execute(
+        """INSERT INTO planner_plans (
+          id, account_player_tag, village, name, created_at_ms, updated_at_ms, snapshot_at_ms
+        ) VALUES ('plan-1', ?, 'home', 'Legacy Plan', 100, 200, 150)""",
+        (tag,),
     )
     connection.execute(
         """INSERT INTO structure_instances (
@@ -333,6 +352,19 @@ def main() -> None:
         "SELECT owner_user_id FROM accounts WHERE player_tag = ?", (tag,)
     ).fetchone()[0] == LEGACY_OWNER
 
+    assert connection.execute(
+        "SELECT owner_user_id FROM planner_plans WHERE id = 'plan-1'"
+    ).fetchone()[0] == LEGACY_OWNER
+    planner_plan = connection.execute(
+        """SELECT account_player_tag, village, name, created_at_ms, updated_at_ms, snapshot_at_ms
+           FROM planner_plans WHERE id = 'plan-1'"""
+    ).fetchone()
+    assert tuple(planner_plan) == (tag, "home", "Legacy Plan", 100, 200, 150)
+    planner_fk = connection.execute("PRAGMA foreign_key_list(planner_plans)").fetchall()
+    assert {(row["from"], row["to"], row["table"]) for row in planner_fk} == {
+        ("owner_user_id", "owner_user_id", "accounts"),
+        ("account_player_tag", "player_tag", "accounts"),
+    }
     assert connection.execute(
         "SELECT owner_user_id FROM structure_instances WHERE id = 'structure-123'"
     ).fetchone()[0] == LEGACY_OWNER

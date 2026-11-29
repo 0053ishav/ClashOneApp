@@ -156,7 +156,9 @@ export async function getActiveUpgrades(tag: string): Promise<Upgrade[]> {
     isCompleted: !!r.is_completed,
     source: r.source,
   }));
-  const activeEffects = await getActiveMagicEffects(tag);
+  assertAuthenticatedOwnerId(ownerUserId);
+  const activeEffects = await getActiveMagicEffects(tag, ownerUserId);
+  assertAuthenticatedOwnerId(ownerUserId);
   return applyMagicItemEffectsToUpgrades(normalized, activeEffects)
     .filter((upgrade) => !upgrade.isCompleted && upgrade.endTime > now);
 }

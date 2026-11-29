@@ -1,5 +1,6 @@
 import { ConfirmModal } from "@/components/ConfirmModal";
-import { useClerk, useUser } from "@clerk/expo";
+import { ClerkAccountSection } from "@/components/settings/ClerkAccountSection";
+import { useClerk } from "@clerk/expo";
 import type { HomeColors } from "@/theme/home";
 import { useHomeColors } from "@/theme/useHomeColors";
 import { useThemeStore } from "@/stores/themeStore";
@@ -274,7 +275,6 @@ export default function SettingsScreen() {
   const setColorScheme = useThemeStore((state) => state.setColorScheme);
   const router = useRouter();
   const { signOut } = useClerk();
-  const { user, isLoaded: isClerkUserLoaded } = useUser();
   const insets = useSafeAreaInsets();
 
   const accounts = useAccountStore((s) => s.accounts);
@@ -684,6 +684,31 @@ export default function SettingsScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        <ClerkAccountSection
+          onSignOut={() => setShowSignOutModal(true)}
+          onAccountDeleted={async () => {
+            const ownerContext = (() => {
+              try {
+                return captureAuthenticatedOwnerContext();
+              } catch {
+                return null;
+              }
+            })();
+
+            for (const account of useAccountStore.getState().accounts) {
+              deleteWidgetCaches(account.tag);
+            }
+            stopSmartWidgetScheduler();
+            await Notifications.cancelAllScheduledNotificationsAsync();
+            if (ownerContext) {
+              clearAuthenticatedOwnerContext(ownerContext);
+            }
+            useAccountStore.getState().resetForOwner(null);
+            emitWidgetUpdate();
+            router.replace("/sign-in");
+          }}
+        />
+
         <ChiefCard />
 
         <Section title="Game tools">
@@ -1194,40 +1219,6 @@ export default function SettingsScreen() {
             title="Restore purchases"
             subtitle="Restore Chief on this device"
             onPress={onRestorePurchases}
-          />
-        </Section>
-
-        {/* ── Signed-in identity ── */}
-        <Section title="Clash One account">
-          {isClerkUserLoaded && user ? (
-            <Row
-              title={user.fullName ?? user.username ?? "Clash One account"}
-              subtitle={
-                user.primaryEmailAddress?.emailAddress ??
-                "No primary email address is available"
-              }
-              icon="person-circle-outline"
-              iconColor={colors.gold}
-              value="Signed in"
-            />
-          ) : (
-            <Row
-              title={isClerkUserLoaded ? "Account unavailable" : "Loading account…"}
-              subtitle={
-                isClerkUserLoaded
-                  ? "We couldn't load your signed-in Clerk profile."
-                  : "Loading your signed-in identity"
-              }
-              icon="person-circle-outline"
-              iconColor="#94a3b8"
-            />
-          )}
-          <Row
-            icon="log-out-outline"
-            destructive
-            title="Sign out"
-            subtitle="Sign out of your Clash One account on this device"
-            onPress={() => setShowSignOutModal(true)}
           />
         </Section>
 

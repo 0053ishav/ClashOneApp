@@ -12,7 +12,7 @@ import {
   ReEngagementBoostQuickPanel,
   type ReEngagementBoostDraft,
 } from "@/components/reEngagement/ReEngagementBoostQuickPanel";
-import { getDB } from "@/db/database";
+import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
 import { clearAuthenticatedOwnerId, requireAuthenticatedOwnerId, setAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import { usePlayerProfile } from "@/hooks/usePlayerProfile";
 import {
@@ -117,8 +117,7 @@ async function insertTestUpgrade({
   type: "BUILDER" | "LAB" | "PET";
   delayMs: number;
 }) {
-  const ownerUserId = requireAuthenticatedOwnerId();
-  const db = await getDB();
+  const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
   const now = Date.now();
 
   const entityType =

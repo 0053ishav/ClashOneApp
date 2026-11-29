@@ -1,5 +1,6 @@
 import { useAuth, useSignIn, useSignUp } from "@clerk/expo";
 import { useState } from "react";
+import { useLocalSearchParams } from "expo-router";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -30,11 +31,12 @@ function getErrorMessage(error: unknown): string {
 }
 
 export default function SignInScreen() {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded } = useAuth();
+  const { mode } = useLocalSearchParams<{ mode?: string }>();
   const { signIn } = useSignIn();
   const { signUp } = useSignUp();
 
-  const [authMode, setAuthMode] = useState<AuthMode>("sign-up");
+  const [authMode, setAuthMode] = useState<AuthMode>(mode === "sign-in" ? "sign-in" : "sign-up");
   const [step, setStep] = useState<SignUpStep>("credentials");
   const [emailAddress, setEmailAddress] = useState("");
   const [password, setPassword] = useState("");
@@ -142,7 +144,7 @@ export default function SignInScreen() {
     }
   };
 
-  if (!isLoaded || isSignedIn) {
+  if (!isLoaded) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
         <ActivityIndicator color={colors.gold} size="large" />

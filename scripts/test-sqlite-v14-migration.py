@@ -31,7 +31,9 @@ def sql_constant(name: str) -> str:
     )
     if match is None:
         raise AssertionError(f"Could not find SQL constant: {name}")
-    return match.group(1).replace("${LEGACY_UNCLAIMED_OWNER_ID}", LEGACY_OWNER)
+    return (match.group(1)
+            .replace("${LEGACY_UNCLAIMED_OWNER_ID}", LEGACY_OWNER)
+            .replace("__UPGRADE_STRUCTURE_INSTANCE_ID__", "structure_instance_id"))
 
 
 def execute_statements(connection: sqlite3.Connection, sql: str) -> None:
@@ -191,6 +193,12 @@ def create_v13_fixture() -> sqlite3.Connection:
         ("upgrade-1", tag),
     )
     connection.execute(
+        "ALTER TABLE upgrades ADD COLUMN structure_instance_id TEXT"
+    )
+    connection.execute(
+        "UPDATE upgrades SET structure_instance_id = 'structure-123' WHERE id = 'upgrade-1'"
+    )
+    connection.execute(
         "INSERT INTO entities VALUES ('entity-1', ?, 2, 'pet', 5, 60, 1)", (tag,)
     )
     connection.execute(
@@ -302,6 +310,9 @@ def main() -> None:
     assert connection.execute(
         "SELECT owner_user_id FROM upgrades WHERE id = 'upgrade-1'"
     ).fetchone()[0] == LEGACY_OWNER
+    assert connection.execute(
+        "SELECT structure_instance_id FROM upgrades WHERE id = 'upgrade-1'"
+    ).fetchone()[0] == "structure-123"
 
     # The same Clash tag and child IDs can now exist independently per Clerk user.
     connection.execute(

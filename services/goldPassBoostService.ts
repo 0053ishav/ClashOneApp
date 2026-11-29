@@ -1,4 +1,5 @@
 import { getDB } from "@/db/database";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import {
   GOLD_PASS_BOOST_PERCENTAGES,
   type GoldPassBoostPercent,
@@ -52,13 +53,14 @@ export async function getGoldPassBoostSettings(
 ): Promise<GoldPassBoostSettings> {
   assertAccountTag(accountTag);
 
+  const ownerUserId = requireAuthenticatedOwnerId();
   const db = await getDB();
   const row = await db.getFirstAsync<GoldPassSettingsRow>(
     `SELECT account_player_tag, builder_boost_percent, research_boost_percent
      FROM gold_pass_settings
-     WHERE account_player_tag = ?
+     WHERE owner_user_id = ? AND account_player_tag = ?
      LIMIT 1`,
-    [accountTag],
+    [ownerUserId, accountTag],
   );
 
   if (!row) {
@@ -80,15 +82,17 @@ export async function saveGoldPassBoostSettings(
   assertBoostPercent(settings.builderBoostPercent, "builder");
   assertBoostPercent(settings.researchBoostPercent, "research");
 
+  const ownerUserId = requireAuthenticatedOwnerId();
   const db = await getDB();
   await db.runAsync(
     `INSERT INTO gold_pass_settings
-       (account_player_tag, builder_boost_percent, research_boost_percent)
-     VALUES (?, ?, ?)
-     ON CONFLICT(account_player_tag) DO UPDATE SET
+       (owner_user_id, account_player_tag, builder_boost_percent, research_boost_percent)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(owner_user_id, account_player_tag) DO UPDATE SET
        builder_boost_percent = excluded.builder_boost_percent,
        research_boost_percent = excluded.research_boost_percent`,
     [
+      ownerUserId,
       settings.accountTag,
       settings.builderBoostPercent,
       settings.researchBoostPercent,

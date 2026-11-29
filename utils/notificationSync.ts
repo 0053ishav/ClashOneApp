@@ -42,7 +42,7 @@ export async function resyncNotifications(): Promise<void> {
     ) {
       // A stale owner may have completed scheduling after the auth boundary
       // changed. Remove that schedule, then process the latest owner's request.
-      await Notifications.cancelAllScheduledNotificationsAsync();
+      await Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
       try {
         pendingOwnerId = requireAuthenticatedOwnerId();
       } catch {

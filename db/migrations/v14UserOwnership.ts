@@ -5,6 +5,7 @@ export const LEGACY_UNCLAIMED_OWNER_ID = "__legacy_unclaimed__";
 const PRIVATE_TABLES = [
   "accounts",
   "structure_instances",
+  "planner_plans",
   "upgrades",
   "entities",
   "magic_item_inventory",
@@ -35,6 +36,7 @@ async function getRowCounts(
   const counts: Record<PrivateTableName, number> = {
     accounts: 0,
     structure_instances: 0,
+    planner_plans: 0,
     upgrades: 0,
     entities: 0,
     magic_item_inventory: 0,
@@ -101,6 +103,22 @@ const CREATE_OWNER_AWARE_TABLES = `
     identity_confidence TEXT NOT NULL DEFAULT 'stable'
       CHECK (identity_confidence IN ('stable', 'ambiguous')),
     PRIMARY KEY (owner_user_id, id),
+    FOREIGN KEY (owner_user_id, account_player_tag)
+      REFERENCES accounts_v14(owner_user_id, player_tag)
+      ON DELETE CASCADE
+  );
+
+  CREATE TABLE planner_plans_v14 (
+    owner_user_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    account_player_tag TEXT NOT NULL,
+    village TEXT NOT NULL DEFAULT 'home' CHECK (village = 'home'),
+    name TEXT NOT NULL DEFAULT 'Upgrade Plan',
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL,
+    snapshot_at_ms INTEGER,
+    PRIMARY KEY (owner_user_id, id),
+    UNIQUE (owner_user_id, id, account_player_tag),
     FOREIGN KEY (owner_user_id, account_player_tag)
       REFERENCES accounts_v14(owner_user_id, player_tag)
       ON DELETE CASCADE
@@ -276,6 +294,14 @@ const COPY_LEGACY_ROWS = `
     instance_number, current_level, supercharge_level, identity_confidence
   FROM structure_instances;
 
+  INSERT INTO planner_plans_v14 (
+    owner_user_id, id, account_player_tag, village, name,
+    created_at_ms, updated_at_ms, snapshot_at_ms
+  )
+  SELECT '${LEGACY_UNCLAIMED_OWNER_ID}', id, account_player_tag, village,
+    name, created_at_ms, updated_at_ms, snapshot_at_ms
+  FROM planner_plans;
+
   INSERT INTO upgrades_v14 (
     owner_user_id, id, account_player_tag, data_id, entity, type, sub_type,
     upgrade_type, builder_type, builder_slot, lab_slot, current_level, next_level,
@@ -363,11 +389,13 @@ const REPLACE_LEGACY_TABLES = `
   DROP TABLE magic_item_inventory;
   DROP TABLE entities;
   DROP TABLE structure_instances;
+  DROP TABLE planner_plans;
   DROP TABLE upgrades;
   DROP TABLE accounts;
 
   ALTER TABLE accounts_v14 RENAME TO accounts;
   ALTER TABLE structure_instances_v14 RENAME TO structure_instances;
+  ALTER TABLE planner_plans_v14 RENAME TO planner_plans;
   ALTER TABLE upgrades_v14 RENAME TO upgrades;
   ALTER TABLE entities_v14 RENAME TO entities;
   ALTER TABLE magic_item_inventory_v14 RENAME TO magic_item_inventory;

@@ -9,18 +9,25 @@ export type AuthenticatedOwnerContext = Readonly<{
 
 let authenticatedOwnerContext: AuthenticatedOwnerContext | null = null;
 
-export function setAuthenticatedOwnerId(ownerId: string): void {
+export function setAuthenticatedOwnerId(
+  ownerId: string,
+): AuthenticatedOwnerContext {
   authenticatedOwnerContext = Object.freeze({
     ownerUserId: toClerkUserId(ownerId),
     [authenticatedOwnerContextBrand]: true,
   });
+  return authenticatedOwnerContext;
 }
 
-export function clearAuthenticatedOwnerId(expectedOwnerId?: string): void {
-  if (
-    expectedOwnerId !== undefined &&
-    authenticatedOwnerContext?.ownerUserId !== expectedOwnerId
-  ) return;
+export function clearAuthenticatedOwnerId(): void {
+  authenticatedOwnerContext = null;
+}
+
+/** Cleanup only the exact session that installed the effect. */
+export function clearAuthenticatedOwnerContext(
+  expectedContext: AuthenticatedOwnerContext,
+): void {
+  if (authenticatedOwnerContext !== expectedContext) return;
   authenticatedOwnerContext = null;
 }
 

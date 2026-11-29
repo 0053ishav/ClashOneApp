@@ -13,7 +13,11 @@ import {
   type ReEngagementBoostDraft,
 } from "@/components/reEngagement/ReEngagementBoostQuickPanel";
 import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
-import { clearAuthenticatedOwnerId, requireAuthenticatedOwnerId, setAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
+import {
+  captureAuthenticatedOwnerContext,
+  clearAuthenticatedOwnerContext,
+  setAuthenticatedOwnerId,
+} from "@/services/authenticatedOwnerContext";
 import { usePlayerProfile } from "@/hooks/usePlayerProfile";
 import {
   clearTrackedUpgrades,
@@ -1402,15 +1406,22 @@ export default function SettingsScreen() {
         destructive
         onCancel={() => setShowSignOutModal(false)}
         onConfirm={async () => {
-          const ownerUserId = useAccountStore.getState().ownerUserId;
-          if (ownerUserId) {
+          const ownerContext = (() => {
+            try {
+              return captureAuthenticatedOwnerContext();
+            } catch {
+              return null;
+            }
+          })();
+          const ownerUserId = ownerContext?.ownerUserId ?? null;
+          if (ownerContext) {
             // Remove the previous owner's cached widget payloads before sign-out.
             for (const account of useAccountStore.getState().accounts) {
               deleteWidgetCaches(account.tag);
             }
             // Clear the in-memory owner before Clerk begins sign-out. Headless
             // tasks cannot reuse this identity after the foreground session ends.
-            clearAuthenticatedOwnerId(ownerUserId);
+            clearAuthenticatedOwnerContext(ownerContext);
             useAccountStore.getState().resetForOwner(null);
             emitWidgetUpdate();
           }

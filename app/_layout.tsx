@@ -139,9 +139,9 @@ function RootLayoutContent() {
       void Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
     }
 
-    setAuthenticatedOwnerId(userId);
+    const ownerContext = setAuthenticatedOwnerId(userId);
     useAccountStore.getState().resetForOwner(userId);
-    return () => clearAuthenticatedOwnerId(userId);
+    return () => clearAuthenticatedOwnerContext(ownerContext);
   }, [isAuthLoaded, isSignedIn, userId]);
 
   const [bootStage, setBootStage] = useState(BootStage.Initializing);

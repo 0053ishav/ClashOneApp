@@ -686,7 +686,7 @@ export default function SignInScreen() {
                       onPress={() => void handleSocialSignIn("oauth_discord")}
                       style={({ pressed }) => [styles.socialButton, pressed && styles.socialButtonPressed]}
                     >
-                      <MaterialCommunityIcons name="discord" size={20} color={colors.text} />
+                      <Text style={styles.discordMark}>D</Text>
                       <Text style={styles.socialButtonText}>Discord</Text>
                     </Pressable>
                   </View>
@@ -1029,6 +1029,7 @@ const styles = StyleSheet.create({
   },
   socialButtonPressed: { backgroundColor: "rgba(255,255,255,0.09)" },
   socialButtonText: { color: colors.text, fontSize: 12, fontWeight: "800" },
+  discordMark: { color: "#a5b4fc", fontSize: 17, fontWeight: "900" },
   modeSwitch: {
     flexDirection: "row",
     flexWrap: "wrap",

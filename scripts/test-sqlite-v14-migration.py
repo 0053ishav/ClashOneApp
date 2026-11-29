@@ -12,6 +12,7 @@ SOURCE = (ROOT / "db/migrations/v14UserOwnership.ts").read_text(encoding="utf-8"
 LEGACY_OWNER = "__legacy_unclaimed__"
 PRIVATE_TABLES = (
     "accounts",
+    "structure_instances",
     "upgrades",
     "entities",
     "magic_item_inventory",
@@ -67,6 +68,19 @@ def create_v13_fixture() -> sqlite3.Connection:
           last_updated INTEGER,
           notifications_enabled INTEGER DEFAULT 1,
           builder_base_builder_count INTEGER DEFAULT 1
+        );
+
+        CREATE TABLE structure_instances (
+          id TEXT PRIMARY KEY,
+          account_player_tag TEXT NOT NULL,
+          village TEXT NOT NULL DEFAULT 'home' CHECK (village = 'home'),
+          data_id INTEGER NOT NULL,
+          instance_number INTEGER NOT NULL,
+          current_level INTEGER NOT NULL,
+          supercharge_level INTEGER NOT NULL DEFAULT 0,
+          identity_confidence TEXT NOT NULL DEFAULT 'stable'
+            CHECK (identity_confidence IN ('stable', 'ambiguous')),
+          FOREIGN KEY(account_player_tag) REFERENCES accounts(player_tag) ON DELETE CASCADE
         );
 
         CREATE TABLE upgrades (
@@ -156,6 +170,11 @@ def create_v13_fixture() -> sqlite3.Connection:
           player_tag TEXT PRIMARY KEY, profile_json TEXT NOT NULL, updated_at INTEGER NOT NULL
         );
 
+        CREATE INDEX idx_structure_instances_account_entity
+          ON structure_instances(account_player_tag, data_id);
+        CREATE UNIQUE INDEX idx_structure_instances_account_number
+          ON structure_instances(account_player_tag, data_id, instance_number);
+
         CREATE INDEX idx_upgrades_account_finish
           ON upgrades(account_player_tag, finish_timestamp);
         CREATE INDEX idx_upgrades_finish ON upgrades(finish_timestamp);
@@ -178,6 +197,13 @@ def create_v13_fixture() -> sqlite3.Connection:
     connection.execute(
         "INSERT INTO accounts VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (tag, "Legacy Village", "#FF0000", 17, 6, 123, 1, 2),
+    )
+    connection.execute(
+        """INSERT INTO structure_instances (
+          id, account_player_tag, village, data_id, instance_number,
+          current_level, supercharge_level, identity_confidence
+        ) VALUES ('structure-123', ?, 'home', 3, 1, 16, 2, 'ambiguous')""",
+        (tag,),
     )
     connection.execute(
         """INSERT INTO upgrades (
@@ -308,6 +334,36 @@ def main() -> None:
     ).fetchone()[0] == LEGACY_OWNER
 
     assert connection.execute(
+        "SELECT owner_user_id FROM structure_instances WHERE id = 'structure-123'"
+    ).fetchone()[0] == LEGACY_OWNER
+    structure = connection.execute(
+        """SELECT account_player_tag, village, data_id, instance_number,
+                  current_level, supercharge_level, identity_confidence
+           FROM structure_instances WHERE id = 'structure-123'"""
+    ).fetchone()
+    assert tuple(structure) == (tag, "home", 3, 1, 16, 2, "ambiguous")
+    structure_fk = connection.execute(
+        "PRAGMA foreign_key_list(structure_instances)"
+    ).fetchall()
+    assert {(row["from"], row["to"], row["table"]) for row in structure_fk} == {
+        ("owner_user_id", "owner_user_id", "accounts"),
+        ("account_player_tag", "player_tag", "accounts"),
+    }
+    structure_indexes = {
+        row["name"]: row["sql"]
+        for row in connection.execute(
+            """SELECT name, sql FROM sqlite_master
+               WHERE type = 'index' AND tbl_name = 'structure_instances'
+                 AND sql IS NOT NULL"""
+        )
+    }
+    assert "ON structure_instances(owner_user_id, account_player_tag, data_id)" in structure_indexes[
+        "idx_structure_instances_account_entity"
+    ]
+    assert "ON structure_instances(owner_user_id, account_player_tag, data_id, instance_number)" in structure_indexes[
+        "idx_structure_instances_account_number"
+    ]
+    assert connection.execute(
         "SELECT owner_user_id FROM upgrades WHERE id = 'upgrade-1'"
     ).fetchone()[0] == LEGACY_OWNER
     assert connection.execute(
@@ -325,6 +381,15 @@ def main() -> None:
         """INSERT INTO upgrades (
           owner_user_id, id, account_player_tag, entity
         ) VALUES ('user_b', 'upgrade-1', ?, 'Independent Upgrade')""",
+        (tag,),
+    )
+
+    # The same structure identity can exist for a different owner without colliding.
+    connection.execute(
+        """INSERT INTO structure_instances (
+          owner_user_id, id, account_player_tag, village, data_id,
+          instance_number, current_level, supercharge_level, identity_confidence
+        ) VALUES ('user_b', 'structure-123', ?, 'home', 3, 1, 10, 0, 'stable')""",
         (tag,),
     )
 
@@ -349,6 +414,13 @@ def main() -> None:
         "SELECT COUNT(*) FROM upgrades WHERE owner_user_id = ? AND id = 'upgrade-1'",
         (LEGACY_OWNER,),
     ).fetchone()[0] == 1
+    assert connection.execute(
+        "SELECT COUNT(*) FROM structure_instances WHERE owner_user_id = ? AND id = 'structure-123'",
+        (LEGACY_OWNER,),
+    ).fetchone()[0] == 1
+    assert connection.execute(
+        "SELECT COUNT(*) FROM structure_instances WHERE owner_user_id = 'user_b'"
+    ).fetchone()[0] == 0
     assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
 
     profile = connection.execute(

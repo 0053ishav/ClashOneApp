@@ -1,5 +1,7 @@
 import { renderBuilderWidget } from "@/utils/widget/renderBuilderWidget";
 import { subscribeWidgetUpdate } from "@/utils/widget/widgetEvents";
+import { restoreLocalOwnerContext } from "@/services/authenticatedOwnerContext";
+import { SignedOutWidget } from "@/widget/SignedOutWidget";
 import { requestWidgetUpdate } from "react-native-android-widget";
 import { prefillAllWidgetCache } from "./prefillAllWidgetCache";
 import { renderLabWidget } from "./renderLabWidget";
@@ -11,6 +13,15 @@ let timeout: ReturnType<typeof setTimeout> | null = null;
 
 async function updateWidget() {
   try {
+    if (!restoreLocalOwnerContext()) {
+      const renderSignedOut = async () => <SignedOutWidget />;
+      await requestWidgetUpdate({ widgetName: "BuilderStatusWidget", renderWidget: renderSignedOut });
+      await requestWidgetUpdate({ widgetName: "MultiAccountWidget", renderWidget: renderSignedOut });
+      await requestWidgetUpdate({ widgetName: "LabWidget", renderWidget: renderSignedOut });
+      await requestWidgetUpdate({ widgetName: "PetWidget", renderWidget: renderSignedOut });
+      await requestWidgetUpdate({ widgetName: "UpcomingUpgradesWidget", renderWidget: renderSignedOut });
+      return;
+    }
 
     await prefillAllWidgetCache();
 

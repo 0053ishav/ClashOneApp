@@ -31,6 +31,7 @@ describe("authenticatedOwnerContext", () => {
   });
 
   it("restores the last signed-in owner for a headless widget runtime", () => {
+    clearAuthenticatedOwnerId();
     (storage.getString as jest.Mock).mockReturnValue("user_widget");
 
     expect(restoreLocalOwnerContext()).toBe("user_widget");

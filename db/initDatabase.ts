@@ -1,6 +1,7 @@
 import { log } from "@/utils/logger";
 import * as SQLite from "expo-sqlite";
 import { getDB } from "./database";
+import { migrateV14UserOwnership } from "./migrations/v14UserOwnership";
 
 async function getSchemaVersion(db: SQLite.SQLiteDatabase) {
   await db.execAsync(`
@@ -431,6 +432,12 @@ async function migrateDatabase() {
     CREATE INDEX IF NOT EXISTS idx_magic_item_usage_account_type_time
     ON magic_item_usage_events(account_player_tag, item_type, used_at);
   `);
+
+  // V14 - Partition private progression by authenticated owner and player tag.
+  if (version < 14) {
+    await migrateV14UserOwnership(db);
+    version = 14;
+  }
 
   // log("✅ Database ready. Version:", version);
 

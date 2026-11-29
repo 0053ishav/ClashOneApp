@@ -180,23 +180,6 @@ export const updateAccountColor = async (tag: string, color: string) => {
   );
 };
 
-// export const updateBuilderCount = async (
-//   tag: string, 
-//   homeCount: number,
-//   builderBaseCount: number,
-// ) => {
-//   const db = await getDB();
-//   if (!tag) return;
-//   await db.runAsync(
-//     `UPDATE accounts
-//       SET 
-//         builder_count = ?,
-//         builder_base_builder_count= ?
-//       WHERE player_tag = ?`,
-//     [homeCount, builderBaseCount, tag]
-//   );
-// };
-
 export const updateBuilderCount = async (
   tag: string,
   homeCount: number,

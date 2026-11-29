@@ -203,6 +203,7 @@ export const updateBuilderCount = async (
   tag: string,
   homeCount: number,
 ) => {
+  const ownerUserId = requireAuthenticatedOwnerId();
   const db = await getDB();
   if (!tag) return;
   await db.runAsync(
@@ -224,7 +225,7 @@ export async function replaceUpgrades(tag: string, upgrades: Upgrade[]) {
 
     await db.runAsync(
       `DELETE FROM upgrades WHERE owner_user_id = ? AND account_player_tag=?`,
-      [tag]
+      [ownerUserId, tag]
     );
 
     for (const u of upgrades) {
@@ -326,7 +327,7 @@ export async function replaceEntities(
 
     await db.runAsync(
       `DELETE FROM entities WHERE owner_user_id = ? AND account_player_tag=?`,
-      [tag]
+      [ownerUserId, tag]
     );
 
     for (const e of entities) {

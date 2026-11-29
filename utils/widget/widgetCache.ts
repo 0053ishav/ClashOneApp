@@ -68,7 +68,7 @@ export function setUpcomingWidgetCache(data: any) {
 export function getUpcomingWidgetCache() {
   try {
     const raw = storage.getString(
-      UPCOMING_WIDGET_KEY,
+      getUpcomingWidgetKey(),
     );
 
     return raw ? JSON.parse(raw) : null;

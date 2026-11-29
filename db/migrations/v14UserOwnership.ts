@@ -262,7 +262,7 @@ const COPY_LEGACY_ROWS = `
     current_level, next_level, start_time, duration_minutes, finish_timestamp,
     is_completed, source, is_crafted, module_id, has_helper, recurrent_helper,
     helper_applied_seconds, village, crafted_module_levels, upgrade_kind,
-    current_supercharge_level, __UPGRADE_STRUCTURE_INSTANCE_ID__
+    current_supercharge_level, next_supercharge_level, __UPGRADE_STRUCTURE_INSTANCE_ID__
   FROM upgrades;
 
   INSERT INTO entities_v14 (

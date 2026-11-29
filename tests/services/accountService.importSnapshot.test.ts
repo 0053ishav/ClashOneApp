@@ -1,4 +1,5 @@
 import { replaceImportedVillageSnapshot } from "@/services/accountService";
+import { setAuthenticatedOwnerId, clearAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import type { BuildingProgressRecord, EntityRecord, Upgrade } from "@/types/upgrade";
 
 const mockRunAsync = jest.fn();
@@ -49,6 +50,8 @@ describe("replaceImportedVillageSnapshot", () => {
   }];
 
   beforeEach(() => {
+    clearAuthenticatedOwnerId();
+    setAuthenticatedOwnerId("user_test");
     jest.clearAllMocks();
     mockGetDB.mockResolvedValue(db);
     mockRunAsync.mockResolvedValue({ changes: 1 });
@@ -63,12 +66,12 @@ describe("replaceImportedVillageSnapshot", () => {
       "COMMIT",
     ]);
     expect(mockRunAsync).toHaveBeenCalledWith(
-      "DELETE FROM upgrades WHERE account_player_tag = ?",
-      ["#TEST"],
+      "DELETE FROM upgrades WHERE owner_user_id = ? AND account_player_tag = ?",
+      ["user_test", "#TEST"],
     );
     expect(mockRunAsync).toHaveBeenCalledWith(
-      "DELETE FROM entities WHERE account_player_tag = ?",
-      ["#TEST"],
+      "DELETE FROM entities WHERE owner_user_id = ? AND account_player_tag = ?",
+      ["user_test", "#TEST"],
     );
     expect(mockRunAsync).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO upgrades"),

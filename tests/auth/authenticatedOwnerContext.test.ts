@@ -1,8 +1,6 @@
-import { storage } from "@/storage/mmkv";
 import {
   clearAuthenticatedOwnerId,
   requireAuthenticatedOwnerId,
-  restoreLocalOwnerContext,
   setAuthenticatedOwnerId,
 } from "@/services/authenticatedOwnerContext";
 
@@ -30,12 +28,13 @@ describe("authenticatedOwnerContext", () => {
     expect(requireAuthenticatedOwnerId()).toBe("user_second");
   });
 
-  it("restores the last signed-in owner for a headless widget runtime", () => {
+  it("does not restore private access after the in-memory Clerk context is cleared", () => {
+    setAuthenticatedOwnerId("user_widget");
     clearAuthenticatedOwnerId();
-    (storage.getString as jest.Mock).mockReturnValue("user_widget");
 
-    expect(restoreLocalOwnerContext()).toBe("user_widget");
-    expect(requireAuthenticatedOwnerId()).toBe("user_widget");
+    expect(() => requireAuthenticatedOwnerId()).toThrow(
+      "AUTHENTICATED_OWNER_REQUIRED",
+    );
   });
 
   it("clears the owner on sign-out", () => {

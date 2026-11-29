@@ -1,6 +1,6 @@
 # Local SQLite User-Isolation Migration Plan
 
-**Status:** v14 migration, owner-scoped local repositories, Clerk-bound owner context, MMKV/Zustand isolation, and headless widget owner restoration implemented and CI-verified. The explicit legacy claim flow and Android device smoke tests remain pending; this is not release-ready.  
+**Status:** v14 migration, owner-scoped local repositories, Clerk-bound owner context, MMKV/Zustand isolation, and headless widget fail-closed behavior implemented. The explicit legacy claim flow and Android device smoke tests remain pending; this is not release-ready.  
 **Current schema:** v14  
 **Target schema:** v14 ownership boundary  
 **Database:** `coc_tracker.db`
@@ -69,7 +69,7 @@ The exact table definitions and copy column lists must be generated from the act
 
 The following private values are now namespaced by the current Clerk owner: active village, saved player profiles, widget preferences, JSON import timestamps, widget caches, notification preferences, banner dismissals, and local feature votes. Shared CDN/progression metadata, remote configuration, and the public player-profile API cache remain global.
 
-The current owner ID is persisted in MMKV only as a local partition selector so Android headless widget tasks can restore the last signed-in partition. It is not an authentication token or backend authorization. The Clerk sign-out path clears this binding before sign-out; if sign-out fails, it restores the prior local context.
+The Clerk owner ID is held only in the active JavaScript runtime and is never persisted as a reusable authorization context. Android headless widget tasks have no Clerk provider, so they must not open SQLite or read private repositories. A headless update without an authenticated owner leaves the existing widget rendering untouched; a newly added widget receives the signed-out placeholder. Foreground authenticated widget updates render fresh private data, and sign-out emits a widget update to clear the previous owner's display.
 
 Legacy installation-global MMKV keys are deliberately ignored rather than copied into the first user's namespace. The explicit claim/recovery flow must decide whether and how to transfer those values.
 
@@ -84,7 +84,7 @@ Introduce typed key builders that require `ownerUserId` for private keys, e.g. `
 ## Repository/API migration status
 
 1. `ClerkUserId`, `PlayerTag`, and `UserAccountKey` domain types exist in `types/identity.ts`.
-2. The foreground app installs the owner context from the Clerk session. Private local repositories fail closed without an owner. The Android widget headless task restores the last local partition from MMKV.
+2. The foreground app installs the owner context from the Clerk session. Private local repositories and background tasks fail closed without that in-memory context. A headless widget task never restores an owner from MMKV.
 3. Account, upgrade, entity, building-progress, magic-item, Gold Pass, re-engagement, imported-boost, and usage-event SQL operations are owner-scoped. Inserts include the owner and deletes/updates include it in their predicates.
 4. Account switching, JSON import, reset/delete, and account-state hydration are guarded against owner changes. Zustand private state is reset before the new session renders.
 5. Private MMKV keys are owner-namespaced; public API cache and shared reference data remain global.

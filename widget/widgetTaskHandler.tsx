@@ -1,6 +1,6 @@
 import { initDatabase } from "@/db/initDatabase";
 import { getAccounts } from "@/services/accountService";
-import { restoreLocalOwnerContext } from "@/services/authenticatedOwnerContext";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import { SignedOutWidget } from "@/widget/SignedOutWidget";
 import { hydrateEntities } from "@/services/cdnEntities";
 import { getActiveAccount } from "@/storage/activeAccount";
@@ -59,11 +59,16 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
       return;
     }
 
-    // A headless widget runtime has no React/Clerk provider; restore only the
-    // last owner partition that the authenticated app persisted. Sign-out
-    // clears this binding, so no private village is read while signed out.
-    if (!restoreLocalOwnerContext()) {
-      props.renderWidget(<SignedOutWidget />);
+    // Headless tasks do not inherit the foreground Clerk provider. Never
+    // restore an owner ID from storage or query private data without a live
+    // authenticated context. WIDGET_UPDATE leaves the last rendered widget
+    // untouched; a newly added widget gets a privacy-safe placeholder.
+    try {
+      requireAuthenticatedOwnerId();
+    } catch {
+      if (props.widgetAction === "WIDGET_ADDED") {
+        props.renderWidget(<SignedOutWidget />);
+      }
       return;
     }
 

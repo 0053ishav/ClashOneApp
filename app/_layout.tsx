@@ -119,9 +119,8 @@ function RootLayoutContent() {
   // Signed-out/restoring sessions deliberately leave repositories unavailable.
   useLayoutEffect(() => {
     if (!isAuthLoaded) {
-      // Keep the last local partition while Clerk restores the session.
-      // Protected routes remain hidden until restoration completes.
-      clearAuthenticatedOwnerId(undefined, false);
+      // No private repository access is allowed until Clerk restores a session.
+      clearAuthenticatedOwnerId();
       return;
     }
 
@@ -129,6 +128,7 @@ function RootLayoutContent() {
       clearAuthenticatedOwnerId();
       useAccountStore.getState().resetForOwner(null);
       void Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
+      emitWidgetUpdate();
       return;
     }
 
@@ -141,7 +141,7 @@ function RootLayoutContent() {
 
     setAuthenticatedOwnerId(userId);
     useAccountStore.getState().resetForOwner(userId);
-    return () => clearAuthenticatedOwnerId(userId, false);
+    return () => clearAuthenticatedOwnerId(userId);
   }, [isAuthLoaded, isSignedIn, userId]);
 
   const [bootStage, setBootStage] = useState(BootStage.Initializing);

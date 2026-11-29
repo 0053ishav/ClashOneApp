@@ -1408,8 +1408,8 @@ export default function SettingsScreen() {
             for (const account of useAccountStore.getState().accounts) {
               deleteWidgetCaches(account.tag);
             }
-            // Remove the headless widget's owner binding before Clerk begins
-            // sign-out, so no background task can continue reading this user's data.
+            // Clear the in-memory owner before Clerk begins sign-out. Headless
+            // tasks cannot reuse this identity after the foreground session ends.
             clearAuthenticatedOwnerId(ownerUserId);
             useAccountStore.getState().resetForOwner(null);
             emitWidgetUpdate();

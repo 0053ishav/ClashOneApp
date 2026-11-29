@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderBuilderWidget } from "@/utils/widget/renderBuilderWidget";
 import { subscribeWidgetUpdate } from "@/utils/widget/widgetEvents";
-import { restoreLocalOwnerContext } from "@/services/authenticatedOwnerContext";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import { SignedOutWidget } from "@/widget/SignedOutWidget";
 import { requestWidgetUpdate } from "react-native-android-widget";
 import { prefillAllWidgetCache } from "./prefillAllWidgetCache";
@@ -14,7 +14,14 @@ let timeout: ReturnType<typeof setTimeout> | null = null;
 
 async function updateWidget() {
   try {
-    if (!restoreLocalOwnerContext()) {
+    let hasAuthenticatedOwner = true;
+    try {
+      requireAuthenticatedOwnerId();
+    } catch {
+      hasAuthenticatedOwner = false;
+    }
+
+    if (!hasAuthenticatedOwner) {
       const renderSignedOut = async () => createElement(SignedOutWidget);
       await requestWidgetUpdate({ widgetName: "BuilderStatusWidget", renderWidget: renderSignedOut });
       await requestWidgetUpdate({ widgetName: "MultiAccountWidget", renderWidget: renderSignedOut });

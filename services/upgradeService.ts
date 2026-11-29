@@ -87,7 +87,7 @@ export async function getUpgrades(tag: string): Promise<Upgrade[]> {
     nextSuperchargeLevel: r.next_supercharge_level ?? undefined,
   }));
   assertAuthenticatedOwnerId(ownerUserId);
-  const activeEffects = await getActiveMagicEffects(tag, ownerUserId);
+  const activeEffects = await getActiveMagicEffects(tag);
   assertAuthenticatedOwnerId(ownerUserId);
   return deriveCompletionState(
     applyMagicItemEffectsToUpgrades(normalized, activeEffects),
@@ -157,7 +157,7 @@ export async function getActiveUpgrades(tag: string): Promise<Upgrade[]> {
     source: r.source,
   }));
   assertAuthenticatedOwnerId(ownerUserId);
-  const activeEffects = await getActiveMagicEffects(tag, ownerUserId);
+  const activeEffects = await getActiveMagicEffects(tag);
   assertAuthenticatedOwnerId(ownerUserId);
   return applyMagicItemEffectsToUpgrades(normalized, activeEffects)
     .filter((upgrade) => !upgrade.isCompleted && upgrade.endTime > now);

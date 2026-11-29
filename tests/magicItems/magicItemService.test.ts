@@ -242,6 +242,21 @@ describe("magicItemService", () => {
     expect(db.execAsync).not.toHaveBeenCalledWith("COMMIT");
   });
 
+  it("ignores runtime owner arguments and always scopes reads to the Clerk owner", async () => {
+    const readWithUnexpectedOwner = getMagicItemQuantity as unknown as (
+      accountTag: string,
+      itemId: string,
+      unexpectedOwner: string,
+    ) => Promise<number>;
+
+    await readWithUnexpectedOwner("#ACCOUNT", "builder-potion", "user_other");
+
+    expect(db.getFirstAsync).toHaveBeenCalledWith(
+      expect.stringContaining("WHERE owner_user_id = ? AND account_player_tag = ? AND item_id = ?"),
+      ["user_test", "#ACCOUNT", "builder-potion"],
+    );
+  });
+
   it("returns lifetime manual usage for one account", async () => {
     db.getFirstAsync.mockResolvedValue({ total: 28 });
 

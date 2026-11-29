@@ -13,7 +13,7 @@ import {
   type ReEngagementBoostDraft,
 } from "@/components/reEngagement/ReEngagementBoostQuickPanel";
 import { getDB } from "@/db/database";
-import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
+import { clearAuthenticatedOwnerId, requireAuthenticatedOwnerId, setAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import { usePlayerProfile } from "@/hooks/usePlayerProfile";
 import {
   clearTrackedUpgrades,
@@ -1403,11 +1403,24 @@ export default function SettingsScreen() {
         destructive
         onCancel={() => setShowSignOutModal(false)}
         onConfirm={async () => {
+          const ownerUserId = useAccountStore.getState().ownerUserId;
+          if (ownerUserId) {
+            // Remove the headless widget's owner binding before Clerk begins
+            // sign-out, so no background task can continue reading this user's data.
+            clearAuthenticatedOwnerId(ownerUserId);
+            useAccountStore.getState().resetForOwner(null);
+          }
+
           try {
             await signOut();
             setShowSignOutModal(false);
             router.replace("/sign-in");
           } catch {
+            if (ownerUserId) {
+              // Restore local access if Clerk rejected the sign-out request.
+              setAuthenticatedOwnerId(ownerUserId);
+              useAccountStore.getState().resetForOwner(ownerUserId);
+            }
             setShowSignOutModal(false);
             Alert.alert("Couldn't sign out", "Please try again.");
           }

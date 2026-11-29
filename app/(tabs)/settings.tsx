@@ -697,6 +697,11 @@ export default function SettingsScreen() {
             stopSmartWidgetScheduler();
             await Notifications.cancelAllScheduledNotificationsAsync();
 
+            // If cloud sync is configured, require its authenticated client before deleting anything.
+            if (ENV.SUPABASE.URL && ENV.SUPABASE.PUBLISHABLE_KEY && !supabaseClient) {
+              throw new Error("SUPABASE_CLIENT_UNAVAILABLE");
+            }
+
             // Remove app-owned data while the Clerk JWT is still valid for RLS.
             await deleteClashOneAccountData(supabaseClient, ownerContext);
             await deleteClerkUser();

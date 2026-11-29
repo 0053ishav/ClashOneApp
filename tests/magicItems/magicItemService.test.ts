@@ -315,6 +315,7 @@ describe("magicItemService", () => {
       2,
       expect.stringContaining("INSERT INTO active_magic_effects"),
       [
+        "user_test",
         "imported:builder-potion:1700000000000",
         "#ACCOUNT",
         "builder-potion",

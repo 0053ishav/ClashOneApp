@@ -1,8 +1,9 @@
 import { GoblinRemoteConfig } from "@/services/remoteConfig/remoteConfigService";
 import { STORAGE_KEYS } from "@/storage/keys";
 import { storage } from "@/storage/mmkv";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 
-const BANNER_KEY = STORAGE_KEYS.GOBLIN_BANNER_DISMISSED_UNTIL
+const getBannerKey = () => `${STORAGE_KEYS.GOBLIN_BANNER_DISMISSED_UNTIL}_${requireAuthenticatedOwnerId()}`
 const REMOTECONFIG_KEY = STORAGE_KEYS.REMOTE_CONFIG
 
 /**
@@ -32,7 +33,7 @@ export function loadRemoteConfigFromStorage(): GoblinRemoteConfig | null {
  */
 export function setGoblinBannerDismissedUntil(timestamp: number): void {
   try {
-    storage.set(BANNER_KEY, timestamp);
+    storage.set(getBannerKey(), timestamp);
   } catch (error) {
     console.warn("Failed to store goblin banner dismissal", error);
   }
@@ -43,7 +44,7 @@ export function setGoblinBannerDismissedUntil(timestamp: number): void {
  */
 export function getGoblinBannerDismissedUntil(): number | null {
   try {
-    const value = storage.getNumber(BANNER_KEY);
+    const value = storage.getNumber(getBannerKey());
     return typeof value === "number" ? value : null;
   } catch (error) {
     console.warn("Failed to read goblin banner dismissal", error);
@@ -56,7 +57,7 @@ export function getGoblinBannerDismissedUntil(): number | null {
  */
 export function resetGoblinBannerDismissal(): void {
   try {
-    storage.remove(BANNER_KEY);
+    storage.remove(getBannerKey());
   } catch (error) {
     console.warn("Failed to reset goblin banner dismissal", error);
   }

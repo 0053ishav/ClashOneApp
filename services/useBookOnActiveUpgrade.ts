@@ -2,6 +2,7 @@ import { getMagicItem } from "@/config/magicItems";
 import { recordMagicItemUsageEvent } from "@/services/magicItemService";
 import { resolveInstantMagicItem } from "@/engine/magicItems/resolveInstantMagicItem";
 import { getDB } from "@/db/database";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import { getEntity } from "@/utils/getEntity";
 import type { Village } from "@/types/entity";
 
@@ -37,6 +38,7 @@ export async function applyBookToActiveUpgrade({
   upgradeId,
   now = Date.now(),
 }: UseBookOnUpgradeInput): Promise<UseBookOnUpgradeResult> {
+  const ownerUserId = requireAuthenticatedOwnerId();
   if (!accountTag.trim()) throw new Error("INVALID_ACCOUNT_TAG");
   if (!upgradeId.trim()) throw new Error("INVALID_UPGRADE_ID");
 
@@ -61,8 +63,8 @@ export async function applyBookToActiveUpgrade({
     }>(
       `SELECT id, data_id, entity, type, village, finish_timestamp, is_completed
        FROM upgrades
-       WHERE id = ? AND account_player_tag = ?`,
-      [upgradeId, accountTag],
+       WHERE owner_user_id = ? AND id = ? AND account_player_tag = ?`,
+      [ownerUserId, upgradeId, accountTag],
     );
 
     if (
@@ -103,8 +105,8 @@ export async function applyBookToActiveUpgrade({
     const consumed = await db.runAsync(
       `UPDATE magic_item_inventory
        SET quantity = quantity - 1
-       WHERE account_player_tag = ? AND item_id = ? AND quantity > 0`,
-      [accountTag, itemId],
+       WHERE owner_user_id = ? AND account_player_tag = ? AND item_id = ? AND quantity > 0`,
+      [ownerUserId, accountTag, itemId],
     );
 
     if (consumed.changes !== 1) {
@@ -114,9 +116,9 @@ export async function applyBookToActiveUpgrade({
 
     const deleted = await db.runAsync(
       `DELETE FROM upgrades
-       WHERE id = ? AND account_player_tag = ?
+       WHERE owner_user_id = ? AND id = ? AND account_player_tag = ?
          AND is_completed = 0 AND finish_timestamp > ?`,
-      [upgradeId, accountTag, now],
+      [ownerUserId, upgradeId, accountTag, now],
     );
 
     if (deleted.changes !== 1) {
@@ -128,7 +130,7 @@ export async function applyBookToActiveUpgrade({
       itemId,
       quantity: 1,
       usedAt: now,
-    });
+    }, ownerUserId);
 
     await db.execAsync("COMMIT");
     return { used: true, itemId, upgradeId };

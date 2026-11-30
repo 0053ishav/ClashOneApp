@@ -69,7 +69,7 @@ export default function PrivacyScreen() {
               <Ionicons name="calendar" size={20} color={colors.gold} />
               <View style={styles.infoText}>
                 <Text style={styles.infoLabel}>Last Updated</Text>
-                <Text style={styles.infoValue}>May 2026</Text>
+                <Text style={styles.infoValue}>November 2026</Text>
               </View>
             </View>
           </Animated.View>
@@ -81,11 +81,12 @@ export default function PrivacyScreen() {
               <Text style={styles.sectionTitle}>Your Privacy</Text>
             </View>
             <Text style={styles.sectionText}>
-              Clash One is designed to help players track upgrades and builder
-              activity. The app stores most gameplay data locally on your
-              device. Some third-party services such as advertising providers
-              may collect limited technical information in accordance with their
-              own privacy policies.
+              Clash One is designed to help players track village upgrades and
+              builder activity. Core village tracking is stored on your device.
+              Creating an account is optional. If you choose to sign in and use
+              cloud sync when it becomes available, account and selected village
+              data may also be processed by our authentication and cloud-storage
+              providers.
             </Text>
           </View>
 
@@ -107,6 +108,25 @@ export default function PrivacyScreen() {
                 <View style={styles.bullet} />
                 <Text style={styles.bulletText}>
                   Upgrade tracking and builder information
+                </Text>
+              </View>
+              <View style={styles.bulletItem}>
+                <View style={styles.bullet} />
+                <Text style={styles.bulletText}>
+                  Notification preferences and reminder settings
+                </Text>
+              </View>
+              <View style={styles.bulletItem}>
+                <View style={styles.bullet} />
+                <Text style={styles.bulletText}>
+                  Account details used to authenticate you, such as your email
+                  address and profile name
+                </Text>
+              </View>
+              <View style={styles.bulletItem}>
+                <View style={styles.bullet} />
+                <Text style={styles.bulletText}>
+                  Village and upgrade data only when you choose to use cloud sync
                 </Text>
               </View>
               <View style={styles.bulletItem}>
@@ -148,6 +168,12 @@ export default function PrivacyScreen() {
               <View style={styles.bulletItem}>
                 <View style={styles.bullet} />
                 <Text style={styles.bulletText}>
+                  We do not sell your personal information
+                </Text>
+              </View>
+              <View style={styles.bulletItem}>
+                <View style={styles.bullet} />
+                <Text style={styles.bulletText}>
                   We do not modify your Clash of Clans account or game data
                 </Text>
               </View>
@@ -161,9 +187,14 @@ export default function PrivacyScreen() {
               <Text style={styles.sectionTitle}>Data Storage</Text>
             </View>
             <Text style={styles.sectionText}>
-              All your data is stored locally on your device. We don&apos;t use
-              cloud storage or remote servers to store your information. You
-              have full control over your data and can delete it anytime.
+              Village tracking works locally on your device. If you sign in and
+              enable cloud sync, the account and village information selected
+              for sync may be stored by our cloud-storage provider and linked to
+              your account. Authentication is handled by our identity provider;
+              Clash One does not need or request your Clash of Clans password.
+              Your local village data remains on this device when you sign out.
+              Cloud availability and deletion controls will be described in the
+              Account &amp; sync screen when those services are enabled.
             </Text>
           </View>
 

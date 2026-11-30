@@ -1,8 +1,15 @@
-import { useAuth, useClerk, useSignIn, useSignUp, useSSO, useUser } from "@clerk/expo";
+import {
+  useAuth,
+  useClerk,
+  useSignIn,
+  useSignUp,
+  useSSO,
+  useUser,
+} from "@clerk/expo";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as AuthSession from "expo-auth-session";
-import * as WebBrowser from "expo-web-browser";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -15,15 +22,12 @@ import {
   Text,
   TextInput,
   View,
-  type ImageSourcePropType,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 WebBrowser.maybeCompleteAuthSession();
 
-// Replace null with require("@/assets/images/auth-background.png") after adding
-// the final artwork. The fallback keeps the screen polished before artwork exists.
-const AUTH_BACKGROUND_IMAGE: ImageSourcePropType | null = null;
+const AUTH_BACKGROUND_IMAGE = require("@/assets/images/auth-background.png");
 
 type AuthMode = "sign-in" | "sign-up";
 type AuthStep =
@@ -202,7 +206,9 @@ export default function SignInScreen() {
       }
 
       if (signUp.status !== "complete") {
-        setErrorMessage("Email verification is not complete yet. Please try again.");
+        setErrorMessage(
+          "Email verification is not complete yet. Please try again.",
+        );
         return;
       }
 
@@ -330,7 +336,9 @@ export default function SignInScreen() {
       });
 
       if (!createdSessionId || !setActive) {
-        setErrorMessage("The sign-in provider did not complete authentication. Please try again.");
+        setErrorMessage(
+          "The sign-in provider did not complete authentication. Please try again.",
+        );
         return;
       }
 
@@ -435,23 +443,31 @@ export default function SignInScreen() {
             showsVerticalScrollIndicator={false}
           >
             <View style={styles.brandHeader}>
-              <View style={styles.brandMark}>
-                <Text style={styles.brandMarkText}>C</Text>
-              </View>
               <Text style={styles.brandName}>CLASH ONE</Text>
-              <Text style={styles.brandCaption}>YOUR VILLAGE. YOUR PROGRESS.</Text>
+              <Text style={styles.brandCaption}>
+                YOUR VILLAGE. YOUR PROGRESS.
+              </Text>
             </View>
 
             <View style={styles.authCard}>
               <View style={styles.cardTopLine} />
               {isSignedIn && step === "credentials" && (
                 <View style={styles.accountNotice}>
-                  <Ionicons name="swap-horizontal" size={18} color={colors.gold} />
+                  <Ionicons
+                    name="swap-horizontal"
+                    size={18}
+                    color={colors.gold}
+                  />
                   <View style={styles.accountNoticeCopy}>
-                    <Text style={styles.accountNoticeTitle}>Switching login account</Text>
+                    <Text style={styles.accountNoticeTitle}>
+                      Switching login account
+                    </Text>
                     <Text style={styles.accountNoticeText}>
-                      Currently signed in as {user?.primaryEmailAddress?.emailAddress ?? "your existing account"}.
-                      Signing in below will replace this session on this device.
+                      Currently signed in as{" "}
+                      {user?.primaryEmailAddress?.emailAddress ??
+                        "your existing account"}
+                      . Signing in below will replace this session on this
+                      device.
                     </Text>
                   </View>
                 </View>
@@ -494,11 +510,19 @@ export default function SignInScreen() {
                   {authMode === "sign-up" && (
                     <View style={styles.benefitRow}>
                       <View style={styles.benefitItem}>
-                        <Ionicons name="cloud-done-outline" size={14} color={colors.gold} />
+                        <Ionicons
+                          name="cloud-done-outline"
+                          size={14}
+                          color={colors.gold}
+                        />
                         <Text style={styles.benefitText}>Cloud sync</Text>
                       </View>
                       <View style={styles.benefitItem}>
-                        <Ionicons name="time-outline" size={14} color={colors.gold} />
+                        <Ionicons
+                          name="time-outline"
+                          size={14}
+                          color={colors.gold}
+                        />
                         <Text style={styles.benefitText}>Upgrade tracking</Text>
                       </View>
                     </View>
@@ -506,7 +530,11 @@ export default function SignInScreen() {
 
                   <Text style={styles.label}>Email address</Text>
                   <View style={styles.inputShell}>
-                    <Ionicons name="mail-outline" size={18} color={colors.muted} />
+                    <Ionicons
+                      name="mail-outline"
+                      size={18}
+                      color={colors.muted}
+                    />
                     <TextInput
                       autoCapitalize="none"
                       autoComplete="email"
@@ -539,19 +567,33 @@ export default function SignInScreen() {
                         }}
                         hitSlop={8}
                       >
-                        <Text style={styles.forgotPassword}>Forgot password?</Text>
+                        <Text style={styles.forgotPassword}>
+                          Forgot password?
+                        </Text>
                       </Pressable>
                     )}
                   </View>
                   <View style={styles.inputShell}>
-                    <Ionicons name="lock-closed-outline" size={18} color={colors.muted} />
+                    <Ionicons
+                      name="lock-closed-outline"
+                      size={18}
+                      color={colors.muted}
+                    />
                     <TextInput
                       autoCapitalize="none"
-                      autoComplete={authMode === "sign-in" ? "current-password" : "new-password"}
+                      autoComplete={
+                        authMode === "sign-in"
+                          ? "current-password"
+                          : "new-password"
+                      }
                       editable={!isSubmitting}
                       onChangeText={setPassword}
                       onSubmitEditing={handleSubmit}
-                      placeholder={authMode === "sign-in" ? "Enter your password" : "At least 8 characters"}
+                      placeholder={
+                        authMode === "sign-in"
+                          ? "Enter your password"
+                          : "At least 8 characters"
+                      }
                       placeholderTextColor={colors.muted}
                       returnKeyType="done"
                       secureTextEntry={!showPassword}
@@ -560,33 +602,51 @@ export default function SignInScreen() {
                     />
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                      accessibilityLabel={
+                        showPassword ? "Hide password" : "Show password"
+                      }
                       onPress={() => setShowPassword((visible) => !visible)}
                       hitSlop={10}
                       style={styles.eyeButton}
                     >
-                      <Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={19} color={colors.muted} />
+                      <Ionicons
+                        name={showPassword ? "eye-off-outline" : "eye-outline"}
+                        size={19}
+                        color={colors.muted}
+                      />
                     </Pressable>
                   </View>
                   {authMode === "sign-up" && (
-                    <Text style={styles.helperText}>Use at least 8 characters.</Text>
+                    <Text style={styles.helperText}>
+                      Use at least 8 characters.
+                    </Text>
                   )}
                 </>
               ) : step === "verification" || step === "reset-code" ? (
                 <>
                   <Text style={styles.label}>Email verification code</Text>
                   <View style={styles.inputShell}>
-                    <Ionicons name="keypad-outline" size={18} color={colors.muted} />
+                    <Ionicons
+                      name="keypad-outline"
+                      size={18}
+                      color={colors.muted}
+                    />
                     <TextInput
                       autoComplete="one-time-code"
                       autoFocus
                       editable={!isSubmitting}
                       keyboardType="number-pad"
-                      onChangeText={step === "verification" ? setVerificationCode : setResetCode}
+                      onChangeText={
+                        step === "verification"
+                          ? setVerificationCode
+                          : setResetCode
+                      }
                       placeholder="Enter 6-digit code"
                       placeholderTextColor={colors.muted}
                       style={styles.input}
-                      value={step === "verification" ? verificationCode : resetCode}
+                      value={
+                        step === "verification" ? verificationCode : resetCode
+                      }
                     />
                   </View>
                   <Pressable
@@ -595,15 +655,25 @@ export default function SignInScreen() {
                     onPress={goBackToCredentials}
                     style={styles.inlineBackButton}
                   >
-                    <Ionicons name="arrow-back" size={14} color={colors.muted} />
-                    <Text style={styles.inlineBackText}>Change email or go back</Text>
+                    <Ionicons
+                      name="arrow-back"
+                      size={14}
+                      color={colors.muted}
+                    />
+                    <Text style={styles.inlineBackText}>
+                      Change email or go back
+                    </Text>
                   </Pressable>
                 </>
               ) : (
                 <>
                   <Text style={styles.label}>New password</Text>
                   <View style={styles.inputShell}>
-                    <Ionicons name="lock-closed-outline" size={18} color={colors.muted} />
+                    <Ionicons
+                      name="lock-closed-outline"
+                      size={18}
+                      color={colors.muted}
+                    />
                     <TextInput
                       autoCapitalize="none"
                       autoComplete="new-password"
@@ -617,27 +687,47 @@ export default function SignInScreen() {
                     />
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={showNewPassword ? "Hide password" : "Show password"}
+                      accessibilityLabel={
+                        showNewPassword ? "Hide password" : "Show password"
+                      }
                       onPress={() => setShowNewPassword((visible) => !visible)}
                       hitSlop={10}
                       style={styles.eyeButton}
                     >
-                      <Ionicons name={showNewPassword ? "eye-off-outline" : "eye-outline"} size={19} color={colors.muted} />
+                      <Ionicons
+                        name={
+                          showNewPassword ? "eye-off-outline" : "eye-outline"
+                        }
+                        size={19}
+                        color={colors.muted}
+                      />
                     </Pressable>
                   </View>
-                  <Text style={styles.helperText}>Use at least 8 characters.</Text>
+                  <Text style={styles.helperText}>
+                    Use at least 8 characters.
+                  </Text>
                 </>
               )}
 
               {errorMessage ? (
                 <View style={styles.messageError}>
-                  <Ionicons name="alert-circle-outline" size={17} color={colors.danger} />
-                  <Text accessibilityRole="alert" style={styles.errorText}>{errorMessage}</Text>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={17}
+                    color={colors.danger}
+                  />
+                  <Text accessibilityRole="alert" style={styles.errorText}>
+                    {errorMessage}
+                  </Text>
                 </View>
               ) : null}
               {noticeMessage ? (
                 <View style={styles.messageNotice}>
-                  <Ionicons name="information-circle-outline" size={17} color={colors.success} />
+                  <Ionicons
+                    name="information-circle-outline"
+                    size={17}
+                    color={colors.success}
+                  />
                   <Text style={styles.noticeText}>{noticeMessage}</Text>
                 </View>
               ) : null}
@@ -657,7 +747,11 @@ export default function SignInScreen() {
                 ) : (
                   <>
                     <Text style={styles.primaryButtonText}>{submitLabel}</Text>
-                    <Ionicons name="arrow-forward" size={18} color={colors.navy} />
+                    <Ionicons
+                      name="arrow-forward"
+                      size={18}
+                      color={colors.navy}
+                    />
                   </>
                 )}
               </Pressable>
@@ -675,16 +769,26 @@ export default function SignInScreen() {
                       accessibilityRole="button"
                       disabled={isSubmitting}
                       onPress={() => void handleSocialSignIn("oauth_google")}
-                      style={({ pressed }) => [styles.socialButton, pressed && styles.socialButtonPressed]}
+                      style={({ pressed }) => [
+                        styles.socialButton,
+                        pressed && styles.socialButtonPressed,
+                      ]}
                     >
-                      <MaterialCommunityIcons name="google" size={19} color={colors.text} />
+                      <MaterialCommunityIcons
+                        name="google"
+                        size={19}
+                        color={colors.text}
+                      />
                       <Text style={styles.socialButtonText}>Google</Text>
                     </Pressable>
                     <Pressable
                       accessibilityRole="button"
                       disabled={isSubmitting}
                       onPress={() => void handleSocialSignIn("oauth_discord")}
-                      style={({ pressed }) => [styles.socialButton, pressed && styles.socialButtonPressed]}
+                      style={({ pressed }) => [
+                        styles.socialButton,
+                        pressed && styles.socialButtonPressed,
+                      ]}
                     >
                       <Text style={styles.discordMark}>D</Text>
                       <Text style={styles.socialButtonText}>Discord</Text>
@@ -693,12 +797,18 @@ export default function SignInScreen() {
 
                   <View style={styles.modeSwitch}>
                     <Text style={styles.modeSwitchText}>
-                      {authMode === "sign-in" ? "New to Clash One?" : "Already have an account?"}
+                      {authMode === "sign-in"
+                        ? "New to Clash One?"
+                        : "Already have an account?"}
                     </Text>
                     <Pressable
                       accessibilityRole="button"
                       disabled={isSubmitting}
-                      onPress={() => switchAuthMode(authMode === "sign-in" ? "sign-up" : "sign-in")}
+                      onPress={() =>
+                        switchAuthMode(
+                          authMode === "sign-in" ? "sign-up" : "sign-in",
+                        )
+                      }
                       hitSlop={8}
                     >
                       <Text style={styles.modeSwitchAction}>
@@ -714,18 +824,27 @@ export default function SignInScreen() {
                   onPress={goBackToCredentials}
                   style={styles.secondaryButton}
                 >
-                  <Text style={styles.secondaryButtonText}>Back to sign in</Text>
+                  <Text style={styles.secondaryButtonText}>
+                    Back to sign in
+                  </Text>
                 </Pressable>
               )}
             </View>
 
             <View style={styles.footer}>
               <View style={styles.footerSecurity}>
-                <Ionicons name="shield-checkmark-outline" size={13} color={colors.muted} />
-                <Text style={styles.footerSecurityText}>Secure authentication powered by Clerk</Text>
+                <Ionicons
+                  name="shield-checkmark-outline"
+                  size={13}
+                  color={colors.muted}
+                />
+                <Text style={styles.footerSecurityText}>
+                  Secure authentication powered by Clerk
+                </Text>
               </View>
               <Text style={styles.footerLegal}>
-                By continuing, you agree to keep your account credentials secure.
+                By continuing, you agree to keep your account credentials
+                secure.
               </Text>
               {isSignedIn && (
                 <Pressable
@@ -733,7 +852,9 @@ export default function SignInScreen() {
                   onPress={() => router.replace("/(tabs)")}
                   style={styles.returnButton}
                 >
-                  <Text style={styles.returnButtonText}>Return to your current account</Text>
+                  <Text style={styles.returnButtonText}>
+                    Return to your current account
+                  </Text>
                 </Pressable>
               )}
             </View>
@@ -812,26 +933,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 25,
   },
-  brandMark: {
-    width: 54,
-    height: 54,
-    borderRadius: 17,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.gold,
-    shadowColor: colors.gold,
-    shadowOpacity: 0.22,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 5,
-    marginBottom: 12,
-  },
-  brandMarkText: {
-    color: colors.navy,
-    fontSize: 31,
-    fontWeight: "900",
-    letterSpacing: -2,
-  },
   brandName: {
     color: colors.text,
     fontSize: 15,
@@ -850,7 +951,7 @@ const styles = StyleSheet.create({
     maxWidth: 460,
     alignSelf: "center",
     paddingHorizontal: 22,
-    paddingTop: 25,
+    paddingTop: 15,
     paddingBottom: 20,
     borderRadius: 23,
     backgroundColor: "rgba(16, 31, 55, 0.96)",
@@ -884,7 +985,11 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   accountNoticeCopy: { flex: 1, gap: 3 },
-  accountNoticeTitle: { color: colors.goldBright, fontSize: 12, fontWeight: "800" },
+  accountNoticeTitle: {
+    color: colors.goldBright,
+    fontSize: 12,
+    fontWeight: "800",
+  },
   accountNoticeText: { color: colors.muted, fontSize: 11, lineHeight: 16 },
   eyebrow: {
     color: colors.gold,
@@ -1012,8 +1117,17 @@ const styles = StyleSheet.create({
     gap: 10,
     marginVertical: 21,
   },
-  dividerLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
-  dividerText: { color: colors.muted, fontSize: 9, fontWeight: "800", letterSpacing: 1.2 },
+  dividerLine: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.border,
+  },
+  dividerText: {
+    color: colors.muted,
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+  },
   socialRow: { flexDirection: "row", gap: 10 },
   socialButton: {
     flex: 1,
@@ -1053,7 +1167,12 @@ const styles = StyleSheet.create({
   footer: { alignItems: "center", gap: 7, marginTop: 21 },
   footerSecurity: { flexDirection: "row", alignItems: "center", gap: 6 },
   footerSecurityText: { color: colors.muted, fontSize: 10, fontWeight: "700" },
-  footerLegal: { color: "rgba(145, 162, 185, 0.72)", fontSize: 9, textAlign: "center", lineHeight: 14 },
+  footerLegal: {
+    color: "rgba(145, 162, 185, 0.72)",
+    fontSize: 9,
+    textAlign: "center",
+    lineHeight: 14,
+  },
   returnButton: { paddingVertical: 8 },
   returnButtonText: { color: colors.gold, fontSize: 11, fontWeight: "800" },
 });

@@ -104,12 +104,12 @@ export default function OnboardingScreen() {
     setOnboardingComplete();
 
     track("onboarding_complete", {
-      next_step: "add-account",
+      next_step: "optional-account",
     });
     emitWidgetUpdate();
 
     // rescheduleAllBuilderNotifications();
-    router.replace("/add-account");
+    router.replace({ pathname: "/auth/sign-in", params: { postOnboarding: "1" } });
   };
 
   const handleScroll = (e: any) => {

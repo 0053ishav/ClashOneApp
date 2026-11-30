@@ -164,6 +164,7 @@ export default function SignInScreen() {
       }
 
     } catch (error) {
+      clearPendingAuthProvider();
       setErrorMessage(getErrorMessage(error));
     } finally {
       setIsSubmitting(false);
@@ -204,6 +205,7 @@ export default function SignInScreen() {
 
       finishAuthentication("email_password");
     } catch (error) {
+      clearPendingAuthProvider();
       setErrorMessage(getErrorMessage(error));
     } finally {
       setIsSubmitting(false);
@@ -298,6 +300,7 @@ export default function SignInScreen() {
 
       finishAuthentication("email_password");
     } catch (error) {
+      clearPendingAuthProvider();
       setErrorMessage(getErrorMessage(error));
     } finally {
       setIsSubmitting(false);

@@ -1,8 +1,9 @@
 import { ConfirmModal } from "@/components/ConfirmModal";
-import { ClerkAccountSection } from "@/components/settings/ClerkAccountSection";
-import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
-import { deleteClashOneAccountData } from "@/services/accountDeletionService";
 import { useClerk } from "@clerk/expo";
+import { AccountSyncCard } from "@/components/account/AccountSyncCard";
+import { DeleteAccountSheet } from "@/components/account/AccountSyncSheets";
+import { useAuthStore } from "@/stores/authStore";
+import { useSyncStore } from "@/stores/syncStore";
 import type { HomeColors } from "@/theme/home";
 import { useHomeColors } from "@/theme/useHomeColors";
 import { useThemeStore } from "@/stores/themeStore";
@@ -277,7 +278,6 @@ export default function SettingsScreen() {
   const setColorScheme = useThemeStore((state) => state.setColorScheme);
   const router = useRouter();
   const { signOut } = useClerk();
-  const supabaseClient = useOptionalSupabaseClient();
   const insets = useSafeAreaInsets();
 
   const accounts = useAccountStore((s) => s.accounts);
@@ -288,6 +288,13 @@ export default function SettingsScreen() {
   const widgetPrefs = useAccountStore((s) => s.widgetPrefs);
   const setWidgetAccount = useAccountStore((s) => s.setWidgetAccount);
   const activeTag = useAccountStore((s) => s.activeTag);
+  const authStatus = useAuthStore((s) => s.status);
+  const authUser = useAuthStore((s) => s.user);
+  const deleteAccount = useAuthStore((s) => s.deleteAccount);
+  const syncStatus = useSyncStore((s) => s.status);
+  const syncNow = useSyncStore((s) => s.syncNow);
+  const pendingChanges = useSyncStore((s) => s.pendingChanges);
+  const lastSyncedAt = useSyncStore((s) => s.lastSyncedAt);
 
   const [goldPassSettings, setGoldPassSettings] =
     useState<GoldPassBoostSettings | null>(null);
@@ -329,6 +336,7 @@ export default function SettingsScreen() {
     useState(false);
   const [showResetAccountModal, setShowResetAccountModal] = useState(false);
   const [showSignOutModal, setShowSignOutModal] = useState(false);
+  const [showDeleteAccountSheet, setShowDeleteAccountSheet] = useState(false);
   const [showClearUpgradesModal, setShowClearUpgradesModal] = useState(false);
   const [copied, setCopied] = useState(false);
   const [accountToDelete, setAccountToDelete] = useState<
@@ -688,31 +696,14 @@ export default function SettingsScreen() {
         showsVerticalScrollIndicator={false}
       >
         <ChiefCard />
-
-        <ClerkAccountSection
-          onSignOut={() => setShowSignOutModal(true)}
-          onDeleteAccount={async (deleteClerkUser) => {
-            const ownerContext = captureAuthenticatedOwnerContext();
-            for (const account of useAccountStore.getState().accounts) {
-              deleteWidgetCaches(account.tag);
-            }
-            stopSmartWidgetScheduler();
-            await Notifications.cancelAllScheduledNotificationsAsync();
-
-            // If cloud sync is configured, require its authenticated client before deleting anything.
-            if (ENV.SUPABASE.URL && ENV.SUPABASE.PUBLISHABLE_KEY && !supabaseClient) {
-              throw new Error("SUPABASE_CLIENT_UNAVAILABLE");
-            }
-
-            // Remove app-owned data while the Clerk JWT is still valid for RLS.
-            await deleteClashOneAccountData(supabaseClient, ownerContext);
-            await deleteClerkUser();
-
-            clearAuthenticatedOwnerContext(ownerContext);
-            useAccountStore.getState().resetForOwner(null);
-            emitWidgetUpdate();
-            router.replace("/sign-in");
-          }}
+        <AccountSyncCard
+          state={authStatus}
+          user={authUser}
+          syncStatus={syncStatus}
+          pendingChanges={pendingChanges}
+          lastSyncedAt={lastSyncedAt}
+          onSyncNow={() => void syncNow()}
+          onRetry={() => void syncNow()}
         />
 
         <Section title="Game tools">
@@ -1247,6 +1238,24 @@ export default function SettingsScreen() {
 
         {/* ── Danger zone ── */}
         <Section title="Danger zone">
+          {(authStatus === "signed_in" || authStatus === "session_expired") && (
+            <>
+              <Row
+                icon="log-out-outline"
+                destructive
+                title="Sign out"
+                subtitle="Your village data on this device will remain available"
+                onPress={() => setShowSignOutModal(true)}
+              />
+              <Row
+                icon="trash-outline"
+                destructive
+                title="Delete account"
+                subtitle="Delete your account and cloud data"
+                onPress={() => setShowDeleteAccountSheet(true)}
+              />
+            </>
+          )}
           {!!profile?.playerTag && (
             <Row
               icon="refresh-outline"
@@ -1358,9 +1367,9 @@ export default function SettingsScreen() {
       {/* Sign Out Modal */}
       <ConfirmModal
         visible={showSignOutModal}
-        title="Sign out of all accounts?"
-        message="This signs out every Clash One login saved on this device. Your locally saved village data will remain on this device."
-        confirmText="Sign out all"
+        title="Sign out?"
+        message="You will sign out of this device. Your locally saved village data will remain available here."
+        confirmText="Sign out"
         destructive
         onCancel={() => setShowSignOutModal(false)}
         onConfirm={async () => {
@@ -1390,7 +1399,7 @@ export default function SettingsScreen() {
             }
             await signOut();
             setShowSignOutModal(false);
-            router.replace("/sign-in");
+            router.replace("/auth/sign-in");
           } catch {
             if (ownerUserId) {
               // Restore local access if Clerk rejected the sign-out request.
@@ -1402,6 +1411,14 @@ export default function SettingsScreen() {
             setShowSignOutModal(false);
             Alert.alert("Couldn't sign out", "Please try again.");
           }
+        }}
+      />
+
+      <DeleteAccountSheet
+        visible={showDeleteAccountSheet}
+        onClose={() => setShowDeleteAccountSheet(false)}
+        onConfirm={() => {
+          void deleteAccount().then(() => setShowDeleteAccountSheet(false)).catch(() => undefined);
         }}
       />
 

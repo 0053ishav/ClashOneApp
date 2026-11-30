@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import type { ComponentProps, ReactNode } from "react";
 import { useMemo, useState } from "react";
 import {
@@ -82,7 +82,7 @@ export function AuthTextField({
   error?: string;
   secureTextEntry?: boolean;
   keyboardType?: "default" | "email-address";
-  autoComplete?: "email" | "password" | "new-password";
+  autoComplete?: "email" | "current-password" | "new-password";
   textContentType?: "emailAddress" | "password" | "newPassword";
   returnKeyType?: "next" | "done";
   onSubmitEditing?: () => void;
@@ -142,7 +142,7 @@ export function SecondaryButton({ label, onPress, disabled = false }: { label: s
 export function SocialButton({ onPress, disabled = false }: { onPress: () => void; disabled?: boolean }) {
   const colors = useHomeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  return <Pressable accessibilityRole="button" accessibilityLabel="Continue with Google" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.socialButton, pressed && styles.pressed]}><Text style={styles.googleMark}>G</Text><Text style={styles.socialText}>Continue with Google</Text></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel="Continue with Google" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.socialButton, pressed && styles.pressed]}><MaterialCommunityIcons name="google" size={21} color={colors.textPrimary}/><Text style={styles.socialText}>Continue with Google</Text></Pressable>;
 }
 
 export function StatusBanner({ message, tone = "danger" }: { message: string; tone?: "danger" | "success" | "info" }) {
@@ -178,7 +178,6 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
   secondaryButton: { minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: colors.gold + "66", backgroundColor: colors.gold + "14", alignItems: "center", justifyContent: "center" },
   secondaryText: { color: colors.gold, fontSize: 14, fontWeight: "800" },
   socialButton: { minHeight: 56, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
-  googleMark: { color: colors.textPrimary, fontSize: 20, fontWeight: "900" },
   socialText: { color: colors.textPrimary, fontSize: 15, fontWeight: "700" },
   banner: { flexDirection: "row", alignItems: "center", gap: 9, padding: 12, borderRadius: 12 },
   bannerText: { flex: 1, fontSize: 13, lineHeight: 18, fontWeight: "600" },

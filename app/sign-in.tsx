@@ -135,7 +135,6 @@ export default function SignInScreen() {
     setIsSubmitting(true);
 
     try {
-      await prepareForDifferentAccount();
       const { error } = await signIn.password({
         emailAddress: emailAddress.trim(),
         password,
@@ -203,7 +202,6 @@ export default function SignInScreen() {
         return;
       }
 
-      finishAuthentication("email_password");
     } catch (error) {
       clearPendingAuthProvider();
       setErrorMessage(getErrorMessage(error));
@@ -220,7 +218,6 @@ export default function SignInScreen() {
     setIsSubmitting(true);
 
     try {
-      await prepareForDifferentAccount();
       const { error: createError } = await signIn.create({
         identifier: emailAddress.trim(),
       });
@@ -298,7 +295,6 @@ export default function SignInScreen() {
         return;
       }
 
-      finishAuthentication("email_password");
     } catch (error) {
       clearPendingAuthProvider();
       setErrorMessage(getErrorMessage(error));
@@ -315,7 +311,6 @@ export default function SignInScreen() {
     setIsSubmitting(true);
 
     try {
-      await prepareForDifferentAccount();
       const { createdSessionId, setActive } = await startSSOFlow({
         strategy,
         redirectUrl: AuthSession.makeRedirectUri({
@@ -801,7 +796,6 @@ export default function SignInScreen() {
                 By continuing, you agree to keep your account credentials
                 secure.
               </Text>
-}
             </View>
           </ScrollView>
         </KeyboardAvoidingView>

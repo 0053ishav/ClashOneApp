@@ -148,7 +148,7 @@ function RootLayoutContent() {
       void Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
     }
 
-    if (ownerContextUserId !== userId || bootedOwnerId !== userId) {
+    if (previousOwnerId !== userId) {
       setBootedOwnerId(null);
       setBootStage(BootStage.Initializing);
       setBootError(null);
@@ -170,8 +170,7 @@ function RootLayoutContent() {
     hasActiveSession,
   ]);
 
-  // Subscribe to route changes so synchronous MMKV onboarding state is re-read
-  // after onboarding navigates to the first protected app screen.
+  // Keep onboarding completion reactive because it is stored synchronously in MMKV.
   const [complete, setComplete] = useState(isOnboardingComplete());
 
   useEffect(() => {

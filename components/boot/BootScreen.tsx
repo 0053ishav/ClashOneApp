@@ -31,7 +31,8 @@ export function BootScreen() {
   const [debugInfo, setDebugInfo] = useState("");
 
   const openSupport = async () => {
-    onOpenSupport();
+    const info = await onOpenSupport();
+    setDebugInfo(info);
     setShowSupport(true);
   };
 

@@ -683,6 +683,9 @@ function RootLayoutContent() {
                 <Stack.Screen name="forgot-password" />
                 <Stack.Screen name="reset-password-code" />
                 <Stack.Screen name="reset-password" />
+                <Stack.Screen name="auth/sign-in" />
+                <Stack.Screen name="auth/sign-up" />
+                <Stack.Screen name="auth/forgot-password" />
               </Stack.Protected>
 
               <Stack.Protected guard={routeAccess.canAccessOnboarding}>
@@ -699,6 +702,8 @@ function RootLayoutContent() {
                 <Stack.Screen name="profile/troops" />
                 <Stack.Screen name="upload-json" />
                 <Stack.Screen name="value" />
+                <Stack.Screen name="sync" />
+                <Stack.Screen name="dev/account-sync-preview" />
               </Stack.Protected>
 
               <Stack.Screen name="+not-found" />

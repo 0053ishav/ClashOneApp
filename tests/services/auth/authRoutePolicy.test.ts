@@ -1,74 +1,43 @@
-import { resolveAuthRouteAccess } from "@/services/auth/authRoutePolicy";
+import {
+  resolveAuthRouteAccess,
+  type AuthRouteInput,
+  type AuthRouteState,
+} from "@/services/auth/authRoutePolicy";
 
 describe("resolveAuthRouteAccess", () => {
-  it("keeps all routes unavailable until Clerk restores the session", () => {
-    expect(
-      resolveAuthRouteAccess({
-        isLoaded: false,
-        isSignedIn: false,
-        onboardingComplete: true,
-      }),
-    ).toEqual({
-      isReady: false,
-      canAccessSignIn: false,
-      canAccessOnboarding: false,
-      canAccessApp: false,
-    });
-  });
+  it("resolves all 16 input combinations with exactly one accessible route group", () => {
+    const expectedState = (input: AuthRouteInput): AuthRouteState => {
+      if (!input.isLoaded) return "restoring";
+      if (!input.isSignedIn) return "signed_out";
+      if (!input.onboardingComplete) return "needs_onboarding";
+      if (!input.bootReady) return "bootstrapping";
+      return "ready";
+    };
 
-  it("allows only sign-in for signed-out users", () => {
-    expect(
-      resolveAuthRouteAccess({
-        isLoaded: true,
-        isSignedIn: false,
-        onboardingComplete: true,
-      }),
-    ).toEqual({
-      isReady: true,
-      canAccessSignIn: true,
-      canAccessOnboarding: false,
-      canAccessApp: false,
-    });
-  });
+    for (const isLoaded of [false, true]) {
+      for (const isSignedIn of [false, true]) {
+        for (const onboardingComplete of [false, true]) {
+          for (const bootReady of [false, true]) {
+            const input = { isLoaded, isSignedIn, onboardingComplete, bootReady };
+            const access = resolveAuthRouteAccess(input);
+            const accessibleGroups = [
+              access.canAccessLoading,
+              access.canAccessSignIn,
+              access.canAccessOnboarding,
+              access.canAccessApp,
+            ].filter(Boolean);
 
-  it("allows only onboarding for a signed-in user who has not completed setup", () => {
-    expect(
-      resolveAuthRouteAccess({
-        isLoaded: true,
-        isSignedIn: true,
-        onboardingComplete: false,
-      }),
-    ).toEqual({
-      isReady: true,
-      canAccessSignIn: false,
-      canAccessOnboarding: true,
-      canAccessApp: false,
-    });
-  });
-
-  it("allows the app and disables auth routes for returning users", () => {
-    expect(
-      resolveAuthRouteAccess({
-        isLoaded: true,
-        isSignedIn: true,
-        onboardingComplete: true,
-      }),
-    ).toEqual({
-      isReady: true,
-      canAccessSignIn: false,
-      canAccessOnboarding: false,
-      canAccessApp: true,
-    });
-  });
-
-  it("keeps app routes locked when the user signs out", () => {
-    const signedOutAccess = resolveAuthRouteAccess({
-      isLoaded: true,
-      isSignedIn: false,
-      onboardingComplete: true,
-    });
-
-    expect(signedOutAccess.canAccessApp).toBe(false);
-    expect(signedOutAccess.canAccessOnboarding).toBe(false);
+            expect(access.state).toBe(expectedState(input));
+            expect(accessibleGroups).toHaveLength(1);
+            expect(access.canAccessLoading).toBe(
+              access.state === "restoring" || access.state === "bootstrapping",
+            );
+            expect(access.canAccessSignIn).toBe(access.state === "signed_out");
+            expect(access.canAccessOnboarding).toBe(access.state === "needs_onboarding");
+            expect(access.canAccessApp).toBe(access.state === "ready");
+          }
+        }
+      }
+    }
   });
 });

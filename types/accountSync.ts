@@ -10,6 +10,7 @@ export interface SyncVillage {
   id: string;
   name: string;
   townHallLevel: number;
+  playerTag?: string;
   status: SyncStatus;
   lastSyncedAt?: number | null;
 }

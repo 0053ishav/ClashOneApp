@@ -56,7 +56,7 @@ export function ChiefCard() {
 
 const createStyles = (colors: HomeColors) => StyleSheet.create({
   card: {
-    marginHorizontal: 20,
+    marginHorizontal: 16,
     marginBottom: 4,
 
     backgroundColor: colors.surface,

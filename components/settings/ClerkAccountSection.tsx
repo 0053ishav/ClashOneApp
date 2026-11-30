@@ -165,6 +165,39 @@ export function ClerkAccountSection({ onSignOut, onDeleteAccount }: ClerkAccount
           </View>
         </View>
 
+        <View style={styles.providerSummary}>
+          <View style={styles.providerSummaryHeading}>
+            <Ionicons name="shield-checkmark-outline" size={16} color={colors.gold} />
+            <Text style={styles.providerSummaryTitle}>Sign-in methods</Text>
+          </View>
+          <View style={styles.providerChips}>
+            {user.passwordEnabled && (
+              <View style={styles.providerChip}>
+                <Ionicons name="mail-outline" size={14} color={colors.textSecondary} />
+                <Text style={styles.providerChipText}>Email & password</Text>
+              </View>
+            )}
+            {user.externalAccounts
+              .filter((account) => account.verification?.status === "verified")
+              .map((account) => {
+                const provider = account.provider.replace(/^oauth_/, "");
+                const providerName = provider
+                  .split("_")
+                  .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+                  .join(" ");
+                return (
+                  <View key={account.id} style={styles.providerChip}>
+                    <Ionicons name="link-outline" size={14} color={colors.textSecondary} />
+                    <Text style={styles.providerChipText}>{providerName}</Text>
+                  </View>
+                );
+              })}
+            {!user.passwordEnabled && user.externalAccounts.length === 0 && (
+              <Text style={styles.providerEmpty}>No sign-in provider details available.</Text>
+            )}
+          </View>
+        </View>
+
         <View style={styles.sessionList}>
           {visibleSessions.map((session) => {
             const accountUser = session.user;
@@ -266,6 +299,13 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
   description: { color: colors.textSecondary, fontSize: 12, lineHeight: 17 },
   countBadge: { minWidth: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 7 },
   countText: { color: colors.textSecondary, fontSize: 12, fontWeight: "800" },
+  providerSummary: { marginTop: 15, padding: 12, borderRadius: 12, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
+  providerSummaryHeading: { flexDirection: "row", alignItems: "center", gap: 7 },
+  providerSummaryTitle: { color: colors.textPrimary, fontSize: 12, fontWeight: "800" },
+  providerChips: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 10 },
+  providerChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 9, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  providerChipText: { color: colors.textSecondary, fontSize: 11, fontWeight: "700" },
+  providerEmpty: { color: colors.textMuted, fontSize: 11 },
   sessionList: { marginTop: 14 },
   sessionRow: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.border },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.background },

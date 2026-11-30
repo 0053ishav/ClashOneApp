@@ -556,15 +556,10 @@ export default function SignInScreen() {
                       <Pressable
                         accessibilityRole="button"
                         disabled={isSubmitting}
-                        onPress={() => {
-                          setErrorMessage(null);
-                          setNoticeMessage(null);
-                          if (!emailAddress.trim()) {
-                            setErrorMessage("Enter your email address first.");
-                            return;
-                          }
-                          void handleSendResetCode();
-                        }}
+                        onPress={() => router.push({
+                          pathname: "/forgot-password",
+                          params: emailAddress.trim() ? { email: emailAddress.trim() } : {},
+                        })}
                         hitSlop={8}
                       >
                         <Text style={styles.forgotPassword}>

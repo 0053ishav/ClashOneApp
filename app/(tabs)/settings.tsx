@@ -211,7 +211,7 @@ function Row({
       <View style={styles.rowText}>
         <View style={styles.rowTitleLine}>
           <Text
-            style={[styles.rowTitle, destructive && { color: RED }]}
+            style={[styles.rowTitle, destructive && { color: colors.danger }]}
             numberOfLines={1}
           >
             {title}

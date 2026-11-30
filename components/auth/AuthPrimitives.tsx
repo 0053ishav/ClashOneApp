@@ -90,11 +90,12 @@ export function AuthTextField({
   const colors = useHomeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [visible, setVisible] = useState(false);
+  const [focused, setFocused] = useState(false);
   const secure = Boolean(secureTextEntry) && !visible;
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>
-      <View style={[styles.inputShell, error ? styles.inputError : null]}>
+      <View style={[styles.inputShell, focused && styles.inputFocused, error ? styles.inputError : null]}>
         <TextInput
           accessibilityLabel={label}
           autoCapitalize="none"
@@ -105,6 +106,8 @@ export function AuthTextField({
           returnKeyType={returnKeyType}
           onSubmitEditing={onSubmitEditing}
           secureTextEntry={secure}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           editable
           value={value}
           onChangeText={onChangeText}
@@ -168,6 +171,7 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
   field: { gap: 7 },
   fieldLabel: { color: colors.textPrimary, fontSize: 13, fontWeight: "700" },
   inputShell: { minHeight: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.borderMuted, backgroundColor: colors.surface },
+  inputFocused: { borderColor: colors.gold },
   inputError: { borderColor: colors.danger },
   input: { flex: 1, minWidth: 0, minHeight: 50, color: colors.textPrimary, fontSize: 15 },
   eyeButton: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" },

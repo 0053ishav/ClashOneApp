@@ -14,21 +14,23 @@ export default function ResetPasswordSessionTaskScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const user = session?.user;
   const isResetPasswordTask = session?.currentTask?.key === "reset-password";
   const validationMessage = getPasswordValidationMessage(validatePassword(password));
   const canSubmit =
     isLoaded &&
+    Boolean(user) &&
     isResetPasswordTask &&
     !isSubmitting &&
     validatePassword(password).valid &&
     password === confirmPassword;
 
   const handleSubmit = async () => {
-    if (!session || !isResetPasswordTask || !canSubmit) return;
+    if (!session || !user || !isResetPasswordTask || !canSubmit) return;
     setErrorMessage(null);
     setIsSubmitting(true);
     try {
-      await session.user.updatePassword({
+      await user.updatePassword({
         newPassword: password,
         signOutOfOtherSessions: true,
       });
@@ -53,7 +55,7 @@ export default function ResetPasswordSessionTaskScreen() {
     );
   }
 
-  if (!session || !isResetPasswordTask) {
+  if (!session || !user || !isResetPasswordTask) {
     return (
       <View style={styles.root}>
         <Ionicons name="shield-checkmark-outline" size={42} color={colors.gold} />

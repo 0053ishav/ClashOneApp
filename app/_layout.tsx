@@ -569,12 +569,14 @@ function RootLayoutContent() {
                   <Stack.Screen name="achievements" />
                   <Stack.Screen name="add-account" />
                   <Stack.Screen name="magic-items" />
-                  <Stack.Screen name="privacy" />
                   <Stack.Screen name="pro" />
                   <Stack.Screen name="profile/troops" />
                   <Stack.Screen name="upload-json" />
                   <Stack.Screen name="value" />
                 </Stack.Protected>
+                <Stack.Screen name="privacy" />
+                <Stack.Screen name="terms" />
+                <Stack.Screen name="delete-account" />
                 <Stack.Screen name="+not-found" />
               </Stack>
               <ConfirmModal

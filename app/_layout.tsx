@@ -172,6 +172,12 @@ function RootLayoutContent() {
     hasPendingPasswordReset,
   ]);
 
+  useEffect(() => {
+    if (isAuthLoaded && isSessionLoaded && hasPendingPasswordReset) {
+      router.replace("/session-tasks/reset-password");
+    }
+  }, [isAuthLoaded, isSessionLoaded, hasPendingPasswordReset, router]);
+
   // Keep onboarding completion reactive because it is stored synchronously in MMKV.
   const [complete, setComplete] = useState(isOnboardingComplete());
 

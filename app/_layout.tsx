@@ -669,183 +669,42 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-
   loadingOverlay: {
     flex: 1,
     backgroundColor: colors.background,
   },
-
   boundaryContainer: {
     justifyContent: "center",
     paddingHorizontal: 28,
   },
-
   boundaryContent: {
     alignItems: "center",
     gap: 14,
   },
-
   boundaryMessage: {
     textAlign: "center",
     lineHeight: 20,
   },
-
   boundaryDetails: {
     marginTop: 8,
     textAlign: "center",
   },
-
-  loadingContent: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 32,
-  },
-
-  supportButton: {
-    position: "absolute",
-    top: 60,
-    right: 24,
-    zIndex: 20,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
-
-  imageWrapper: {
-    width: 90,
-    height: 90,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 16,
-    zIndex: 1,
-  },
-
-  villagerImageWrapper: {
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 24,
-  },
-
-  villagerCrop: {
-    width: 180,
-    height: 120,
-    overflow: "hidden",
-    position: "relative",
-  },
-
-  villagerImage: {
-    width: 180,
-    height: 240,
-  },
-
-  fadeOverlay: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 50,
-    backgroundColor: colors.background,
-    opacity: 0.8,
-  },
-
-  builderImage: {
-    width: 100,
-    height: 100,
-  },
-
   loadingTitle: {
     fontSize: 22,
     fontWeight: "800",
     color: colors.gold,
     letterSpacing: 0.5,
   },
-
   loadingMessage: {
     fontSize: 13,
     color: colors.textSecondary,
     fontWeight: "500",
   },
-
-  stageContainer: {
-    marginTop: 28,
-    width: "100%",
-    maxWidth: 260,
-  },
-
-  stageRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-
-  stageIndicator: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.slateMuted,
-    marginRight: 12,
-  },
-
-  stageCompleted: {
-    backgroundColor: colors.success,
-  },
-
-  stageActive: {
-    backgroundColor: colors.gold,
-  },
-
-  stageText: {
-    color: colors.textMuted,
-    fontSize: 14,
-  },
-
-  stageCompletedText: {
-    color: colors.textPrimary,
-  },
-
-  stageActiveText: {
-    color: colors.gold,
-    fontWeight: "700",
-  },
-
-  errorCard: {
-    marginTop: 24,
-    width: "100%",
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-
-  errorCardTitle: {
-    color: colors.textPrimary,
-    fontWeight: "700",
-    marginBottom: 14,
-    fontSize: 14,
-  },
-
-  errorRow: {
-    marginBottom: 10,
-  },
-
-  errorLabel: {
-    color: colors.textSecondary,
-    fontSize: 12,
-  },
-
   errorValue: {
     color: colors.textPrimary,
     marginTop: 2,
     fontSize: 13,
   },
-
   retryButton: {
     marginTop: 22,
     backgroundColor: colors.gold,
@@ -853,40 +712,9 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 30,
   },
-
   retryText: {
     color: colors.textDark,
     fontWeight: "800",
     fontSize: 15,
-  },
-
-  supportAction: {
-    marginTop: 18,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-
-  supportActionText: {
-    color: colors.textSecondary,
-    fontWeight: "600",
-  },
-
-  dotsContainer: {
-    flexDirection: "row",
-    gap: 6,
-    marginVertical: 16,
-  },
-
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: `${colors.textMuted}66`,
-  },
-
-  dotActive: {
-    backgroundColor: colors.gold,
-    width: 20,
   },
 });

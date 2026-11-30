@@ -76,10 +76,20 @@ export default function SignInScreen() {
   const [verificationCode, setVerificationCode] = useState("");
   const [secondFactorStrategy, setSecondFactorStrategy] = useState<"email_code" | "totp" | null>(null);
   const [legalAccepted, setLegalAccepted] = useState(false);
+  const [verificationResendCooldown, setVerificationResendCooldown] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (verificationResendCooldown <= 0) return;
+    const timeout = setTimeout(
+      () => setVerificationResendCooldown((remaining) => Math.max(0, remaining - 1)),
+      1000,
+    );
+    return () => clearTimeout(timeout);
+  }, [verificationResendCooldown]);
 
   useEffect(() => {
     if (mode === "sign-in" || mode === "sign-up") {
@@ -120,6 +130,7 @@ export default function SignInScreen() {
 
       const { error: verificationError } =
         await signUp.verifications.sendEmailCode();
+      setVerificationResendCooldown(30);
 
       if (verificationError) {
         setErrorMessage(verificationError.message);
@@ -235,6 +246,26 @@ export default function SignInScreen() {
     } catch (error) {
       clearPendingAuthProvider();
       setErrorMessage(getErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleResendVerificationCode = async () => {
+    if (!signUp || isSubmitting || verificationResendCooldown > 0) return;
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setIsSubmitting(true);
+    try {
+      const { error } = await signUp.verifications.sendEmailCode();
+      if (error) {
+        setErrorMessage("We couldn’t send another code right now. Please wait and try again.");
+        return;
+      }
+      setVerificationResendCooldown(30);
+      setNoticeMessage("A new verification code has been sent.");
+    } catch {
+      setErrorMessage("We couldn’t send another code right now. Please wait and try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -591,6 +622,20 @@ export default function SignInScreen() {
                       value={verificationCode}
                     />
                   </View>
+                  {step === "verification" ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={isSubmitting || verificationResendCooldown > 0}
+                      onPress={() => void handleResendVerificationCode()}
+                      style={styles.inlineBackButton}
+                    >
+                      <Text style={styles.inlineBackText}>
+                        {verificationResendCooldown > 0
+                          ? "Resend code in " + verificationResendCooldown + "s"
+                          : "Resend verification code"}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     accessibilityRole="button"
                     disabled={isSubmitting}

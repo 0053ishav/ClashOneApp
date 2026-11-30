@@ -30,7 +30,7 @@ export function ConfirmModal({
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   return (
-    <Modal transparent visible={visible} animationType="fade">
+    <Modal transparent visible={visible} animationType="fade" onRequestClose={onCancel}>
       <View style={[styles.overlay, variant === "dark" && styles.darkOverlay]}>
         <View style={[styles.modal, variant === "dark" && styles.darkModal]}>
           <Text style={[styles.title, variant === "dark" && styles.darkTitle]}>{title}</Text>
@@ -39,6 +39,8 @@ export function ConfirmModal({
           <View style={styles.buttonRow}>
             {cancelText ? (
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={cancelText}
                 style={[styles.cancelButton, variant === "dark" && styles.darkCancelButton]}
                 onPress={onCancel}
               >
@@ -49,6 +51,8 @@ export function ConfirmModal({
             ) : null}
 
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={confirmText}
               style={[
                 styles.confirmButton,
                 destructive && styles.destructiveButton,
@@ -92,14 +96,14 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
   },
 
   darkOverlay: {
-    backgroundColor: "rgba(2, 6, 23, 0.78)",
+    backgroundColor: `${colors.black}C7`,
   },
 
   darkModal: {
-    backgroundColor: "#0f172a",
+    backgroundColor: colors.surface,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: colors.border,
   },
 
   title: {
@@ -115,8 +119,8 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
     marginBottom: 20,
   },
 
-  darkTitle: { color: "#f8fafc" },
-  darkMessage: { color: "#94a3b8", lineHeight: 20 },
+  darkTitle: { color: colors.textPrimary },
+  darkMessage: { color: colors.textSecondary, lineHeight: 20 },
 
   buttonRow: {
     flexDirection: "row",
@@ -125,13 +129,14 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
   },
 
   cancelButton: {
-    paddingVertical: 10,
+    minHeight: 48,
+    paddingVertical: 12,
     paddingHorizontal: 14,
   },
 
   darkCancelButton: {
     borderRadius: 12,
-    backgroundColor: "#1e293b",
+    backgroundColor: colors.surfaceRaised,
   },
 
   cancelText: {
@@ -139,12 +144,13 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
     fontWeight: "600",
   },
 
-  darkCancelText: { color: "#cbd5e1" },
+  darkCancelText: { color: colors.textPrimary },
 
   confirmButton: {
-    paddingVertical: 10,
+    minHeight: 48,
+    paddingVertical: 12,
     paddingHorizontal: 16,
-    backgroundColor: "#ffd33d",
+    backgroundColor: colors.gold,
     borderRadius: 12,
   },
 
@@ -154,9 +160,9 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
   },
 
   darkConfirmButton: {
-    backgroundColor: "#fbbf24",
+    backgroundColor: colors.gold,
   },
-  darkConfirmText: { color: "#0f172a" },
+  darkConfirmText: { color: colors.textDark },
 
   destructiveButton: {
     backgroundColor: `${colors.danger}1F`,
@@ -171,5 +177,5 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(248, 113, 113, 0.35)",
   },
-  darkDestructiveText: { color: "#f87171" },
+  darkDestructiveText: { color: colors.danger },
 });

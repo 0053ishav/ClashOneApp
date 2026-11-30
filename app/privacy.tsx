@@ -171,7 +171,7 @@ export default function PrivacyScreen() {
               <Text style={styles.sectionTitle}>Services That Process Data</Text>
             </View>
             <Text style={styles.sectionText}>
-              We use service providers to operate the app. Clerk processes account authentication and identity data. Supabase may store account and progression records for cloud synchronization. PostHog processes app usage events and event properties to help us understand product usage. Sentry processes crash and diagnostic reports to help identify failures. Google AdMob serves and measures advertisements. RevenueCat and the app store process purchase and entitlement information. These providers process information under their own terms and privacy policies.
+              We use service providers to operate the app. Clerk processes account authentication and identity data. Supabase may store account and progression records for cloud synchronization. PostHog processes app usage events and event properties to help us understand product usage. Sentry processes crash and diagnostic reports to help identify failures, and may process feedback text or contact details if you choose to submit in-app feedback. Google AdMob serves and measures advertisements. RevenueCat and the app store process purchase and entitlement information. These providers process information under their own terms and privacy policies.
             </Text>
             <Text style={styles.sectionText}>
               Clash One may retrieve public game and player information from the official Clash of Clans API. We do not ask for or receive your Supercell account password, and we do not modify your Clash of Clans account.

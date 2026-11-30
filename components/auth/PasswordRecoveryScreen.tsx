@@ -2,7 +2,6 @@ import { useSignIn } from "@clerk/expo";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { AUTH_BACKGROUND_IMAGE } from "@/constants/auth";
 import {
   clearPendingAuthProvider,
   setPendingAuthProvider,
@@ -20,6 +19,8 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+const AUTH_BACKGROUND_IMAGE = require("@/assets/images/auth-background.png");
 
 type RecoveryStep = "email" | "code" | "password";
 

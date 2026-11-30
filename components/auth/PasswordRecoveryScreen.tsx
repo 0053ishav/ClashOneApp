@@ -81,7 +81,7 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
       if (step === "code") {
         const { error: verifyError } = await signIn.resetPasswordEmailCode.verifyCode({ code: code.trim() });
         if (verifyError) {
-          setError(verifyError.message);
+          setError("That code could not be verified. Check it and try again.");
           return;
         }
         router.push({ pathname: "/reset-password", params: { email: email.trim() } });
@@ -127,8 +127,8 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
       await signIn.resetPasswordEmailCode.sendCode();
       setResendCooldown(30);
       setNotice("If the account can receive a reset code, a new code has been sent.");
-    } catch (caught) {
-      setError(getErrorMessage(caught));
+    } catch {
+      setError("We couldn’t send another code right now. Please wait and try again.");
     } finally {
       setIsSubmitting(false);
     }

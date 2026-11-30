@@ -18,6 +18,8 @@ import {
 import { syncPremiumStatus } from "@/services/revenueCat/premium";
 import { initRevenueCat } from "@/services/revenueCat/revenueCat";
 import { isOnboardingComplete } from "@/storage/appConfig";
+import { STORAGE_KEYS } from "@/storage/keys";
+import { storage } from "@/storage/mmkv";
 import { buildSupportInfo } from "@/services/supportDebugInfo";
 import { ENV } from "@/config/env";
 import { syncEntities } from "@/storage/syncEntities";
@@ -59,7 +61,7 @@ import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
-import { Stack, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
+import { Stack, useRouter, type ErrorBoundaryProps } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -170,10 +172,17 @@ function RootLayoutContent() {
 
   // Subscribe to route changes so synchronous MMKV onboarding state is re-read
   // after onboarding navigates to the first protected app screen.
-  const segments = useSegments();
-  void segments;
+  const [complete, setComplete] = useState(isOnboardingComplete());
 
-  const complete = isOnboardingComplete();
+  useEffect(() => {
+    const subscription = storage.addOnValueChangedListener((key) => {
+      if (key === STORAGE_KEYS.ONBOARDING_KEY) {
+        setComplete(isOnboardingComplete());
+      }
+    });
+
+    return () => subscription.remove();
+  }, []);
   const bootReady = Boolean(
     isAuthLoaded &&
     isSessionLoaded &&

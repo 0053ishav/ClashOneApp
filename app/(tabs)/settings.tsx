@@ -711,7 +711,6 @@ export default function SettingsScreen() {
             clearAuthenticatedOwnerContext(ownerContext);
             useAccountStore.getState().resetForOwner(null);
             emitWidgetUpdate();
-            router.replace("/sign-in");
           }}
         />
 

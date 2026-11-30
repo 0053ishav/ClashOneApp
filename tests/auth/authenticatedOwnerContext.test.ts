@@ -1,7 +1,6 @@
 import {
   assertAuthenticatedOwnerContext,
   captureAuthenticatedOwnerContext,
-  clearAuthenticatedOwnerContext,
   clearAuthenticatedOwnerId,
   requireAuthenticatedOwnerId,
   setAuthenticatedOwnerId,
@@ -24,23 +23,20 @@ describe("authenticatedOwnerContext", () => {
     expect(captureAuthenticatedOwnerContext().ownerUserId).toBe("user_first");
   });
 
-  it("does not let stale cleanup clear a newer session, even for the same user", () => {
-    setAuthenticatedOwnerId("user_first");
-    const staleContext = captureAuthenticatedOwnerContext();
-    setAuthenticatedOwnerId("user_first");
-    const currentContext = captureAuthenticatedOwnerContext();
+  it("preserves the same owner capability across same-user session refreshes", () => {
+    const initialContext = setAuthenticatedOwnerId("user_first");
+    const refreshedContext = setAuthenticatedOwnerId("user_first");
 
-    clearAuthenticatedOwnerContext(staleContext);
-
-    expect(captureAuthenticatedOwnerContext()).toBe(currentContext);
-    expect(requireAuthenticatedOwnerId()).toBe("user_first");
+    expect(refreshedContext).toBe(initialContext);
+    expect(captureAuthenticatedOwnerContext()).toBe(initialContext);
+    expect(() => assertAuthenticatedOwnerContext(initialContext)).not.toThrow();
   });
 
-  it("invalidates a captured context when the session is replaced", () => {
+  it("invalidates a captured context when the Clerk owner changes", () => {
     setAuthenticatedOwnerId("user_first");
     const previousContext = captureAuthenticatedOwnerContext();
 
-    setAuthenticatedOwnerId("user_first");
+    setAuthenticatedOwnerId("user_second");
 
     expect(() => assertAuthenticatedOwnerContext(previousContext)).toThrow(
       "AUTHENTICATED_OWNER_CHANGED",

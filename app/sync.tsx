@@ -1,12 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { AccountHeader } from "@/components/account/AccountHeader";
-import { AccountSyncSheets, DeleteAccountSheet, SyncConflictSheet } from "@/components/account/AccountSyncSheets";
+import { DeleteAccountSheet, SyncConflictSheet } from "@/components/account/AccountSyncSheets";
+import { ConfirmModal } from "@/components/ConfirmModal";
 import { SyncStatusPill } from "@/components/account/SyncStatusPill";
-import { PrimaryButton, SecondaryButton, StatusBanner } from "@/components/auth/AuthPrimitives";
+import { PrimaryButton, StatusBanner } from "@/components/auth/AuthPrimitives";
 import { useAuthStore } from "@/stores/authStore";
 import { useSyncStore } from "@/stores/syncStore";
 import { useHomeColors } from "@/theme/useHomeColors";
@@ -38,14 +39,10 @@ export default function SyncScreen(){
   </View></View>
   <Text style={styles.lastSynced}>Last synced: {syncedLabel}</Text>
  </ScrollView>
- <AccountSyncSheets.DeleteAccountSheet visible={showDelete} onClose={()=>setShowDelete(false)} onConfirm={()=>void deleteAccount().then(()=>setShowDelete(false)).catch(()=>undefined)}/>
+ <DeleteAccountSheet visible={showDelete} onClose={()=>setShowDelete(false)} onConfirm={()=>void deleteAccount().then(()=>setShowDelete(false)).catch(()=>undefined)}/>
  <SyncConflictSheet visible={showConflict} conflict={sync.conflict} onClose={()=>setShowConflict(false)} onContinue={(choice)=>{void sync.resolveConflict(choice);setShowConflict(false);}}/>
- <ConfirmSignOut visible={showSignOut} onCancel={()=>setShowSignOut(false)} onConfirm={()=>void doSignOut()}/>
+ <ConfirmModal visible={showSignOut} title="Sign out?" message="Your village data on this device will remain available." confirmText="Sign out" destructive onCancel={()=>setShowSignOut(false)} onConfirm={()=>void doSignOut()}/>
  </SafeAreaView>;
-}
-function ConfirmSignOut({visible,onCancel,onConfirm}:{visible:boolean;onCancel:()=>void;onConfirm:()=>void}){
- const colors=useHomeColors();const styles=useMemo(()=>createStyles(colors),[colors]);if(!visible)return null;
- return <View style={styles.confirmOverlay}><View style={styles.confirmCard}><Text style={styles.confirmTitle}>Sign out?</Text><Text style={styles.rowSub}>Your village data on this device will remain available.</Text><View style={styles.confirmActions}><SecondaryButton label="Cancel" onPress={onCancel}/><Pressable accessibilityRole="button" accessibilityLabel="Confirm sign out" onPress={onConfirm} style={styles.confirmButton}><Text style={styles.dangerText}>Sign out</Text></Pressable></View></View></View>;
 }
 const createStyles=(colors:HomeColors)=>StyleSheet.create({
  screen:{flex:1,backgroundColor:colors.background},content:{paddingHorizontal:16,paddingTop:12,paddingBottom:40,gap:20},
@@ -54,5 +51,5 @@ const createStyles=(colors:HomeColors)=>StyleSheet.create({
  section:{gap:10},sectionTitle:{color:colors.textSecondary,fontSize:12,fontWeight:"800",letterSpacing:0.8,textTransform:"uppercase"},group:{backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:16,paddingHorizontal:14},
  row:{minHeight:62,flexDirection:"row",alignItems:"center",gap:12},rowCopy:{flex:1,gap:3},rowTitle:{color:colors.textPrimary,fontSize:14,fontWeight:"700"},rowSub:{color:colors.textSecondary,fontSize:12,lineHeight:17},divider:{height:StyleSheet.hairlineWidth,backgroundColor:colors.border},
  villageRow:{minHeight:66,flexDirection:"row",alignItems:"center",gap:12},villageAvatar:{width:38,height:38,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:colors.surfaceRaised},th:{color:colors.textPrimary,fontSize:10,fontWeight:"800"},empty:{minHeight:80,alignItems:"center",justifyContent:"center",gap:8},footer:{color:colors.textMuted,fontSize:11,lineHeight:16},dangerRow:{minHeight:54,flexDirection:"row",alignItems:"center",gap:12},dangerText:{color:colors.danger,fontSize:14,fontWeight:"700"},lastSynced:{color:colors.textMuted,fontSize:11,textAlign:"center"},
- confirmOverlay:{...StyleSheet.absoluteFillObject,backgroundColor:"rgba(0,0,0,0.5)",alignItems:"center",justifyContent:"center",padding:24},confirmCard:{width:"100%",backgroundColor:colors.surface,borderRadius:18,borderWidth:1,borderColor:colors.border,padding:18,gap:14},confirmTitle:{color:colors.textPrimary,fontSize:18,fontWeight:"800"},confirmActions:{flexDirection:"row",alignItems:"center",gap:10},confirmButton:{minHeight:48,flex:1,alignItems:"center",justifyContent:"center",borderRadius:14,backgroundColor:colors.danger+"18"},
+ 
 });

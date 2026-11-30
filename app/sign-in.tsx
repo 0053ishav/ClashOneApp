@@ -12,6 +12,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
 import { recordAuthProvider, type AuthProvider } from "@/services/auth/authProviderStorage";
+import { isOnboardingComplete } from "@/storage/appConfig";
 import {
   ActivityIndicator,
   ImageBackground,
@@ -106,7 +107,7 @@ export default function SignInScreen() {
 
     recordAuthProvider(user.id, pendingAuthProvider);
     setPendingAuthProvider(null);
-    router.replace("/(tabs)");
+    router.replace(isOnboardingComplete() ? "/(tabs)" : "/onboarding");
   }, [
     isAuthLoaded,
     isUserLoaded,

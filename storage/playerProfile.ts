@@ -2,6 +2,7 @@ import { STORAGE_KEYS } from "@/storage/keys";
 import { storage } from "@/storage/mmkv";
 import { PlayerProfile } from "@/types/player";
 import { randomUUID } from "expo-crypto";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 
 type ClashApiPlayer = {
   tag?: string;
@@ -118,7 +119,7 @@ function createDefaultProfile(): PlayerProfile {
 function getProfileKey(
   tag: string,
 ) {
-  return `${STORAGE_KEYS.PLAYER_PROFILE}_${tag}`;
+  return `${STORAGE_KEYS.PLAYER_PROFILE}_${requireAuthenticatedOwnerId()}_${tag}`;
 }
 
 export function getPlayerProfile(

@@ -1,4 +1,8 @@
 import { ConfirmModal } from "@/components/ConfirmModal";
+import { ClerkAccountSection } from "@/components/settings/ClerkAccountSection";
+import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
+import { deleteClashOneAccountData } from "@/services/accountDeletionService";
+import { useClerk } from "@clerk/expo";
 import type { HomeColors } from "@/theme/home";
 import { useHomeColors } from "@/theme/useHomeColors";
 import { useThemeStore } from "@/stores/themeStore";
@@ -11,8 +15,13 @@ import {
   ReEngagementBoostQuickPanel,
   type ReEngagementBoostDraft,
 } from "@/components/reEngagement/ReEngagementBoostQuickPanel";
-import { getDB } from "@/db/database";
+import {
+  captureAuthenticatedOwnerContext,
+  clearAuthenticatedOwnerContext,
+  setAuthenticatedOwnerId,
+} from "@/services/authenticatedOwnerContext";
 import { usePlayerProfile } from "@/hooks/usePlayerProfile";
+import { insertTestUpgrade } from "@/services/upgradeService";
 import {
   clearTrackedUpgrades,
   resetVillageData,
@@ -105,65 +114,6 @@ const ACCOUNT_COLORS = [
   "#22d3ee", // cyan
   "#f87171", // red
 ];
-
-async function insertTestUpgrade({
-  tag,
-  type,
-  delayMs,
-}: {
-  tag: string;
-  type: "BUILDER" | "LAB" | "PET";
-  delayMs: number;
-}) {
-  const db = await getDB();
-  const now = Date.now();
-
-  const entityType =
-    type === "BUILDER" ? "BUILDING" : type === "LAB" ? "LAB" : "PET";
-
-  await db.runAsync(
-    `INSERT INTO upgrades (
-      id,
-      account_player_tag,
-      data_id,
-      entity,
-      type,
-      upgrade_type,
-      builder_slot,
-      builder_type,
-      lab_slot,
-      start_time,
-      duration_minutes,
-      finish_timestamp,
-      is_completed,
-      source
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      Math.random().toString(),
-      tag,
-      999,
-      "Test Upgrade",
-
-      entityType, // ✅ FIXED
-      type, // upgradeType
-
-      type === "BUILDER" ? "99" : null,
-      type === "BUILDER" ? "NORMAL" : null,
-
-      type === "LAB" ? "NORMAL" : null, // ✅ CRITICAL
-
-      now,
-      Math.ceil(delayMs / 60000),
-      now + delayMs,
-      0,
-      "DEV",
-    ],
-  );
-  return db.getAllSync(
-    `SELECT * FROM upgrades WHERE account_player_tag = ? ORDER BY start_time DESC LIMIT 1`,
-    [tag],
-  );
-}
 
 /* ────────────────────────────────────────────────────────────
  * Building blocks: Section (grouped card) + Row (list item)
@@ -326,6 +276,8 @@ export default function SettingsScreen() {
   const colorScheme = useThemeStore((state) => state.colorScheme);
   const setColorScheme = useThemeStore((state) => state.setColorScheme);
   const router = useRouter();
+  const { signOut } = useClerk();
+  const supabaseClient = useOptionalSupabaseClient();
   const insets = useSafeAreaInsets();
 
   const accounts = useAccountStore((s) => s.accounts);
@@ -376,6 +328,7 @@ export default function SettingsScreen() {
   const [localNotificationsEnabled, setLocalNotificationsEnabled] =
     useState(false);
   const [showResetAccountModal, setShowResetAccountModal] = useState(false);
+  const [showSignOutModal, setShowSignOutModal] = useState(false);
   const [showClearUpgradesModal, setShowClearUpgradesModal] = useState(false);
   const [copied, setCopied] = useState(false);
   const [accountToDelete, setAccountToDelete] = useState<
@@ -735,6 +688,31 @@ export default function SettingsScreen() {
         showsVerticalScrollIndicator={false}
       >
         <ChiefCard />
+
+        <ClerkAccountSection
+          onSignOut={() => setShowSignOutModal(true)}
+          onDeleteAccount={async (deleteClerkUser) => {
+            const ownerContext = captureAuthenticatedOwnerContext();
+            for (const account of useAccountStore.getState().accounts) {
+              deleteWidgetCaches(account.tag);
+            }
+            stopSmartWidgetScheduler();
+            await Notifications.cancelAllScheduledNotificationsAsync();
+
+            // If cloud sync is configured, require its authenticated client before deleting anything.
+            if (ENV.SUPABASE.URL && ENV.SUPABASE.PUBLISHABLE_KEY && !supabaseClient) {
+              throw new Error("SUPABASE_CLIENT_UNAVAILABLE");
+            }
+
+            // Remove app-owned data while the Clerk JWT is still valid for RLS.
+            await deleteClashOneAccountData(supabaseClient, ownerContext);
+            await deleteClerkUser();
+
+            clearAuthenticatedOwnerContext(ownerContext);
+            useAccountStore.getState().resetForOwner(null);
+            emitWidgetUpdate();
+          }}
+        />
 
         <Section title="Game tools">
           <Row
@@ -1257,6 +1235,20 @@ export default function SettingsScreen() {
             onPress={() => router.push("/privacy")}
           />
           <Row
+            icon="document-text-outline"
+            iconColor="#94a3b8"
+            title="Terms of Service"
+            chevron
+            onPress={() => router.push("/terms")}
+          />
+          <Row
+            icon="trash-outline"
+            iconColor="#94a3b8"
+            title="Request account deletion"
+            chevron
+            onPress={() => router.push("/delete-account")}
+          />
+          <Row
             icon="open-outline"
             iconColor="#94a3b8"
             title="Supercell fan content policy"
@@ -1374,6 +1366,55 @@ export default function SettingsScreen() {
         visible={showSupport}
         onClose={() => setShowSupport(false)}
         debugInfo={debugInfo}
+      />
+
+      {/* Sign Out Modal */}
+      <ConfirmModal
+        visible={showSignOutModal}
+        title="Sign out of Clash One?"
+        message="This signs out your current Clash One login on this device. Your locally saved village data will remain on this device."
+        confirmText="Sign out"
+        destructive
+        onCancel={() => setShowSignOutModal(false)}
+        onConfirm={async () => {
+          const ownerContext = (() => {
+            try {
+              return captureAuthenticatedOwnerContext();
+            } catch {
+              return null;
+            }
+          })();
+          const ownerUserId = ownerContext?.ownerUserId ?? null;
+          if (ownerContext) {
+            // Remove the previous owner's cached widget payloads before sign-out.
+            for (const account of useAccountStore.getState().accounts) {
+              deleteWidgetCaches(account.tag);
+            }
+            // Clear the in-memory owner before Clerk begins sign-out. Headless
+            // tasks cannot reuse this identity after the foreground session ends.
+            clearAuthenticatedOwnerContext(ownerContext);
+            useAccountStore.getState().resetForOwner(null);
+            emitWidgetUpdate();
+          }
+
+          try {
+            if (ownerUserId) {
+              await Notifications.cancelAllScheduledNotificationsAsync();
+            }
+            await signOut();
+            setShowSignOutModal(false);
+          } catch {
+            if (ownerUserId) {
+              // Restore local access if Clerk rejected the sign-out request.
+              setAuthenticatedOwnerId(ownerUserId);
+              useAccountStore.getState().resetForOwner(ownerUserId);
+              emitWidgetUpdate();
+              await resyncNotifications();
+            }
+            setShowSignOutModal(false);
+            Alert.alert("Couldn't sign out", "Please try again.");
+          }
+        }}
       />
 
       {/* Reset Account Modal */}

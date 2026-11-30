@@ -8,8 +8,11 @@ import { deleteWidgetCaches } from "@/utils/widget/widgetCache";
 import { PlayerProfile } from "@/types/player";
 import { BuildingProgressRecord, EntityRecord, Upgrade } from "@/types/upgrade";
 import { create } from "zustand";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 
 type AccountState = {
+  ownerUserId: string | null;
+  resetForOwner: (ownerUserId: string | null) => void;
   activeTag: string | null;
   accounts: Account[];
   profilesByTag: Record<
@@ -51,6 +54,21 @@ type AccountState = {
 };
 
 export const useAccountStore = create<AccountState>((set) => ({
+  ownerUserId: null,
+  resetForOwner: (ownerUserId) => {
+    const widgetPrefs = ownerUserId ? getWidgetPrefs() : { selectedAccountTag: null };
+    set({
+      ownerUserId,
+      activeTag: null,
+      accounts: [],
+      profilesByTag: {},
+      isLoadingProfile: false,
+      isLoadingAccounts: false,
+      widgetPrefs,
+      lastJsonSyncMap: {},
+      isSyncing: false,
+    });
+  },
   activeTag: null,
   accounts: [],
   profilesByTag: {},
@@ -58,7 +76,7 @@ export const useAccountStore = create<AccountState>((set) => ({
   isLoadingProfile: false,
   isLoadingAccounts: false,
 
-  widgetPrefs: getWidgetPrefs(),
+  widgetPrefs: { selectedAccountTag: null },
 
   lastJsonSyncMap: {},
   isSyncing: false,
@@ -67,17 +85,22 @@ export const useAccountStore = create<AccountState>((set) => ({
     tag,
     profile,
   ) => {
-    set((state) => ({
-      profilesByTag: {
-        ...state.profilesByTag,
-        [tag]: profile,
-      },
-    }));
+    const ownerUserId = requireAuthenticatedOwnerId();
+    set((state) => {
+      if (state.ownerUserId !== ownerUserId) return state;
+      return {
+        profilesByTag: {
+          ...state.profilesByTag,
+          [tag]: profile,
+        },
+      };
+    });
   },
 
   getProfile: (tag: string): PlayerProfile | null => {
-    const state =
-      useAccountStore.getState();
+    const ownerUserId = requireAuthenticatedOwnerId();
+    const state = useAccountStore.getState();
+    if (state.ownerUserId !== ownerUserId) return null;
 
     return (
       state.profilesByTag[
@@ -87,7 +110,9 @@ export const useAccountStore = create<AccountState>((set) => ({
   },
 
   setWidgetAccount: (tag) => {
+    const ownerUserId = requireAuthenticatedOwnerId();
     set((state) => {
+      if (state.ownerUserId !== ownerUserId) return state;
       const exists = state.accounts.some(a => a.tag === tag);
 
       const updated = {
@@ -103,6 +128,8 @@ export const useAccountStore = create<AccountState>((set) => ({
   },
 
   loadLastSync: () => {
+    const ownerUserId = requireAuthenticatedOwnerId();
+    if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
     const tag = getActiveAccount();
 
     if (!tag) return;
@@ -120,17 +147,24 @@ export const useAccountStore = create<AccountState>((set) => ({
   },
 
   setLastSync: (tag, time) => {
-    set((state) => ({
-      lastJsonSyncMap: {
-        ...state.lastJsonSyncMap,
-        [tag]: time,
-      },
-    }));
+    const ownerUserId = requireAuthenticatedOwnerId();
+    set((state) => {
+      if (state.ownerUserId !== ownerUserId) return state;
+      return {
+        lastJsonSyncMap: {
+          ...state.lastJsonSyncMap,
+          [tag]: time,
+        },
+      };
+    });
   },
 
   clearLastSync: (tag) => {
+    const ownerUserId = requireAuthenticatedOwnerId();
+    if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
     deleteLastJsonSync(tag);
     set((state) => {
+      if (state.ownerUserId !== ownerUserId) return state;
       const lastJsonSyncMap = { ...state.lastJsonSyncMap };
       delete lastJsonSyncMap[tag];
       return { lastJsonSyncMap };
@@ -138,10 +172,13 @@ export const useAccountStore = create<AccountState>((set) => ({
   },
 
   loadAccounts: async () => {
+    const ownerUserId = requireAuthenticatedOwnerId();
+    if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
     set({ isLoadingAccounts: true });
 
     try {
       const list = await getAccounts();
+      if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
 
       const profilesByTag:
         Record<
@@ -190,20 +227,25 @@ export const useAccountStore = create<AccountState>((set) => ({
       console.error("loadAccounts error:", e);
       throw e;
     } finally {
-      set({ isLoadingAccounts: false });
+      if (useAccountStore.getState().ownerUserId === ownerUserId) {
+        set({ isLoadingAccounts: false });
+      }
     }
   },
 
   // 🔹 Load active account + profile
   loadActiveAccount: async () => {
+    const ownerUserId = requireAuthenticatedOwnerId();
+    if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
     set({ isLoadingProfile: true });
 
     try {
-      const tag = await getActiveAccount();
+      const tag = getActiveAccount();
       const profile = tag
         ? getPlayerProfile(tag)
         : null;
       const time = tag ? getLastJsonSync(tag) : null;
+      if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
 
       set((state) => ({
         activeTag: tag ?? null,
@@ -226,12 +268,16 @@ export const useAccountStore = create<AccountState>((set) => ({
       console.error("loadActiveAccount error:", e);
       throw e;
     } finally {
-      set({ isLoadingProfile: false });
+      if (useAccountStore.getState().ownerUserId === ownerUserId) {
+        set({ isLoadingProfile: false });
+      }
     }
   },
 
   // 🔹 Switch account
   switchAccount: async (tag: string) => {
+    const ownerUserId = requireAuthenticatedOwnerId();
+    if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
     const current = useAccountStore.getState().activeTag;
     if (!tag) return;
     if (current === tag) return;
@@ -240,6 +286,7 @@ export const useAccountStore = create<AccountState>((set) => ({
 
     try {
       await switchAccountService(tag);
+      if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
 
       const profile =
         getPlayerProfile(tag);
@@ -267,11 +314,15 @@ export const useAccountStore = create<AccountState>((set) => ({
     } catch (e) {
       console.error("switchAccount error:", e);
     } finally {
-      set({ isLoadingProfile: false });
+      if (useAccountStore.getState().ownerUserId === ownerUserId) {
+        set({ isLoadingProfile: false });
+      }
     }
   },
 
   removeAccount: async (tag: string) => {
+    const ownerUserId = requireAuthenticatedOwnerId();
+    if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
     if (!tag.trim()) throw new Error("INVALID_ACCOUNT_TAG");
 
     set({ isLoadingProfile: true });
@@ -282,6 +333,7 @@ export const useAccountStore = create<AccountState>((set) => ({
       const removingActiveAccount = activeTagBeforeRemoval === tag;
 
       await deleteAccount(tag);
+      if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
 
       // Clean account-scoped persistent state after the database delete succeeds.
       deletePlayerProfile(tag);
@@ -289,12 +341,14 @@ export const useAccountStore = create<AccountState>((set) => ({
       deleteWidgetCaches(tag);
 
       const list = await getAccounts();
+      if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
       const nextActiveTag = removingActiveAccount
         ? (list[0]?.tag ?? null)
         : activeTagBeforeRemoval;
 
       if (removingActiveAccount && nextActiveTag) {
         await switchAccountService(nextActiveTag);
+        if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
       } else if (removingActiveAccount) {
         clearActiveAccount();
       }
@@ -326,11 +380,15 @@ export const useAccountStore = create<AccountState>((set) => ({
       console.error("deleteAccount error:", error);
       throw error;
     } finally {
-      set({ isLoadingProfile: false });
+      if (useAccountStore.getState().ownerUserId === ownerUserId) {
+        set({ isLoadingProfile: false });
+      }
     }
   },
 
   importJsonData: async (tag, upgrades, entities, buildingProgress) => {
+    const ownerUserId = requireAuthenticatedOwnerId();
+    if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
     set({ isSyncing: true });
 
     if (!tag) {
@@ -339,11 +397,13 @@ export const useAccountStore = create<AccountState>((set) => ({
 
     try {
       await replaceImportedVillageSnapshot(tag, upgrades, entities, buildingProgress);
+      if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
 
       const { switchAccount, loadAccounts, setLastSync } = useAccountStore.getState();
       await loadAccounts();
 
       await switchAccount(tag);
+      if (useAccountStore.getState().ownerUserId !== ownerUserId) return;
       const now = Date.now();
       setLastJsonSync(tag, now);
       setLastSync(tag, now);
@@ -377,7 +437,9 @@ export const useAccountStore = create<AccountState>((set) => ({
       console.error("importJsonData error:", e);
       throw e;
     } finally {
-      set({ isSyncing: false });
+      if (useAccountStore.getState().ownerUserId === ownerUserId) {
+        set({ isSyncing: false });
+      }
     }
   },
 

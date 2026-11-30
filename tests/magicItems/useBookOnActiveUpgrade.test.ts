@@ -1,3 +1,11 @@
+jest.mock("@/storage/mmkv", () => ({
+  storage: {
+    getString: jest.fn(),
+    set: jest.fn(),
+    remove: jest.fn(),
+  },
+}));
+
 jest.mock("@/db/database", () => ({
   getDB: jest.fn(),
 }));
@@ -9,6 +17,7 @@ jest.mock("@/utils/getEntity", () => ({
 import { getDB } from "@/db/database";
 import { getEntity } from "@/utils/getEntity";
 import { applyBookToActiveUpgrade } from "@/services/useBookOnActiveUpgrade";
+import { clearAuthenticatedOwnerId, setAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 
 type MockDb = {
   getFirstAsync: jest.Mock;
@@ -20,6 +29,8 @@ describe("applyBookToActiveUpgrade", () => {
   let db: MockDb;
 
   beforeEach(() => {
+    clearAuthenticatedOwnerId();
+    setAuthenticatedOwnerId("user_test");
     jest.clearAllMocks();
     db = {
       getFirstAsync: jest.fn(),
@@ -54,24 +65,24 @@ describe("applyBookToActiveUpgrade", () => {
 
     expect(db.execAsync).toHaveBeenNthCalledWith(1, "BEGIN TRANSACTION");
     expect(db.getFirstAsync).toHaveBeenCalledWith(
-      expect.stringContaining("WHERE id = ? AND account_player_tag = ?"),
-      ["upgrade-1", "#ACCOUNT"],
+      expect.stringContaining("WHERE owner_user_id = ? AND id = ? AND account_player_tag = ?"),
+      ["user_test", "upgrade-1", "#ACCOUNT"],
     );
     expect(getEntity).toHaveBeenCalledWith(123);
     expect(db.runAsync).toHaveBeenNthCalledWith(
       1,
       expect.stringContaining("quantity = quantity - 1"),
-      ["#ACCOUNT", "book-of-building"],
+      ["user_test", "#ACCOUNT", "book-of-building"],
     );
     expect(db.runAsync).toHaveBeenNthCalledWith(
       2,
       expect.stringContaining("DELETE FROM upgrades"),
-      ["upgrade-1", "#ACCOUNT", 1_000],
+      ["user_test", "upgrade-1", "#ACCOUNT", 1_000],
     );
     expect(db.runAsync).toHaveBeenNthCalledWith(
       3,
       expect.stringContaining("INSERT INTO magic_item_usage_events"),
-      ["#ACCOUNT", "book-of-building", "book", 1, 1_000, "manual"],
+      ["user_test", "#ACCOUNT", "book-of-building", "book", 1, 1_000, "manual"],
     );
     expect(db.execAsync).toHaveBeenLastCalledWith("COMMIT");
   });

@@ -1,8 +1,21 @@
+jest.mock("@/storage/mmkv", () => ({
+  storage: {
+    getString: jest.fn(),
+    set: jest.fn(),
+    remove: jest.fn(),
+  },
+}));
+
 jest.mock("@/db/database", () => ({
   getDB: jest.fn(),
 }));
 
+jest.mock("@/db/initDatabase", () => ({
+  initDatabase: jest.fn().mockResolvedValue(undefined),
+}));
+
 import { getDB } from "@/db/database";
+import { clearAuthenticatedOwnerId, setAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import {
   addMagicItem,
   clearActiveMagicEffects,
@@ -29,6 +42,8 @@ describe("magicItemService", () => {
   let db: MockDb;
 
   beforeEach(() => {
+    clearAuthenticatedOwnerId();
+    setAuthenticatedOwnerId("user_test");
     jest.clearAllMocks();
     db = {
       getAllAsync: jest.fn(),
@@ -48,8 +63,8 @@ describe("magicItemService", () => {
       { itemId: "builder-potion", quantity: 2 },
     ]);
     expect(db.getAllAsync).toHaveBeenCalledWith(
-      expect.stringContaining("WHERE account_player_tag = ?"),
-      ["#ACCOUNT"],
+      expect.stringContaining("WHERE owner_user_id = ? AND account_player_tag = ?"),
+      ["user_test", "#ACCOUNT"],
     );
   });
 
@@ -72,8 +87,8 @@ describe("magicItemService", () => {
     });
 
     expect(db.runAsync).toHaveBeenCalledWith(
-      expect.stringContaining("ON CONFLICT(account_player_tag, item_id)"),
-      ["#ACCOUNT", "builder-potion", 3],
+      expect.stringContaining("ON CONFLICT(owner_user_id, account_player_tag, item_id)"),
+      ["user_test", "#ACCOUNT", "builder-potion", 3],
     );
   });
 
@@ -84,11 +99,11 @@ describe("magicItemService", () => {
 
     expect(db.runAsync).toHaveBeenCalledWith(
       expect.stringContaining("magic_item_inventory.quantity + excluded.quantity"),
-      ["#ACCOUNT", "builder-potion", 2],
+      ["user_test", "#ACCOUNT", "builder-potion", 2],
     );
     expect(db.getFirstAsync).toHaveBeenCalledWith(
-      expect.stringContaining("WHERE account_player_tag = ? AND item_id = ?"),
-      ["#ACCOUNT", "builder-potion"],
+      expect.stringContaining("WHERE owner_user_id = ? AND account_player_tag = ? AND item_id = ?"),
+      ["user_test", "#ACCOUNT", "builder-potion"],
     );
   });
 
@@ -97,8 +112,8 @@ describe("magicItemService", () => {
 
     await expect(getMagicItemQuantity("#ACCOUNT", "builder-potion")).resolves.toBe(3);
     expect(db.getFirstAsync).toHaveBeenCalledWith(
-      expect.stringContaining("WHERE account_player_tag = ? AND item_id = ?"),
-      ["#ACCOUNT", "builder-potion"],
+      expect.stringContaining("WHERE owner_user_id = ? AND account_player_tag = ? AND item_id = ?"),
+      ["user_test", "#ACCOUNT", "builder-potion"],
     );
   });
 
@@ -111,17 +126,17 @@ describe("magicItemService", () => {
     expect(db.execAsync).toHaveBeenNthCalledWith(1, "BEGIN TRANSACTION");
     expect(db.runAsync).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO active_magic_effects"),
-      ["effect-1", "#ACCOUNT", "builder-potion", 100, 3_600_100, "home"],
+      ["user_test", "effect-1", "#ACCOUNT", "builder-potion", 100, 3_600_100, "home"],
     );
     expect(db.runAsync).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO magic_item_usage_events"),
-      ["#ACCOUNT", "builder-potion", "potion", 1, 100, "manual"],
+      ["user_test", "#ACCOUNT", "builder-potion", "potion", 1, 100, "manual"],
     );
     expect(db.runAsync).not.toHaveBeenCalledWith(expect.stringContaining("magic_item_inventory"), expect.anything());
     expect(db.getFirstAsync).toHaveBeenCalledTimes(1);
     expect(db.getFirstAsync).toHaveBeenCalledWith(
       expect.stringContaining("active_magic_effects"),
-      ["#ACCOUNT", "builder-potion", "home", 100],
+      ["user_test", "#ACCOUNT", "builder-potion", "home", 100],
     );
     expect(db.execAsync).toHaveBeenLastCalledWith("COMMIT");
   });
@@ -134,11 +149,11 @@ describe("magicItemService", () => {
     });
     expect(db.runAsync).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO active_magic_effects"),
-      ["effect-stack", "#ACCOUNT", "builder-potion", 3_600_100, 14_400_100, "home"],
+      ["user_test", "effect-stack", "#ACCOUNT", "builder-potion", 3_600_100, 14_400_100, "home"],
     );
     expect(db.runAsync).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO magic_item_usage_events"),
-      ["#ACCOUNT", "builder-potion", "potion", 3, 1_000, "manual"],
+      ["user_test", "#ACCOUNT", "builder-potion", "potion", 3, 1_000, "manual"],
     );
     expect(db.runAsync).not.toHaveBeenCalledWith(expect.stringContaining("magic_item_inventory"), expect.anything());
     expect(db.execAsync).toHaveBeenLastCalledWith("COMMIT");
@@ -153,7 +168,7 @@ describe("magicItemService", () => {
     expect(db.runAsync).not.toHaveBeenCalledWith(expect.stringContaining("magic_item_inventory"), expect.anything());
     expect(db.runAsync).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO magic_item_usage_events"),
-      ["#ACCOUNT", "builder-potion", "potion", 5, 200, "manual"],
+      ["user_test", "#ACCOUNT", "builder-potion", "potion", 5, 200, "manual"],
     );
     expect(db.execAsync).toHaveBeenLastCalledWith("COMMIT");
   });
@@ -180,7 +195,7 @@ describe("magicItemService", () => {
 
     expect(db.runAsync).toHaveBeenCalledWith(
       expect.stringContaining("quantity >= ?"),
-      [2, "#ACCOUNT", "builder-potion", 2],
+      [2, "user_test", "#ACCOUNT", "builder-potion", 2],
     );
     expect(db.execAsync).toHaveBeenLastCalledWith("COMMIT");
   });
@@ -200,7 +215,7 @@ describe("magicItemService", () => {
 
     expect(db.runAsync).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO magic_item_usage_events"),
-      ["#ACCOUNT", itemId, itemType, 1, 500, "manual"],
+      ["user_test", "#ACCOUNT", itemId, itemType, 1, 500, "manual"],
     );
   });
 
@@ -211,7 +226,7 @@ describe("magicItemService", () => {
 
     expect(db.runAsync).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO magic_item_usage_events"),
-      ["#ACCOUNT", "book-of-building", "book", 1, expect.any(Number), "manual"],
+      ["user_test", "#ACCOUNT", "book-of-building", "book", 1, expect.any(Number), "manual"],
     );
     expect(db.execAsync).toHaveBeenLastCalledWith("COMMIT");
   });
@@ -227,13 +242,28 @@ describe("magicItemService", () => {
     expect(db.execAsync).not.toHaveBeenCalledWith("COMMIT");
   });
 
+  it("ignores runtime owner arguments and always scopes reads to the Clerk owner", async () => {
+    const readWithUnexpectedOwner = getMagicItemQuantity as unknown as (
+      accountTag: string,
+      itemId: string,
+      unexpectedOwner: string,
+    ) => Promise<number>;
+
+    await readWithUnexpectedOwner("#ACCOUNT", "builder-potion", "user_other");
+
+    expect(db.getFirstAsync).toHaveBeenCalledWith(
+      expect.stringContaining("WHERE owner_user_id = ? AND account_player_tag = ? AND item_id = ?"),
+      ["user_test", "#ACCOUNT", "builder-potion"],
+    );
+  });
+
   it("returns lifetime manual usage for one account", async () => {
     db.getFirstAsync.mockResolvedValue({ total: 28 });
 
     await expect(getMagicItemUsageCount("#ACCOUNT")).resolves.toBe(28);
     expect(db.getFirstAsync).toHaveBeenCalledWith(
-      expect.stringContaining("WHERE account_player_tag = ? AND source = 'manual'"),
-      ["#ACCOUNT"],
+      expect.stringContaining("WHERE owner_user_id = ? AND account_player_tag = ? AND source = 'manual'"),
+      ["user_test", "#ACCOUNT"],
     );
   });
 
@@ -258,8 +288,8 @@ describe("magicItemService", () => {
       },
     ]);
     expect(db.getAllAsync).toHaveBeenCalledWith(
-      expect.stringContaining("WHERE account_player_tag = ?"),
-      ["#ACCOUNT"],
+      expect.stringContaining("WHERE owner_user_id = ? AND account_player_tag = ?"),
+      ["user_test", "#ACCOUNT"],
     );
   });
 
@@ -269,14 +299,14 @@ describe("magicItemService", () => {
     await expect(removeExpiredMagicEffects("#ACCOUNT", 500)).resolves.toBe(2);
     expect(db.runAsync).toHaveBeenCalledWith(
       expect.stringContaining("expires_at <= ?"),
-      ["#ACCOUNT", 500],
+      ["user_test", "#ACCOUNT", 500],
     );
   });
   it("clears only the requested account's simulated effects", async () => {
     await clearActiveMagicEffects("#ACCOUNT");
     expect(db.runAsync).toHaveBeenCalledWith(
-      "DELETE FROM active_magic_effects WHERE account_player_tag = ?",
-      ["#ACCOUNT"],
+      "DELETE FROM active_magic_effects WHERE owner_user_id = ? AND account_player_tag = ?",
+      ["user_test", "#ACCOUNT"],
     );
   });
 
@@ -293,13 +323,14 @@ describe("magicItemService", () => {
 
     expect(db.runAsync).toHaveBeenNthCalledWith(
       1,
-      "DELETE FROM active_magic_effects WHERE account_player_tag = ?",
-      ["#ACCOUNT"],
+      "DELETE FROM active_magic_effects WHERE owner_user_id = ? AND account_player_tag = ?",
+      ["user_test", "#ACCOUNT"],
     );
     expect(db.runAsync).toHaveBeenNthCalledWith(
       2,
       expect.stringContaining("INSERT INTO active_magic_effects"),
       [
+        "user_test",
         "imported:builder-potion:1700000000000",
         "#ACCOUNT",
         "builder-potion",

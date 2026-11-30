@@ -1,14 +1,17 @@
 import { storage } from "@/storage/mmkv";
 import { Vote } from "@/types/vote";
 import { STORAGE_KEYS } from "./keys";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 
 type VoteMap = Record<string, Vote>;
 
 /**
  * Get all votes
  */
+const getVotesKey = () => `${STORAGE_KEYS.FEATURE_VOTES}_${requireAuthenticatedOwnerId()}`;
+
 const getVoteMap = (): VoteMap => {
-  const raw = storage.getString(STORAGE_KEYS.FEATURE_VOTES);
+  const raw = storage.getString(getVotesKey());
 
   if (!raw) return {};
 
@@ -23,7 +26,7 @@ const getVoteMap = (): VoteMap => {
  * Save all votes
  */
 const setVoteMap = (map: VoteMap) => {
-  storage.set(STORAGE_KEYS.FEATURE_VOTES, JSON.stringify(map));
+  storage.set(getVotesKey(), JSON.stringify(map));
 };
 
 /**

@@ -1,4 +1,9 @@
 import { getDB } from "@/db/database";
+import {
+  assertAuthenticatedOwnerContext,
+  captureAuthenticatedOwnerContext,
+  type AuthenticatedOwnerContext,
+} from "@/services/authenticatedOwnerContext";
 import { initDatabase } from "@/db/initDatabase";
 import type * as SQLite from "expo-sqlite";
 import { getMagicItem } from "@/config/magicItems";
@@ -13,9 +18,13 @@ import type {
  * migrations. Keep this boundary safe for every caller while sharing the same
  * database connection.
  */
-async function getInitializedDB(): Promise<SQLite.SQLiteDatabase> {
+async function getInitializedDB(
+  ownerContext: AuthenticatedOwnerContext,
+): Promise<SQLite.SQLiteDatabase> {
   await initDatabase();
-  return getDB();
+  const db = await getDB();
+  assertAuthenticatedOwnerContext(ownerContext);
+  return db;
 }
 
 export type RecordMagicItemUsageInput = {
@@ -30,10 +39,13 @@ export type RecordMagicItemUsageInput = {
  * Insert a usage event inside the caller's existing SQLite transaction.
  * The item category is resolved from the canonical Magic Item registry.
  */
-export async function recordMagicItemUsageEvent(
+async function insertMagicItemUsageEvent(
   db: SQLite.SQLiteDatabase,
   { accountTag, itemId, quantity, usedAt, source = "manual" }: RecordMagicItemUsageInput,
+  ownerContext: AuthenticatedOwnerContext,
 ): Promise<void> {
+  const ownerUserId = ownerContext.ownerUserId;
+  assertAuthenticatedOwnerContext(ownerContext);
   assertAccountAndItem(accountTag, itemId);
   assertPositiveQuantity(quantity);
   if (!Number.isSafeInteger(usedAt) || usedAt < 0) {
@@ -45,10 +57,19 @@ export async function recordMagicItemUsageEvent(
 
   await db.runAsync(
     `INSERT INTO magic_item_usage_events
-       (event_id, account_player_tag, item_id, item_type, quantity, used_at, source)
-     VALUES (lower(hex(randomblob(16))), ?, ?, ?, ?, ?, ?)`,
-    [accountTag, itemId, item.itemType, quantity, usedAt, source],
+       (owner_user_id, event_id, account_player_tag, item_id, item_type, quantity, used_at, source)
+     VALUES (?, lower(hex(randomblob(16))), ?, ?, ?, ?, ?, ?)`,
+    [ownerUserId, accountTag, itemId, item.itemType, quantity, usedAt, source],
   );
+}
+
+/** Record usage for the currently authenticated owner only. */
+export async function recordMagicItemUsageEvent(
+  db: SQLite.SQLiteDatabase,
+  input: RecordMagicItemUsageInput,
+): Promise<void> {
+  const ownerContext = captureAuthenticatedOwnerContext();
+  await insertMagicItemUsageEvent(db, input, ownerContext);
 }
 
 export type SetMagicItemQuantityInput = {
@@ -84,19 +105,23 @@ function assertAccountAndItem(accountTag: string, itemId: string): void {
 export async function getMagicItemInventory(
   accountTag: string,
 ): Promise<MagicItemInventory[]> {
+  const ownerContext = captureAuthenticatedOwnerContext();
+  const ownerUserId = ownerContext.ownerUserId;
+
   assertNonEmpty(accountTag, "account_tag");
 
-  const db = await getInitializedDB();
+  const db = await getInitializedDB(ownerContext);
   const rows = await db.getAllAsync<{
     item_id: string;
     quantity: number;
   }>(
     `SELECT item_id, quantity
      FROM magic_item_inventory
-     WHERE account_player_tag = ?
+     WHERE owner_user_id = ? AND account_player_tag = ?
      ORDER BY item_id`,
-    [accountTag],
+    [ownerUserId, accountTag],
   );
+  assertAuthenticatedOwnerContext(ownerContext);
 
   return rows.map((row) => ({
     itemId: row.item_id,
@@ -104,18 +129,31 @@ export async function getMagicItemInventory(
   }));
 }
 
+async function getMagicItemQuantityForOwner(
+  accountTag: string,
+  itemId: string,
+  ownerContext: AuthenticatedOwnerContext,
+): Promise<number> {
+  const ownerUserId = ownerContext.ownerUserId;
+  assertAccountAndItem(accountTag, itemId);
+  const db = await getInitializedDB(ownerContext);
+  const row = await db.getFirstAsync<{ quantity: number }>(
+    `SELECT quantity FROM magic_item_inventory
+     WHERE owner_user_id = ? AND account_player_tag = ? AND item_id = ?`,
+    [ownerUserId, accountTag, itemId],
+  );
+  assertAuthenticatedOwnerContext(ownerContext);
+  return Number(row?.quantity ?? 0);
+}
+
+/** Read quantity for the currently authenticated owner only. */
 export async function getMagicItemQuantity(
   accountTag: string,
   itemId: string,
 ): Promise<number> {
-  assertAccountAndItem(accountTag, itemId);
-  const db = await getInitializedDB();
-  const row = await db.getFirstAsync<{ quantity: number }>(
-    `SELECT quantity FROM magic_item_inventory
-     WHERE account_player_tag = ? AND item_id = ?`,
-    [accountTag, itemId],
-  );
-  return Number(row?.quantity ?? 0);
+  const ownerContext = captureAuthenticatedOwnerContext();
+  const ownerUserId = ownerContext.ownerUserId;
+  return getMagicItemQuantityForOwner(accountTag, itemId, ownerContext);
 }
 
 /**
@@ -126,17 +164,19 @@ export async function setMagicItemQuantity({
   itemId,
   quantity,
 }: SetMagicItemQuantityInput): Promise<void> {
+  const ownerContext = captureAuthenticatedOwnerContext();
+  const ownerUserId = ownerContext.ownerUserId;
   assertAccountAndItem(accountTag, itemId);
   assertQuantity(quantity);
 
-  const db = await getInitializedDB();
+  const db = await getInitializedDB(ownerContext);
   await db.runAsync(
     `INSERT INTO magic_item_inventory
-       (account_player_tag, item_id, quantity)
-     VALUES (?, ?, ?)
-     ON CONFLICT(account_player_tag, item_id)
+       (owner_user_id, account_player_tag, item_id, quantity)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(owner_user_id, account_player_tag, item_id)
      DO UPDATE SET quantity = excluded.quantity`,
-    [accountTag, itemId, quantity],
+    [ownerUserId, accountTag, itemId, quantity],
   );
 }
 
@@ -146,19 +186,22 @@ export async function addMagicItem(
   itemId: string,
   quantity = 1,
 ): Promise<number> {
+  const ownerContext = captureAuthenticatedOwnerContext();
+  const ownerUserId = ownerContext.ownerUserId;
+
   assertAccountAndItem(accountTag, itemId);
   assertPositiveQuantity(quantity);
 
-  const db = await getInitializedDB();
+  const db = await getInitializedDB(ownerContext);
   await db.runAsync(
     `INSERT INTO magic_item_inventory
-       (account_player_tag, item_id, quantity)
-     VALUES (?, ?, ?)
-     ON CONFLICT(account_player_tag, item_id)
+       (owner_user_id, account_player_tag, item_id, quantity)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(owner_user_id, account_player_tag, item_id)
      DO UPDATE SET quantity = magic_item_inventory.quantity + excluded.quantity`,
-    [accountTag, itemId, quantity],
+    [ownerUserId, accountTag, itemId, quantity],
   );
-  return getMagicItemQuantity(accountTag, itemId);
+  return getMagicItemQuantityForOwner(accountTag, itemId, ownerContext);
 }
 
 /**
@@ -181,6 +224,8 @@ export async function recordMagicItemActivation({
   /** Number of identical items activated in one action. */
   quantity?: number;
 }): Promise<void> {
+  const ownerContext = captureAuthenticatedOwnerContext();
+  const ownerUserId = ownerContext.ownerUserId;
   assertAccountAndItem(accountTag, itemId);
   assertPositiveQuantity(quantity);
 
@@ -188,15 +233,15 @@ export async function recordMagicItemActivation({
     throw new Error("MAGIC_ITEM_EFFECT_ITEM_MISMATCH");
   }
 
-  const db = await getInitializedDB();
+  const db = await getInitializedDB(ownerContext);
   await db.execAsync("BEGIN TRANSACTION");
   try {
     if (effect) {
       const durationMs =
         effect.expiresAt == null ? undefined : effect.expiresAt - effect.startedAt;
       const latestEffect = await db.getFirstAsync<{ expires_at: number | null }>(
-        "SELECT MAX(expires_at) AS expires_at FROM active_magic_effects WHERE account_player_tag = ? AND item_id = ? AND village IS ? AND expires_at > ?",
-        [accountTag, itemId, effect.village ?? null, effect.startedAt],
+        "SELECT MAX(expires_at) AS expires_at FROM active_magic_effects WHERE owner_user_id = ? AND account_player_tag = ? AND item_id = ? AND village IS ? AND expires_at > ?",
+        [ownerUserId, accountTag, itemId, effect.village ?? null, effect.startedAt],
       );
       const queuedStartAt = Math.max(
         effect.startedAt,
@@ -209,9 +254,10 @@ export async function recordMagicItemActivation({
       };
       await db.runAsync(
         `INSERT INTO active_magic_effects
-           (id, account_player_tag, item_id, started_at, expires_at, village)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+           (owner_user_id, id, account_player_tag, item_id, started_at, expires_at, village)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [
+          ownerUserId,
           queuedEffect.id,
           accountTag,
           itemId,
@@ -222,13 +268,14 @@ export async function recordMagicItemActivation({
       );
     }
 
-    await recordMagicItemUsageEvent(db, {
+    await insertMagicItemUsageEvent(db, {
       accountTag,
       itemId,
       quantity,
       usedAt: effect?.startedAt ?? Date.now(),
-    });
+    }, ownerContext);
 
+    assertAuthenticatedOwnerContext(ownerContext);
     await db.execAsync("COMMIT");
   } catch (error) {
     await db.execAsync("ROLLBACK");
@@ -242,17 +289,20 @@ export async function consumeMagicItemQuantity(
   itemId: string,
   quantity = 1,
 ): Promise<boolean> {
+  const ownerContext = captureAuthenticatedOwnerContext();
+  const ownerUserId = ownerContext.ownerUserId;
+
   assertAccountAndItem(accountTag, itemId);
   assertPositiveQuantity(quantity);
 
-  const db = await getInitializedDB();
+  const db = await getInitializedDB(ownerContext);
   await db.execAsync("BEGIN TRANSACTION");
   try {
     const result = await db.runAsync(
       `UPDATE magic_item_inventory
        SET quantity = quantity - ?
-       WHERE account_player_tag = ? AND item_id = ? AND quantity >= ?`,
-      [quantity, accountTag, itemId, quantity],
+       WHERE owner_user_id = ? AND account_player_tag = ? AND item_id = ? AND quantity >= ?`,
+      [quantity, ownerUserId, accountTag, itemId, quantity],
     );
 
     if (result.changes !== 1) {
@@ -260,13 +310,14 @@ export async function consumeMagicItemQuantity(
       return false;
     }
 
-    await recordMagicItemUsageEvent(db, {
+    await insertMagicItemUsageEvent(db, {
       accountTag,
       itemId,
       quantity,
       usedAt: Date.now(),
-    });
+    }, ownerContext);
 
+    assertAuthenticatedOwnerContext(ownerContext);
     await db.execAsync("COMMIT");
     return true;
   } catch (error) {
@@ -277,14 +328,18 @@ export async function consumeMagicItemQuantity(
 
 /** Total manually activated Magic Items for one account. Imported timers are not usage events. */
 export async function getMagicItemUsageCount(accountTag: string): Promise<number> {
+  const ownerContext = captureAuthenticatedOwnerContext();
+  const ownerUserId = ownerContext.ownerUserId;
+
   assertNonEmpty(accountTag, "account_tag");
-  const db = await getInitializedDB();
+  const db = await getInitializedDB(ownerContext);
   const row = await db.getFirstAsync<{ total: number | null }>(
     `SELECT COALESCE(SUM(quantity), 0) AS total
      FROM magic_item_usage_events
-     WHERE account_player_tag = ? AND source = 'manual'`,
-    [accountTag],
+     WHERE owner_user_id = ? AND account_player_tag = ? AND source = 'manual'`,
+    [ownerUserId, accountTag],
   );
+  assertAuthenticatedOwnerContext(ownerContext);
   return Number(row?.total ?? 0);
 }
 
@@ -292,9 +347,11 @@ export async function getMagicItemUsageCount(accountTag: string): Promise<number
 export async function getActiveMagicEffects(
   accountTag: string,
 ): Promise<ActiveMagicEffect[]> {
+  const ownerContext = captureAuthenticatedOwnerContext();
+  const ownerUserId = ownerContext.ownerUserId;
   assertNonEmpty(accountTag, "account_tag");
 
-  const db = await getInitializedDB();
+  const db = await getInitializedDB(ownerContext);
   const rows = await db.getAllAsync<{
     id: string;
     item_id: string;
@@ -304,10 +361,11 @@ export async function getActiveMagicEffects(
   }>(
     `SELECT id, item_id, started_at, expires_at, village
      FROM active_magic_effects
-     WHERE account_player_tag = ?
+     WHERE owner_user_id = ? AND account_player_tag = ?
      ORDER BY started_at`,
-    [accountTag],
+    [ownerUserId, accountTag],
   );
+  assertAuthenticatedOwnerContext(ownerContext);
 
   return rows.map((row) => ({
     id: row.id,
@@ -322,13 +380,17 @@ export async function addActiveMagicEffect(
   accountTag: string,
   effect: ActiveMagicEffect,
 ): Promise<void> {
+  const ownerContext = captureAuthenticatedOwnerContext();
+  const ownerUserId = ownerContext.ownerUserId;
+
   assertAccountAndItem(accountTag, effect.itemId);
-  const db = await getInitializedDB();
+  const db = await getInitializedDB(ownerContext);
   await db.runAsync(
     `INSERT INTO active_magic_effects
-       (id, account_player_tag, item_id, started_at, expires_at, village)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+       (owner_user_id, id, account_player_tag, item_id, started_at, expires_at, village)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [
+      ownerUserId,
       effect.id,
       accountTag,
       effect.itemId,
@@ -343,46 +405,64 @@ export async function removeActiveMagicEffect(
   accountTag: string,
   effectId: string,
 ): Promise<void> {
+  const ownerContext = captureAuthenticatedOwnerContext();
+  const ownerUserId = ownerContext.ownerUserId;
+
   assertNonEmpty(accountTag, "account_tag");
   assertNonEmpty(effectId, "effect_id");
-  const db = await getInitializedDB();
+  const db = await getInitializedDB(ownerContext);
   await db.runAsync(
     `DELETE FROM active_magic_effects
-     WHERE account_player_tag = ? AND id = ?`,
-    [accountTag, effectId],
+     WHERE owner_user_id = ? AND account_player_tag = ? AND id = ?`,
+    [ownerUserId, accountTag, effectId],
   );
 }
 
+async function removeExpiredMagicEffectsForOwner(
+  accountTag: string,
+  now: number,
+  ownerContext: AuthenticatedOwnerContext,
+): Promise<number> {
+  const ownerUserId = ownerContext.ownerUserId;
+  assertNonEmpty(accountTag, "account_tag");
+  const db = await getInitializedDB(ownerContext);
+  const result = await db.runAsync(
+    `DELETE FROM active_magic_effects
+     WHERE owner_user_id = ? AND account_player_tag = ?
+       AND expires_at IS NOT NULL
+       AND expires_at <= ?`,
+    [ownerUserId, accountTag, now],
+  );
+  return result.changes;
+}
+
+/** Delete expired effects for the currently authenticated owner only. */
 export async function removeExpiredMagicEffects(
   accountTag: string,
   now = Date.now(),
 ): Promise<number> {
-  assertNonEmpty(accountTag, "account_tag");
-  const db = await getInitializedDB();
-  const result = await db.runAsync(
-    `DELETE FROM active_magic_effects
-     WHERE account_player_tag = ?
-       AND expires_at IS NOT NULL
-       AND expires_at <= ?`,
-    [accountTag, now],
-  );
-  return result.changes;
+  const ownerContext = captureAuthenticatedOwnerContext();
+  const ownerUserId = ownerContext.ownerUserId;
+  return removeExpiredMagicEffectsForOwner(accountTag, now, ownerContext);
 }
 
 export async function pruneExpiredMagicEffects(
   accountTag?: string,
   now = Date.now(),
 ): Promise<void> {
-  const db = await getInitializedDB();
+  const ownerContext = captureAuthenticatedOwnerContext();
+  const ownerUserId = ownerContext.ownerUserId;
+
+  const db = await getInitializedDB(ownerContext);
   if (accountTag) {
-    await removeExpiredMagicEffects(accountTag, now);
+    await removeExpiredMagicEffectsForOwner(accountTag, now, ownerContext);
     return;
   }
 
   await db.runAsync(
     `DELETE FROM active_magic_effects
-     WHERE expires_at IS NOT NULL AND expires_at <= ?`,
-    [now],
+     WHERE owner_user_id = ? AND expires_at IS NOT NULL AND expires_at <= ?`,
+    [ownerUserId, now],
   );
 }
 
@@ -391,29 +471,33 @@ export async function replaceMagicItemInventory(
   accountTag: string,
   inventory: MagicItemInventory[],
 ): Promise<void> {
+  const ownerContext = captureAuthenticatedOwnerContext();
+  const ownerUserId = ownerContext.ownerUserId;
+
   assertNonEmpty(accountTag, "account_tag");
   for (const item of inventory) {
     assertNonEmpty(item.itemId, "item_id");
     assertQuantity(item.quantity);
   }
 
-  const db = await getInitializedDB();
+  const db = await getInitializedDB(ownerContext);
   await db.execAsync("BEGIN TRANSACTION");
   try {
     await db.runAsync(
-      "DELETE FROM magic_item_inventory WHERE account_player_tag = ?",
-      [accountTag],
+      "DELETE FROM magic_item_inventory WHERE owner_user_id = ? AND account_player_tag = ?",
+      [ownerUserId, accountTag],
     );
 
     for (const item of inventory) {
       await db.runAsync(
         `INSERT INTO magic_item_inventory
-           (account_player_tag, item_id, quantity)
-         VALUES (?, ?, ?)`,
-        [accountTag, item.itemId, item.quantity],
+           (owner_user_id, account_player_tag, item_id, quantity)
+         VALUES (?, ?, ?, ?)`,
+        [ownerUserId, accountTag, item.itemId, item.quantity],
       );
     }
 
+    assertAuthenticatedOwnerContext(ownerContext);
     await db.execAsync("COMMIT");
   } catch (error) {
     await db.execAsync("ROLLBACK");
@@ -424,9 +508,12 @@ export async function replaceMagicItemInventory(
 
 /** Clear simulated potion effects after a JSON snapshot replaces progression. */
 export async function clearActiveMagicEffects(accountTag: string): Promise<void> {
+  const ownerContext = captureAuthenticatedOwnerContext();
+  const ownerUserId = ownerContext.ownerUserId;
+
   assertNonEmpty(accountTag, "account_tag");
-  const db = await getInitializedDB();
-  await db.runAsync("DELETE FROM active_magic_effects WHERE account_player_tag = ?", [accountTag]);
+  const db = await getInitializedDB(ownerContext);
+  await db.runAsync("DELETE FROM active_magic_effects WHERE owner_user_id = ? AND account_player_tag = ?", [ownerUserId, accountTag]);
 }
 
 /**
@@ -437,6 +524,9 @@ export async function replaceActiveMagicEffects(
   accountTag: string,
   effects: ActiveMagicEffect[],
 ): Promise<void> {
+  const ownerContext = captureAuthenticatedOwnerContext();
+  const ownerUserId = ownerContext.ownerUserId;
+
   assertNonEmpty(accountTag, "account_tag");
   for (const effect of effects) {
     assertAccountAndItem(accountTag, effect.itemId);
@@ -452,19 +542,20 @@ export async function replaceActiveMagicEffects(
     }
   }
 
-  const db = await getInitializedDB();
+  const db = await getInitializedDB(ownerContext);
   await db.execAsync("BEGIN TRANSACTION");
   try {
     await db.runAsync(
-      "DELETE FROM active_magic_effects WHERE account_player_tag = ?",
-      [accountTag],
+      "DELETE FROM active_magic_effects WHERE owner_user_id = ? AND account_player_tag = ?",
+      [ownerUserId, accountTag],
     );
     for (const effect of effects) {
       await db.runAsync(
         `INSERT INTO active_magic_effects
-          (id, account_player_tag, item_id, started_at, expires_at, village)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+          (owner_user_id, id, account_player_tag, item_id, started_at, expires_at, village)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [
+          ownerUserId,
           effect.id,
           accountTag,
           effect.itemId,
@@ -474,6 +565,7 @@ export async function replaceActiveMagicEffects(
         ],
       );
     }
+    assertAuthenticatedOwnerContext(ownerContext);
     await db.execAsync("COMMIT");
   } catch (error) {
     await db.execAsync("ROLLBACK");

@@ -1,10 +1,10 @@
 import { STORAGE_KEYS } from "@/storage/keys";
 import { storage } from "@/storage/mmkv";
 import { WidgetCacheData } from "@/types/widgetTypes";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 
-const getKey = (tag: string, type: string) => `${STORAGE_KEYS.WIDGET_CACHE}_${tag}_${type}`;
-const UPCOMING_WIDGET_KEY =
-  `${STORAGE_KEYS.WIDGET_CACHE}_upcoming`;
+const getKey = (tag: string, type: string) => `${STORAGE_KEYS.WIDGET_CACHE}_${requireAuthenticatedOwnerId()}_${tag}_${type}`;
+const getUpcomingWidgetKey = () => `${STORAGE_KEYS.WIDGET_CACHE}_${requireAuthenticatedOwnerId()}_upcoming`;
 
 function cleanUndefined(obj: any) {
   return Object.fromEntries(
@@ -54,7 +54,7 @@ export function setUpcomingWidgetCache(data: any) {
     const cleaned = cleanUndefined(data);
 
     storage.set(
-      UPCOMING_WIDGET_KEY,
+      getUpcomingWidgetKey(),
       JSON.stringify(cleaned),
     );
   } catch (e) {
@@ -68,7 +68,7 @@ export function setUpcomingWidgetCache(data: any) {
 export function getUpcomingWidgetCache() {
   try {
     const raw = storage.getString(
-      UPCOMING_WIDGET_KEY,
+      getUpcomingWidgetKey(),
     );
 
     return raw ? JSON.parse(raw) : null;
@@ -89,5 +89,5 @@ export function deleteWidgetCaches(tag: string): void {
     storage.remove(getKey(tag, type));
   }
   // Upcoming upgrades is a combined, cross-account cache, so invalidate it too.
-  storage.remove(UPCOMING_WIDGET_KEY);
+  storage.remove(getUpcomingWidgetKey());
 }

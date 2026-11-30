@@ -1,5 +1,7 @@
 import { initDatabase } from "@/db/initDatabase";
 import { getAccounts } from "@/services/accountService";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
+import { SignedOutWidget } from "@/widget/SignedOutWidget";
 import { hydrateEntities } from "@/services/cdnEntities";
 import { getActiveAccount } from "@/storage/activeAccount";
 import { getWidgetPrefs } from "@/storage/widgetPrefs";
@@ -54,6 +56,19 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
       props.widgetAction !== "WIDGET_ADDED" &&
       props.widgetAction !== "WIDGET_UPDATE"
     ) {
+      return;
+    }
+
+    // Headless tasks do not inherit the foreground Clerk provider. Never
+    // restore an owner ID from storage or query private data without a live
+    // authenticated context. WIDGET_UPDATE leaves the last rendered widget
+    // untouched; a newly added widget gets a privacy-safe placeholder.
+    try {
+      requireAuthenticatedOwnerId();
+    } catch {
+      if (props.widgetAction === "WIDGET_ADDED") {
+        props.renderWidget(<SignedOutWidget />);
+      }
       return;
     }
 

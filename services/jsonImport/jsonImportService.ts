@@ -1,4 +1,8 @@
 import { addAccount, getAccountByTag, updateAccount } from "@/services/accountService";
+import {
+  assertAuthenticatedOwnerContext,
+  captureAuthenticatedOwnerContext,
+} from "@/services/authenticatedOwnerContext";
 import { fetchPlayerFromApi } from "@/services/clashApi";
 import { ensureCraftedLoaded } from "@/services/craftedService";
 import { ProgressionApplicationService } from "@/services/progression";
@@ -338,7 +342,9 @@ export function normalizeEntityType(entityType?: EntityType): Upgrade["type"] {
 
 export async function importVillageJson(
   rawText: string
-): Promise<ImportResult> {
+ ): Promise<ImportResult> {
+  const ownerContext = captureAuthenticatedOwnerContext();
+  const ownerUserId = ownerContext.ownerUserId;
   let parsed: RawExport;
   let apiData: Awaited<ReturnType<typeof fetchPlayerFromApi>> | null = null;
 
@@ -364,6 +370,7 @@ export async function importVillageJson(
   validateJson(parsed);
 
   await ensureCraftedLoaded();
+  assertAuthenticatedOwnerContext(ownerContext);
   console.log("📥 Import JSON tag:", parsed.tag);
 
   const setLastSync = useAccountStore.getState().setLastSync;
@@ -376,6 +383,7 @@ export async function importVillageJson(
   // omits a hut record). Preserve explicitly configured account capacity so
   // valid active timers do not lose their builder slots during import.
   const existingAccount = await getAccountByTag(parsed.tag);
+  assertAuthenticatedOwnerContext(ownerContext);
   let totalHomeBuilders = Math.max(
     exportedBuilderCounts.homeBuilders,
     existingAccount?.builderCount ?? 0,
@@ -834,6 +842,7 @@ export async function importVillageJson(
 
   try {
     apiData = await fetchPlayerFromApi(parsed.tag);
+    assertAuthenticatedOwnerContext(ownerContext);
 
     track("json_pipeline", {
       step: "fetch",
@@ -848,6 +857,7 @@ export async function importVillageJson(
     });
   }
 
+  assertAuthenticatedOwnerContext(ownerContext);
   const existing = existingAccount;
   if (!existing) {
     // First import initializes counts from the village export.
@@ -859,6 +869,7 @@ export async function importVillageJson(
       totalHomeBuilders,
       totalBuilderBaseBuilders,
     );
+    assertAuthenticatedOwnerContext(ownerContext);
   } else {
     // Imports may infer fewer builders than the user has configured.
     // Treat imported counts as lower-bound updates only; explicit user
@@ -880,9 +891,11 @@ export async function importVillageJson(
       importedHomeBuilderCount,
       importedBuilderBaseCount,
     );
+    assertAuthenticatedOwnerContext(ownerContext);
   }
 
   await switchAccountStore(parsed.tag);
+  assertAuthenticatedOwnerContext(ownerContext);
   if (apiData) {
     const synced = syncProfileFromApi(parsed.tag, apiData);
     useAccountStore.getState().setProfile(parsed.tag, synced);
@@ -895,10 +908,12 @@ export async function importVillageJson(
     validLabTasks.length === 0
   ) {
     await importJsonData(parsed.tag, [], entities, buildingProgress);
+    assertAuthenticatedOwnerContext(ownerContext);
     await replaceActiveMagicEffects(
       parsed.tag,
       createImportedBoostEffects(parsed.boosts, exportTimestampMs, now),
     );
+    assertAuthenticatedOwnerContext(ownerContext);
 
     setLastSync(parsed.tag, now);
     setLastJsonSync(parsed.tag, now);
@@ -1276,11 +1291,13 @@ export async function importVillageJson(
 
   try {
     await importJsonData(parsed.tag, newUpgrades, entities, buildingProgress);
+    assertAuthenticatedOwnerContext(ownerContext);
     // Imported timers are authoritative; app-side simulated potion effects must not re-project them.
     await replaceActiveMagicEffects(
       parsed.tag,
       createImportedBoostEffects(parsed.boosts, exportTimestampMs, now),
     );
+    assertAuthenticatedOwnerContext(ownerContext);
     track("json_pipeline", {
       step: "import",
       status: "sucesss",
@@ -1300,6 +1317,7 @@ export async function importVillageJson(
     throw e;
   }
 
+  assertAuthenticatedOwnerContext(ownerContext);
   setLastJsonSync(parsed.tag, now);
   await resyncNotifications();
 

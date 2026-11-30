@@ -4,6 +4,7 @@ export const STORAGE_KEYS = {
   // BUILDER_COUNT: "builder_count",
   // LAB_UPGRADE: "lab_upgrade",
   ONBOARDING_KEY: "onboarding_complete",
+  AUTH_PROVIDERS_BY_USER: "auth_providers_by_user",
   NOTIFICATION_KEY: "notifications_enabled",
   GOBLIN_BANNER_DISMISSED_UNTIL: "goblin_banner_dismissed_until",
   HAMMER_JAM_BANNER_DISMISSED_EVENT: "hammer_jam_banner_dismissed_event",

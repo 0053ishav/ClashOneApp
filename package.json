@@ -25,16 +25,19 @@
     "prebuild:production": "node ./scripts/run-variant.mjs production prebuild --clean"
   },
   "dependencies": {
+    "@clerk/expo": "^4.17.8",
     "@expo/vector-icons": "^15.0.3",
     "@gorhom/bottom-sheet": "^5.2.14",
     "@react-navigation/bottom-tabs": "^7.4.0",
     "@react-navigation/elements": "^2.6.3",
     "@react-navigation/native": "^7.1.8",
     "@sentry/react-native": "~7.2.0",
+    "@supabase/supabase-js": "^2.119.2",
     "@testing-library/react-native": "^13.3.3",
     "@types/jest": "29.5.14",
     "expo": "~54.0.32",
     "expo-application": "~7.0.8",
+    "expo-auth-session": "~7.0.11",
     "expo-build-properties": "~1.0.10",
     "expo-clipboard": "~8.0.8",
     "expo-crypto": "~15.0.8",
@@ -50,6 +53,7 @@
     "expo-localization": "~17.0.9",
     "expo-notifications": "~0.32.16",
     "expo-router": "~6.0.22",
+    "expo-secure-store": "~15.0.8",
     "expo-splash-screen": "~31.0.13",
     "expo-sqlite": "~16.0.10",
     "expo-status-bar": "~3.0.9",
@@ -91,6 +95,9 @@
     "preset": "jest-expo",
     "moduleNameMapper": {
       "^@/(.*)$": "<rootDir>/$1"
-    }
+    },
+    "setupFilesAfterEnv": [
+      "<rootDir>/jest.setup.ts"
+    ]
   }
 }

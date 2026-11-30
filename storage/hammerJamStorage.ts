@@ -1,7 +1,8 @@
 import { STORAGE_KEYS } from "@/storage/keys";
 import { storage } from "@/storage/mmkv";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 
-const BANNER_KEY = STORAGE_KEYS.HAMMER_JAM_BANNER_DISMISSED_EVENT;
+const getBannerKey = () => `${STORAGE_KEYS.HAMMER_JAM_BANNER_DISMISSED_EVENT}_${requireAuthenticatedOwnerId()}`;
 
 /**
  * Persist dismissal for the current Hammer Jam event, identified by its end
@@ -9,7 +10,7 @@ const BANNER_KEY = STORAGE_KEYS.HAMMER_JAM_BANNER_DISMISSED_EVENT;
  */
 export function setHammerJamBannerDismissedUntil(endsAt: string): void {
   try {
-    storage.set(BANNER_KEY, endsAt);
+    storage.set(getBannerKey(), endsAt);
   } catch (error) {
     console.warn("Failed to store Hammer Jam banner dismissal", error);
   }
@@ -20,7 +21,7 @@ export function shouldShowHammerJamBanner(endsAt: string | null): boolean {
   if (!endsAt || !Number.isFinite(Date.parse(endsAt))) return true;
 
   try {
-    const dismissedEventEndsAt = storage.getString(BANNER_KEY);
+    const dismissedEventEndsAt = storage.getString(getBannerKey());
     const eventEndsAt = Date.parse(endsAt);
 
     if (dismissedEventEndsAt !== endsAt) return true;
@@ -36,7 +37,7 @@ export function shouldShowHammerJamBanner(endsAt: string | null): boolean {
 /** Clear persisted dismissal, for tests or event reset. */
 export function resetHammerJamBannerDismissal(): void {
   try {
-    storage.remove(BANNER_KEY);
+    storage.remove(getBannerKey());
   } catch (error) {
     console.warn("Failed to reset Hammer Jam banner dismissal", error);
   }

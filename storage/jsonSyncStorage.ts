@@ -1,7 +1,8 @@
 import { STORAGE_KEYS } from "@/storage/keys";
 import { storage } from "@/storage/mmkv";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 
-const getKey = (tag: string) => `${STORAGE_KEYS.LAST_JSON_SYNC}_${tag}`;
+const getKey = (tag: string) => `${STORAGE_KEYS.LAST_JSON_SYNC}_${requireAuthenticatedOwnerId()}_${tag}`;
 
 /**
  * Save last successful JSON sync time (epoch ms)

@@ -1,0 +1,64 @@
+import { ENV } from "@/config/env";
+import {
+  createClashOneSupabaseClient,
+  type ClashOneSupabaseClient,
+} from "@/services/supabase/supabaseClient";
+import { useAuth } from "@clerk/expo";
+import React, { createContext, useContext, useMemo } from "react";
+
+const SupabaseContext = createContext<ClashOneSupabaseClient | null>(null);
+
+export function SupabaseProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const { getToken, isLoaded, isSignedIn } = useAuth();
+
+  const client = useMemo(() => {
+    if (
+      !isLoaded ||
+      !isSignedIn ||
+      !ENV.SUPABASE.URL ||
+      !ENV.SUPABASE.PUBLISHABLE_KEY
+    ) {
+      return null;
+    }
+
+    return createClashOneSupabaseClient(
+      {
+        url: ENV.SUPABASE.URL,
+        publishableKey: ENV.SUPABASE.PUBLISHABLE_KEY,
+      },
+      getToken,
+    );
+  }, [getToken, isLoaded, isSignedIn]);
+
+  return (
+    <SupabaseContext.Provider value={client}>
+      {children}
+    </SupabaseContext.Provider>
+  );
+}
+
+/**
+ * Returns null while Clerk is restoring/signing out or when Supabase
+ * environment variables have not been configured for this build.
+ */
+export function useOptionalSupabaseClient(): ClashOneSupabaseClient | null {
+  return useContext(SupabaseContext);
+}
+
+/**
+ * Use this hook only in screens/services that require a configured,
+ * authenticated Supabase client.
+ */
+export function useSupabaseClient(): ClashOneSupabaseClient {
+  const client = useOptionalSupabaseClient();
+
+  if (!client) {
+    throw new Error("SUPABASE_CLIENT_UNAVAILABLE");
+  }
+
+  return client;
+}

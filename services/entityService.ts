@@ -1,8 +1,9 @@
-import { getDB } from "@/db/database";
+import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
+import { assertAuthenticatedOwnerContext } from "@/services/authenticatedOwnerContext";
 import { EntityRecord } from "@/types/upgrade";
 
 export async function getEntities(tag: string): Promise<EntityRecord[]> {
-  const db = await getDB();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
 // const rows = await db.getAllAsync(
 //   `SELECT * FROM entities`
 // );
@@ -10,9 +11,10 @@ export async function getEntities(tag: string): Promise<EntityRecord[]> {
 // console.log("🗄 FULL ENTITY TABLE", rows);
 
   const rows = await db.getAllAsync(
-    `SELECT * FROM entities WHERE account_player_tag=?`,
-    [tag]
+    `SELECT * FROM entities WHERE owner_user_id = ? AND account_player_tag=?`,
+    [ownerUserId, tag]
   );
+  assertAuthenticatedOwnerContext(ownerContext);
   // console.log(
   //   "📖 getEntities RAW",
   //   tag,

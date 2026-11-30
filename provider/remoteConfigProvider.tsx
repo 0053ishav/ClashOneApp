@@ -16,8 +16,10 @@ const RemoteConfigContext = createContext<{
 
 export function RemoteConfigProvider({
   children,
+  enabled,
 }: {
   children: React.ReactNode;
+  enabled: boolean;
 }) {
   const [config, setConfig] = useState(getGoblinRemoteConfig());
 
@@ -29,14 +31,19 @@ export function RemoteConfigProvider({
    * refresh is required.
    */
   useEffect(() => {
+    if (!enabled) return;
+
+    let cancelled = false;
     const boot = async () => {
       await initRemoteConfig();
-
-      setConfig(getGoblinRemoteConfig());
+      if (!cancelled) setConfig(getGoblinRemoteConfig());
     };
 
     void boot();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled]);
 
   /**
    * Periodic refresh opportunity.
@@ -57,17 +64,15 @@ export function RemoteConfigProvider({
    * - cached config
    */
   useEffect(() => {
-    const interval = setInterval(
-      async () => {
-        await refreshRemoteConfig();
+    if (!enabled) return;
 
-        setConfig(getGoblinRemoteConfig());
-      },
-      10 * 60 * 1000,
-    );
+    const interval = setInterval(async () => {
+      await refreshRemoteConfig();
+      setConfig(getGoblinRemoteConfig());
+    }, 10 * 60 * 1000);
 
     return () => clearInterval(interval);
-  }, []);
+  }, [enabled]);
 
   /**
    * Refresh opportunity whenever the
@@ -77,18 +82,16 @@ export function RemoteConfigProvider({
    * may suspend background JS timers.
    */
   useEffect(() => {
+    if (!enabled) return;
+
     const subscription = AppState.addEventListener("change", async (state) => {
-      if (state !== "active") {
-        return;
-      }
-
+      if (state !== "active") return;
       await refreshRemoteConfig();
-
       setConfig(getGoblinRemoteConfig());
     });
 
     return () => subscription.remove();
-  }, []);
+  }, [enabled]);
 
   return (
     <RemoteConfigContext.Provider value={{ config }}>

@@ -8,7 +8,6 @@ import { track } from "@/utils/analytics/analytics";
 import { emitWidgetUpdate } from "@/utils/widget/widgetEvents";
 import { Ionicons } from "@expo/vector-icons";
 import * as Notifications from "expo-notifications";
-import { useRouter } from "expo-router";
 import { useEffect, useRef, useState , useMemo } from "react";
 import {
   Animated,
@@ -53,7 +52,6 @@ const SLIDES = [
 export default function OnboardingScreen() {
   const colors = useHomeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const router = useRouter();
   const scrollRef = useRef<ScrollView>(null);
   const [index, setIndex] = useState(0);
   const [notificationsGranted, setNotificationsGranted] = useState(false);
@@ -109,7 +107,6 @@ export default function OnboardingScreen() {
     emitWidgetUpdate();
 
     // rescheduleAllBuilderNotifications();
-    router.replace("/add-account");
   };
 
   const handleScroll = (e: any) => {
@@ -249,7 +246,6 @@ export default function OnboardingScreen() {
           setNotificationsEnabled(false);
           await setOnboardingComplete();
           emitWidgetUpdate();
-          router.replace("/add-account");
         }}
       />
     </SafeAreaView>

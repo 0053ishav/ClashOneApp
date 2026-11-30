@@ -1,5 +1,5 @@
-import { DEFAULT_HAMMER_JAM_MANIFEST } from "./hammerJam";
-import { resolveHammerJamResourceProduction } from "./resolveHammerJamResourceProduction";
+import { DEFAULT_HAMMER_JAM_MANIFEST } from "@/engine/magicItems/hammerJam";
+import { resolveHammerJamResourceProduction } from "@/engine/magicItems/resolveHammerJamResourceProduction";
 
 const EVENT_START = Date.parse("2026-11-01T00:00:00+05:30");
 const EVENT_END = Date.parse("2026-11-17T00:00:00+05:30");

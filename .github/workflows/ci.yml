@@ -79,6 +79,9 @@ jobs:
       - name: Run Jest test suite
         run: npm test -- --ci --runInBand
 
+      - name: Run v14 migration against real SQLite
+        run: python3 scripts/test-sqlite-v14-migration.py
+
   fingerprint:
     name: Compare Android fingerprints
     runs-on: ubuntu-latest

@@ -1,7 +1,6 @@
 import { ConfirmModal } from "@/components/ConfirmModal";
 import type { HomeColors } from "@/theme/home";
 import { useHomeColors } from "@/theme/useHomeColors";
-import { SupportModal } from "@/components/SupportModal";
 import { initDatabase } from "@/db/initDatabase";
 import { configureNotifications } from "@/engine/notifications/notificationEngine";
 import { useInAppUpdates } from "@/hooks/useInAppUpdate";
@@ -18,27 +17,53 @@ import {
 } from "@/services/progression";
 import { syncPremiumStatus } from "@/services/revenueCat/premium";
 import { initRevenueCat } from "@/services/revenueCat/revenueCat";
-import { buildSupportInfo } from "@/services/supportDebugInfo";
 import { isOnboardingComplete } from "@/storage/appConfig";
+import { STORAGE_KEYS } from "@/storage/keys";
+import { storage } from "@/storage/mmkv";
+import { buildSupportInfo } from "@/services/supportDebugInfo";
+import { ENV } from "@/config/env";
 import { syncEntities } from "@/storage/syncEntities";
 import { useAccountStore } from "@/stores/accountStore";
 import { useThemeStore } from "@/stores/themeStore";
 import { useHammerJamStore } from "@/stores/hammerJamStore";
 import { setSessionSource, track } from "@/utils/analytics/analytics";
 import { log } from "@/utils/logger";
+import { resolveAuthRouteAccess } from "@/services/auth/authRoutePolicy";
+import {
+  BootContext,
+  BootErrorCode,
+  BootStage,
+  type BootContextValue,
+  type BootError,
+} from "@/components/boot/BootContext";
+import {
+  clearPendingAuthProvider,
+  consumePendingAuthProvider,
+  recordAuthProvider,
+} from "@/services/auth/authProviderStorage";
+import {
+  assertAuthenticatedOwnerContext,
+  captureAuthenticatedOwnerContext,
+  clearAuthenticatedOwnerContext,
+  clearAuthenticatedOwnerId,
+  setAuthenticatedOwnerId,
+} from "@/services/authenticatedOwnerContext";
 import { startSmartWidgetScheduler } from "@/utils/scheduleWidgetRefresh";
 import { emitWidgetUpdate } from "@/utils/widget/widgetEvents";
 import { initWidgetManager } from "@/utils/widget/widgetManager";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import * as Sentry from "@sentry/react-native";
+import { ClerkProvider, useAuth, useSession } from "@clerk/expo";
+import { SupabaseProvider } from "@/provider/supabaseProvider";
+import { tokenCache } from "@clerk/expo/token-cache";
 import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
-import { Redirect, Stack, usePathname, useRouter, type ErrorBoundaryProps } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Stack, usePathname, useRouter, type ErrorBoundaryProps } from "expo-router";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 // Keep the native splash visible until React has committed the first themed frame.
 // The app preference is read synchronously from MMKV by themeStore/useHomeColors.
@@ -50,7 +75,7 @@ Sentry.init({
 
   // Adds more context data to events (IP address, cookies, user, etc.)
   // For more information, visit: https://docs.sentry.io/platforms/react-native/data-management/data-collected/
-  sendDefaultPii: true,
+  sendDefaultPii: false,
 
   // Enable Logs
   enableLogs: true,
@@ -76,44 +101,134 @@ Notifications.setNotificationHandler({
   }),
 });
 
-enum BootStage {
-  Initializing = "initializing",
-  Database = "database",
-  LoadingAccounts = "loading_accounts",
-  LoadingActiveAccount = "loading_active_account",
-  Ready = "ready",
-  Fatal = "fatal",
-}
-
-enum BootErrorCode {
-  DATABASE_INIT = "BOOT_DATABASE_INIT",
-  LOAD_ACCOUNTS = "BOOT_LOAD_ACCOUNTS",
-  LOAD_ACTIVE_ACCOUNT = "BOOT_LOAD_ACTIVE_ACCOUNT",
-  UNKNOWN = "BOOT_UNKNOWN",
-}
-
-type BootError = {
-  code: BootErrorCode;
-  stage: BootStage;
-  message: string;
-  error: unknown;
-};
-
-export default Sentry.wrap(function RootLayout() {
+function RootLayoutContent() {
   const colors = useHomeColors();
+  const { isLoaded: isAuthLoaded, isSignedIn, userId } = useAuth();
+  const { isLoaded: isSessionLoaded, session } = useSession();
+  const hasActiveSession = Boolean(session);
+  const hasPendingPasswordReset = session?.currentTask?.key === "reset-password";
+  const router = useRouter();
+  const pathname = usePathname();
   const colorScheme = useThemeStore((state) => state.colorScheme);
-  const styles = useMemo(() => createStyles(colors), [colors]);
   const loadActiveAccount = useAccountStore((s) => s.loadActiveAccount);
-
   const [bootStage, setBootStage] = useState(BootStage.Initializing);
   const [bootError, setBootError] = useState<BootError | null>(null);
+  const [bootedOwnerId, setBootedOwnerId] = useState<string | null>(null);
+  const [ownerContextUserId, setOwnerContextUserId] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
+  const onboardingCompletionPendingRef = useRef(false);
 
-  const pathname = usePathname();
-  const complete = isOnboardingComplete();
+  // Install the Clerk identity before bootstrap can touch private local data.
+  // Keep the owner capability stable for same-user session refreshes.
+  useLayoutEffect(() => {
+    if (!isAuthLoaded || !isSessionLoaded) {
+      clearAuthenticatedOwnerId();
+      useAccountStore.getState().resetForOwner(null);
+      setOwnerContextUserId(null);
+      setBootedOwnerId(null);
+      setBootStage(BootStage.Initializing);
+      setBootError(null);
+      void Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
+      emitWidgetUpdate();
+      return;
+    }
 
-  const isOnboardingRoute = pathname === "/onboarding";
+    if (!isSignedIn || !userId || !hasActiveSession) {
+      clearAuthenticatedOwnerId();
+      useAccountStore.getState().resetForOwner(null);
+      setOwnerContextUserId(null);
+      setBootedOwnerId(null);
+      setBootStage(BootStage.Initializing);
+      setBootError(null);
+      if (!hasPendingPasswordReset) clearPendingAuthProvider();
+      void Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
+      emitWidgetUpdate();
+      return;
+    }
 
-  const router = useRouter();
+    const previousOwnerId = useAccountStore.getState().ownerUserId;
+    if (previousOwnerId && previousOwnerId !== userId) {
+      void Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
+    }
+
+    if (previousOwnerId !== userId) {
+      setBootedOwnerId(null);
+      setBootStage(BootStage.Initializing);
+      setBootError(null);
+      setRetryCount(0);
+    }
+
+    const ownerContext = setAuthenticatedOwnerId(userId);
+    setOwnerContextUserId(userId);
+    const pendingProvider = consumePendingAuthProvider();
+    if (pendingProvider) recordAuthProvider(userId, pendingProvider);
+    useAccountStore.getState().resetForOwner(userId);
+
+    return () => clearAuthenticatedOwnerContext(ownerContext);
+  }, [
+    isAuthLoaded,
+    isSessionLoaded,
+    isSignedIn,
+    userId,
+    hasActiveSession,
+    hasPendingPasswordReset,
+  ]);
+
+  useEffect(() => {
+    if (
+      isAuthLoaded &&
+      isSessionLoaded &&
+      hasPendingPasswordReset &&
+      pathname !== "/session-tasks/reset-password"
+    ) {
+      router.replace("/session-tasks/reset-password");
+    }
+  }, [isAuthLoaded, isSessionLoaded, hasPendingPasswordReset, pathname, router]);
+
+  // Keep onboarding completion reactive because it is stored synchronously in MMKV.
+  const [complete, setComplete] = useState(isOnboardingComplete());
+
+  useEffect(() => {
+    const subscription = storage.addOnValueChangedListener((key) => {
+      if (key === STORAGE_KEYS.ONBOARDING_KEY) {
+        setComplete(isOnboardingComplete());
+      }
+    });
+
+    return () => subscription.remove();
+  }, []);
+  const bootReady = Boolean(
+    isAuthLoaded &&
+    isSessionLoaded &&
+    isSignedIn &&
+    userId &&
+    hasActiveSession &&
+    ownerContextUserId === userId &&
+    bootedOwnerId === userId &&
+    bootStage === BootStage.Ready
+  );
+
+  const routeAccess = resolveAuthRouteAccess({
+    isLoaded: isAuthLoaded && isSessionLoaded,
+    isSignedIn: Boolean(isSignedIn),
+    onboardingComplete: complete,
+    bootReady,
+  });
+
+
+  useEffect(() => {
+    if (routeAccess.state === "needs_onboarding") {
+      onboardingCompletionPendingRef.current = true;
+      return;
+    }
+
+    if (routeAccess.state !== "ready" || !onboardingCompletionPendingRef.current) return;
+
+    onboardingCompletionPendingRef.current = false;
+    if (useAccountStore.getState().accounts.length === 0) {
+      router.replace("/add-account");
+    }
+  }, [routeAccess.state, router]);
   const loadAccounts = useAccountStore((s) => s.loadAccounts);
   const loadLastSync = useAccountStore((s) => s.loadLastSync);
 
@@ -137,38 +252,13 @@ export default Sentry.wrap(function RootLayout() {
     return () => subscription.remove();
   }, []);
 
-  const [retryCount, setRetryCount] = useState(0);
-  const [showSupport, setShowSupport] = useState(false);
-  const [debugInfo, setDebugInfo] = useState("");
 
   // Reveal the app only after its first frame has the persisted app theme applied.
   useEffect(() => {
     void SplashScreen.hideAsync();
   }, []);
 
-  const bootStageLabel = {
-    [BootStage.Initializing]: "Initializing...",
-    [BootStage.Database]: "Preparing Village Storage",
-    [BootStage.LoadingAccounts]: "Loading Accounts",
-    [BootStage.LoadingActiveAccount]: "Opening Village",
-    [BootStage.Ready]: "Ready",
-    [BootStage.Fatal]: "Failed",
-  };
-
-  const bootProgress = {
-    [BootStage.Initializing]: 0,
-    [BootStage.Database]: 1,
-    [BootStage.LoadingAccounts]: 2,
-    [BootStage.LoadingActiveAccount]: 3,
-    [BootStage.Ready]: 3,
-    [BootStage.Fatal]: 0,
-  };
-
-  const openSupport = async () => {
-    const info = await buildSupportInfo();
-    setDebugInfo(info);
-    setShowSupport(true);
-  };
+  const openSupport = useCallback(async (): Promise<string> => buildSupportInfo(), []);
 
   async function safeTask(name: string, task: () => Promise<void>) {
     try {
@@ -197,19 +287,23 @@ export default Sentry.wrap(function RootLayout() {
     };
   }
 
-  const runCriticalBoot = useCallback(async () => {
+  const runCriticalBoot = useCallback(async (ownerContext: ReturnType<typeof captureAuthenticatedOwnerContext>) => {
     try {
+      assertAuthenticatedOwnerContext(ownerContext);
       setBootStage(BootStage.Database);
 
       await initDatabase();
+      assertAuthenticatedOwnerContext(ownerContext);
     } catch (e) {
       throw createBootError(BootErrorCode.DATABASE_INIT, BootStage.Database, e);
     }
 
     try {
+      assertAuthenticatedOwnerContext(ownerContext);
       setBootStage(BootStage.LoadingAccounts);
 
       await loadAccounts();
+      assertAuthenticatedOwnerContext(ownerContext);
     } catch (e) {
       throw createBootError(
         BootErrorCode.LOAD_ACCOUNTS,
@@ -219,8 +313,10 @@ export default Sentry.wrap(function RootLayout() {
     }
 
     try {
+      assertAuthenticatedOwnerContext(ownerContext);
       setBootStage(BootStage.LoadingActiveAccount);
       await loadActiveAccount();
+      assertAuthenticatedOwnerContext(ownerContext);
     } catch (e) {
       throw createBootError(
         BootErrorCode.LOAD_ACTIVE_ACCOUNT,
@@ -269,24 +365,38 @@ export default Sentry.wrap(function RootLayout() {
     ]);
   }, [loadLastSync]);
 
-  const bootstrapInFlightRef = useRef<Promise<void> | null>(null);
+  const bootstrapInFlightRef = useRef<{
+    ownerUserId: string;
+    promise: Promise<void>;
+  } | null>(null);
 
-  const runBootstrap = useCallback((): Promise<void> => {
-    if (bootstrapInFlightRef.current) {
-      return bootstrapInFlightRef.current;
+  const runBootstrap = useCallback((ownerContext: ReturnType<typeof captureAuthenticatedOwnerContext>): Promise<void> => {
+    const inFlight = bootstrapInFlightRef.current;
+    if (inFlight?.ownerUserId === ownerContext.ownerUserId) {
+      return inFlight.promise;
     }
 
     const pending = (async () => {
       try {
         setBootError(null);
 
-        await runCriticalBoot();
+        await runCriticalBoot(ownerContext);
+        assertAuthenticatedOwnerContext(ownerContext);
 
+        setBootedOwnerId(ownerContext.ownerUserId);
         setBootStage(BootStage.Ready);
 
         // Don't block UI
         void runBackgroundBoot();
       } catch (err) {
+        // A different Clerk owner may have become active while this bootstrap
+        // was awaiting SQLite. Its bootstrap owns the UI now; discard this run.
+        try {
+          assertAuthenticatedOwnerContext(ownerContext);
+        } catch {
+          return;
+        }
+
         const boot =
           err && typeof err === "object" && "code" in err && "stage" in err
             ? (err as BootError)
@@ -307,15 +417,18 @@ export default Sentry.wrap(function RootLayout() {
         });
 
         setBootError(boot);
-
+        setBootedOwnerId(null);
         setBootStage(BootStage.Fatal);
       }
     })();
 
-    bootstrapInFlightRef.current = pending;
+    bootstrapInFlightRef.current = {
+      ownerUserId: ownerContext.ownerUserId,
+      promise: pending,
+    };
 
     const clearInFlight = () => {
-      if (bootstrapInFlightRef.current === pending) {
+      if (bootstrapInFlightRef.current?.promise === pending) {
         bootstrapInFlightRef.current = null;
       }
     };
@@ -325,19 +438,36 @@ export default Sentry.wrap(function RootLayout() {
   }, [runCriticalBoot, runBackgroundBoot]);
 
   useEffect(() => {
-    if (!complete) {
-      setBootStage(BootStage.Ready);
-      return;
-    }
-    void runBootstrap();
-  }, [complete, runBootstrap]);
+    if (
+      !isAuthLoaded ||
+      !isSessionLoaded ||
+      !isSignedIn ||
+      !userId ||
+      !hasActiveSession ||
+      !complete ||
+      ownerContextUserId !== userId
+    ) return;
+
+    const ownerContext = captureAuthenticatedOwnerContext();
+    if (ownerContext.ownerUserId !== userId) return;
+    void runBootstrap(ownerContext);
+  }, [
+    complete,
+    hasActiveSession,
+    isAuthLoaded,
+    isSessionLoaded,
+    isSignedIn,
+    userId,
+    ownerContextUserId,
+    runBootstrap,
+  ]);
 
   const {
     updateModalVisible,
     setUpdateModalVisible,
     storeVersion,
     startUpdate,
-  } = useInAppUpdates(bootStage === BootStage.Ready);
+  } = useInAppUpdates(bootReady);
 
   useEffect(() => {
     const received = Notifications.addNotificationReceivedListener(
@@ -408,222 +538,104 @@ export default Sentry.wrap(function RootLayout() {
     };
   }, [router]);
 
-  if (!complete && !isOnboardingRoute) {
-    return <Redirect href="/onboarding" />;
-  }
+  const handleRetry = useCallback(() => {
+    if (!isAuthLoaded || !isSessionLoaded || !isSignedIn || !userId || !hasActiveSession || ownerContextUserId !== userId) return;
+    const ownerContext = captureAuthenticatedOwnerContext();
+    if (ownerContext.ownerUserId !== userId) return;
+    setRetryCount((value) => value + 1);
+    setBootError(null);
+    setBootedOwnerId(null);
+    setBootStage(BootStage.Initializing);
+    void runBootstrap(ownerContext);
+  }, [isAuthLoaded, isSessionLoaded, isSignedIn, userId, hasActiveSession, ownerContextUserId, runBootstrap]);
 
-  if (bootStage !== BootStage.Ready && bootStage !== BootStage.Fatal) {
-    return (
-      <View style={[styles.container, styles.loadingOverlay]}>
-        <StatusBar style={colorScheme === "light" ? "dark" : "light"} backgroundColor={colors.background} />
-        <View style={styles.loadingContent}>
-          <View style={styles.imageWrapper}>
-            <Image
-              source={require("@/assets/images/builder/builder-idle.png")}
-              style={styles.builderImage}
-              resizeMode="contain"
-            />
-          </View>
-
-          <Text style={styles.loadingTitle}>Preparing Village</Text>
-
-          <Text style={styles.loadingMessage}>{bootStageLabel[bootStage]}</Text>
-
-          <View style={styles.stageContainer}>
-            {[
-              BootStage.Database,
-              BootStage.LoadingAccounts,
-              BootStage.LoadingActiveAccount,
-            ].map((stage, index) => {
-              const current = bootProgress[bootStage];
-
-              const completed = current > index + 1;
-              const active = current === index + 1;
-
-              return (
-                <View key={stage} style={styles.stageRow}>
-                  <View
-                    style={[
-                      styles.stageIndicator,
-                      completed && styles.stageCompleted,
-                      active && styles.stageActive,
-                    ]}
-                  />
-
-                  <Text
-                    style={[
-                      styles.stageText,
-                      completed && styles.stageCompletedText,
-                      active && styles.stageActiveText,
-                    ]}
-                  >
-                    {bootStageLabel[stage]}
-                  </Text>
-                </View>
-              );
-            })}
-          </View>
-
-          <View style={styles.dotsContainer}>
-            {[0, 1, 2].map((i) => (
-              <View key={i} style={styles.dot} />
-            ))}
-          </View>
-        </View>
-      </View>
-    );
-  }
-
-  if (bootStage === BootStage.Fatal) {
-    return (
-      <View style={[styles.container, styles.loadingOverlay]}>
-        <StatusBar style={colorScheme === "light" ? "dark" : "light"} backgroundColor={colors.background} />
-        {retryCount >= 2 && (
-          <Pressable
-            style={styles.supportButton}
-            onPress={openSupport}
-            hitSlop={12}
-          >
-            <Ionicons
-              name="chatbubble-ellipses-outline"
-              size={22}
-              color={colors.textMuted}
-            />
-          </Pressable>
-        )}
-
-        <SupportModal
-          visible={showSupport}
-          onClose={() => setShowSupport(false)}
-          debugInfo={debugInfo}
-        />
-
-        <View style={styles.loadingContent}>
-          <View style={styles.villagerImageWrapper}>
-            <View style={styles.villagerCrop}>
-              <Image
-                source={require("@/assets/images/clash/villager.png")}
-                style={styles.villagerImage}
-                resizeMode="contain"
-              />
-            </View>
-          </View>
-
-          <Text style={styles.loadingTitle}>Village Couldn&apos;t Open</Text>
-
-          <Text style={styles.loadingMessage}>
-            We couldn&apos;t finish preparing your village.
-          </Text>
-
-          <View style={styles.errorCard}>
-            <Text style={styles.errorCardTitle}>Technical Details</Text>
-
-            <View style={styles.errorRow}>
-              <Text style={styles.errorLabel}>Stage</Text>
-
-              <Text style={styles.errorValue}>
-                {bootStageLabel[bootError?.stage ?? BootStage.Initializing]}
-              </Text>
-            </View>
-
-            <View style={styles.errorRow}>
-              <Text style={styles.errorLabel}>Code</Text>
-
-              <Text style={styles.errorValue}>{bootError?.code}</Text>
-            </View>
-
-            <View style={styles.errorRow}>
-              <Text style={styles.errorLabel}>Message</Text>
-
-              <Text style={styles.errorValue}>{bootError?.message}</Text>
-            </View>
-          </View>
-
-          <Pressable
-            style={styles.retryButton}
-            onPress={() => {
-              setRetryCount((v) => v + 1);
-
-              setBootError(null);
-              setBootStage(BootStage.Initializing);
-
-              runBootstrap();
-            }}
-          >
-            <Text style={styles.retryText}>Try Again</Text>
-          </Pressable>
-
-          {retryCount >= 2 && (
-            <Pressable onPress={openSupport} style={styles.supportAction}>
-              <Ionicons
-                name="chatbubble-ellipses-outline"
-                size={18}
-                color="#94a3b8"
-              />
-
-              <Text style={styles.supportActionText}>Contact Support</Text>
-            </Pressable>
-          )}
-        </View>
-      </View>
-    );
-  }
+  const bootContextValue = useMemo<BootContextValue>(() => ({
+    stage: bootStage,
+    error: bootError,
+    retryCount,
+    onRetry: handleRetry,
+    onOpenSupport: openSupport,
+  }), [bootStage, bootError, retryCount, handleRetry, openSupport]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <BottomSheetModalProvider>
-        <RemoteConfigProvider>
-          <>
-            <StatusBar style={colorScheme === "light" ? "dark" : "light"} backgroundColor={colors.background} />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-              }}
-            >
-              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-              <Stack.Screen
-                name="upload-json"
-                options={{ headerShown: false }}
+        <RemoteConfigProvider enabled={routeAccess.canAccessApp}>
+          <BootContext.Provider value={bootContextValue}>
+            <>
+              <StatusBar style={colorScheme === "light" ? "dark" : "light"} backgroundColor={colors.background} />
+              <Stack screenOptions={{ headerShown: false }}>
+                <Stack.Protected guard={routeAccess.canAccessLoading}>
+                  <Stack.Screen name="boot" />
+                </Stack.Protected>
+                <Stack.Protected guard={routeAccess.canAccessSignIn}>
+                  <Stack.Screen name="sign-in" />
+                  <Stack.Screen name="forgot-password" />
+                  <Stack.Screen name="reset-password-code" />
+                  <Stack.Screen name="reset-password" />
+                  <Stack.Screen name="session-tasks/reset-password" />
+                </Stack.Protected>
+                <Stack.Protected guard={routeAccess.canAccessOnboarding}>
+                  <Stack.Screen name="onboarding" />
+                </Stack.Protected>
+                <Stack.Protected guard={routeAccess.canAccessApp}>
+                  <Stack.Screen name="(tabs)" />
+                  <Stack.Screen name="achievements" />
+                  <Stack.Screen name="add-account" />
+                  <Stack.Screen name="magic-items" />
+                  <Stack.Screen name="pro" />
+                  <Stack.Screen name="profile/troops" />
+                  <Stack.Screen name="upload-json" />
+                  <Stack.Screen name="value" />
+                </Stack.Protected>
+                <Stack.Screen name="privacy" />
+                <Stack.Screen name="terms" />
+                <Stack.Screen name="delete-account" />
+                <Stack.Screen name="+not-found" />
+              </Stack>
+              <ConfirmModal
+                visible={updateModalVisible}
+                title="New Version Available"
+                message={"A newer version of Clash One is available.\n\nVersion: " + (storeVersion ?? "Latest") + "\n\n• Bug fixes\n• New features\n• Performance improvements\n\nUpdate now for the best experience."}
+                confirmText="Update"
+                cancelText="Later"
+                onConfirm={async () => {
+                  track("update_accepted");
+                  setUpdateModalVisible(false);
+                  await startUpdate();
+                }}
+                onCancel={() => {
+                  track("update_dismissed");
+                  setUpdateModalVisible(false);
+                }}
               />
-              {/* <Stack.Screen name="add-upgrade" options={{ headerShown: false }} /> */}
-              <Stack.Screen
-                name="onboarding"
-                options={{ headerShown: false }}
-              />
-            </Stack>
-            <ConfirmModal
-              visible={updateModalVisible}
-              title="New Version Available"
-              message={`A newer version of Clash One is available.
-
-Version: ${storeVersion ?? "Latest"}
-
-• Bug fixes
-• New features
-• Performance improvements
-
-Update now for the best experience.`}
-              confirmText="Update"
-              cancelText="Later"
-              onConfirm={async () => {
-                track("update_accepted");
-
-                setUpdateModalVisible(false);
-
-                await startUpdate();
-              }}
-              onCancel={() => {
-                track("update_dismissed");
-
-                setUpdateModalVisible(false);
-              }}
-            />
-          </>
+            </>
+          </BootContext.Provider>
         </RemoteConfigProvider>
       </BottomSheetModalProvider>
     </GestureHandlerRootView>
   );
-});
+}
+
+const publishableKey = ENV.KEYS.CLERK_PUBLISHABLE_KEY;
+
+if (!publishableKey) {
+  throw new Error(
+    "Missing EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY. Add your Clerk Publishable Key to the project environment.",
+  );
+}
+
+function RootLayout() {
+  return (
+    <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache} taskUrls={{ "reset-password": "/session-tasks/reset-password" }}>
+      <SupabaseProvider>
+        <RootLayoutContent />
+      </SupabaseProvider>
+    </ClerkProvider>
+  );
+}
+
+export default Sentry.wrap(RootLayout);
 
 /**
  * Last-resort UI for render errors in the route tree.
@@ -674,183 +686,42 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-
   loadingOverlay: {
     flex: 1,
     backgroundColor: colors.background,
   },
-
   boundaryContainer: {
     justifyContent: "center",
     paddingHorizontal: 28,
   },
-
   boundaryContent: {
     alignItems: "center",
     gap: 14,
   },
-
   boundaryMessage: {
     textAlign: "center",
     lineHeight: 20,
   },
-
   boundaryDetails: {
     marginTop: 8,
     textAlign: "center",
   },
-
-  loadingContent: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 32,
-  },
-
-  supportButton: {
-    position: "absolute",
-    top: 60,
-    right: 24,
-    zIndex: 20,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
-
-  imageWrapper: {
-    width: 90,
-    height: 90,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 16,
-    zIndex: 1,
-  },
-
-  villagerImageWrapper: {
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 24,
-  },
-
-  villagerCrop: {
-    width: 180,
-    height: 120,
-    overflow: "hidden",
-    position: "relative",
-  },
-
-  villagerImage: {
-    width: 180,
-    height: 240,
-  },
-
-  fadeOverlay: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 50,
-    backgroundColor: colors.background,
-    opacity: 0.8,
-  },
-
-  builderImage: {
-    width: 100,
-    height: 100,
-  },
-
   loadingTitle: {
     fontSize: 22,
     fontWeight: "800",
     color: colors.gold,
     letterSpacing: 0.5,
   },
-
   loadingMessage: {
     fontSize: 13,
     color: colors.textSecondary,
     fontWeight: "500",
   },
-
-  stageContainer: {
-    marginTop: 28,
-    width: "100%",
-    maxWidth: 260,
-  },
-
-  stageRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-
-  stageIndicator: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.slateMuted,
-    marginRight: 12,
-  },
-
-  stageCompleted: {
-    backgroundColor: colors.success,
-  },
-
-  stageActive: {
-    backgroundColor: colors.gold,
-  },
-
-  stageText: {
-    color: colors.textMuted,
-    fontSize: 14,
-  },
-
-  stageCompletedText: {
-    color: colors.textPrimary,
-  },
-
-  stageActiveText: {
-    color: colors.gold,
-    fontWeight: "700",
-  },
-
-  errorCard: {
-    marginTop: 24,
-    width: "100%",
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-
-  errorCardTitle: {
-    color: colors.textPrimary,
-    fontWeight: "700",
-    marginBottom: 14,
-    fontSize: 14,
-  },
-
-  errorRow: {
-    marginBottom: 10,
-  },
-
-  errorLabel: {
-    color: colors.textSecondary,
-    fontSize: 12,
-  },
-
   errorValue: {
     color: colors.textPrimary,
     marginTop: 2,
     fontSize: 13,
   },
-
   retryButton: {
     marginTop: 22,
     backgroundColor: colors.gold,
@@ -858,40 +729,9 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 30,
   },
-
   retryText: {
     color: colors.textDark,
     fontWeight: "800",
     fontSize: 15,
-  },
-
-  supportAction: {
-    marginTop: 18,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-
-  supportActionText: {
-    color: colors.textSecondary,
-    fontWeight: "600",
-  },
-
-  dotsContainer: {
-    flexDirection: "row",
-    gap: 6,
-    marginVertical: 16,
-  },
-
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: `${colors.textMuted}66`,
-  },
-
-  dotActive: {
-    backgroundColor: colors.gold,
-    width: 20,
   },
 });

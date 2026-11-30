@@ -1,4 +1,5 @@
-import { getDB } from "@/db/database";
+import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
+import { assertAuthenticatedOwnerContext } from "@/services/authenticatedOwnerContext";
 import { Upgrade } from "@/types/upgrade";
 import { deriveCompletionState } from "@/utils/deriveCompletionState";
 import { getActiveMagicEffects } from "@/services/magicItemService";
@@ -29,11 +30,12 @@ function parseCraftedModuleLevels(value: unknown): Record<number, number> | unde
  */
 
 export async function getUpgrades(tag: string): Promise<Upgrade[]> {
-  const db = await getDB();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  
 
   const rows = await db.getAllAsync(
-    `SELECT * FROM upgrades WHERE account_player_tag=?`,
-    [tag]
+    `SELECT * FROM upgrades WHERE owner_user_id = ? AND account_player_tag=?`,
+    [ownerUserId, tag]
   );
   const normalized: Upgrade[] = rows.map((r: any) => ({
     id: r.id,
@@ -84,7 +86,9 @@ export async function getUpgrades(tag: string): Promise<Upgrade[]> {
     currentSuperchargeLevel: r.current_supercharge_level ?? undefined,
     nextSuperchargeLevel: r.next_supercharge_level ?? undefined,
   }));
+  assertAuthenticatedOwnerContext(ownerContext);
   const activeEffects = await getActiveMagicEffects(tag);
+  assertAuthenticatedOwnerContext(ownerContext);
   return deriveCompletionState(
     applyMagicItemEffectsToUpgrades(normalized, activeEffects),
   );
@@ -92,16 +96,17 @@ export async function getUpgrades(tag: string): Promise<Upgrade[]> {
 
 
 export async function getActiveUpgrades(tag: string): Promise<Upgrade[]> {
-  const db = await getDB();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  
   const now = Date.now();
 
   const rows = await db.getAllAsync(
     `SELECT *
      FROM upgrades
-     WHERE account_player_tag=?
+     WHERE owner_user_id = ? AND account_player_tag=?
      AND is_completed=0
      AND finish_timestamp>?`,
-    [tag, now]
+    [ownerUserId, tag, now]
   );
 
   const normalized: Upgrade[] = rows.map((r: any) => ({
@@ -151,7 +156,9 @@ export async function getActiveUpgrades(tag: string): Promise<Upgrade[]> {
     isCompleted: !!r.is_completed,
     source: r.source,
   }));
+  assertAuthenticatedOwnerContext(ownerContext);
   const activeEffects = await getActiveMagicEffects(tag);
+  assertAuthenticatedOwnerContext(ownerContext);
   return applyMagicItemEffectsToUpgrades(normalized, activeEffects)
     .filter((upgrade) => !upgrade.isCompleted && upgrade.endTime > now);
 }
@@ -162,17 +169,18 @@ export async function getActiveUpgrades(tag: string): Promise<Upgrade[]> {
  */
 
 export async function addUpgrade(tag: string, upgrade: Upgrade) {
-  const db = await getDB();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  
 
   if (upgrade.upgradeType === "BUILDER") {
     const existing = await db.getFirstAsync(
       `SELECT id 
       FROM upgrades
-      WHERE account_player_tag=? 
+      WHERE owner_user_id = ? AND account_player_tag=? 
       AND village=?
       AND builder_slot=?
       AND is_completed=0`,
-      [tag, upgrade.village, String(upgrade.builderSlot)]
+      [ownerUserId, tag, upgrade.village, String(upgrade.builderSlot)]
     );
 
     if (existing) {
@@ -184,11 +192,11 @@ export async function addUpgrade(tag: string, upgrade: Upgrade) {
     const existing = await db.getFirstAsync(
       `SELECT id 
       FROM upgrades
-      WHERE account_player_tag=?
+      WHERE owner_user_id = ? AND account_player_tag=?
       AND village=? 
       AND upgrade_type='LAB'
       AND is_completed=0`,
-      [tag, upgrade.village]
+      [ownerUserId, tag, upgrade.village]
     );
 
     if (existing) throw new Error("LAB_ALREADY_RUNNING");
@@ -197,18 +205,20 @@ export async function addUpgrade(tag: string, upgrade: Upgrade) {
   if (upgrade.upgradeType === "PET") {
     const existing = await db.getFirstAsync(
       `SELECT id FROM upgrades
-     WHERE account_player_tag=? 
+     WHERE owner_user_id = ? AND account_player_tag=? 
      AND upgrade_type='PET'
      AND is_completed=0`,
-      [tag]
+      [ownerUserId, tag]
     );
 
     if (existing) throw new Error("PET_HOUSE_OCCUPIED");
   }
 
+  assertAuthenticatedOwnerContext(ownerContext);
   await db.runAsync(
     `INSERT INTO upgrades
   (
+    owner_user_id,
     id,
     account_player_tag,
     village,
@@ -237,8 +247,9 @@ export async function addUpgrade(tag: string, upgrade: Upgrade) {
     current_supercharge_level,
     next_supercharge_level
   )
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
+      ownerUserId,
       upgrade.id,
       tag,
       upgrade.village ?? "home",
@@ -282,36 +293,101 @@ export async function addUpgrade(tag: string, upgrade: Upgrade) {
  * Delete one upgrade
  */
 export async function deleteUpgrade(id: string) {
-  const db = await getDB();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  
 
   await db.runAsync(
-    `DELETE FROM upgrades WHERE id=?`,
-    [id]
+    `DELETE FROM upgrades WHERE owner_user_id = ? AND id=?`,
+    [ownerUserId, id]
   );
 }
 
 export async function cleanupCompletedUpgrades(tag: string) {
-  const db = await getDB();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  
   const now = Date.now();
 
   await db.runAsync(
     `DELETE FROM upgrades
-     WHERE account_player_tag=?
+     WHERE owner_user_id = ? AND account_player_tag=?
      AND finish_timestamp <= ?`,
-    [tag, now]
+    [ownerUserId, tag, now]
   );
 }
 
 export async function completeFinishedUpgrades(tag: string) {
-  const db = await getDB();
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  
   const now = Date.now();
 
   await db.runAsync(
     `UPDATE upgrades
      SET is_completed = 1
-     WHERE account_player_tag = ?
+     WHERE owner_user_id = ? AND account_player_tag = ?
      AND is_completed = 0
      AND finish_timestamp <= ?`,
-    [tag, now]
+    [ownerUserId, tag, now]
+  );
+}
+
+export async function insertTestUpgrade({
+  tag,
+  type,
+  delayMs,
+}: {
+  tag: string;
+  type: "BUILDER" | "LAB" | "PET";
+  delayMs: number;
+}): Promise<unknown[]> {
+  if (!tag.trim()) throw new Error("INVALID_ACCOUNT_TAG");
+
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const now = Date.now();
+  const entityType =
+    type === "BUILDER" ? "BUILDING" : type === "LAB" ? "LAB" : "PET";
+
+  assertAuthenticatedOwnerContext(ownerContext);
+  await db.runAsync(
+    `INSERT INTO upgrades (
+      owner_user_id,
+      id,
+      account_player_tag,
+      data_id,
+      entity,
+      type,
+      upgrade_type,
+      builder_slot,
+      builder_type,
+      lab_slot,
+      start_time,
+      duration_minutes,
+      finish_timestamp,
+      is_completed,
+      source
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      ownerUserId,
+      Math.random().toString(),
+      tag,
+      999,
+      "Test Upgrade",
+      entityType,
+      type,
+      type === "BUILDER" ? "99" : null,
+      type === "BUILDER" ? "NORMAL" : null,
+      type === "LAB" ? "NORMAL" : null,
+      now,
+      Math.ceil(delayMs / 60000),
+      now + delayMs,
+      0,
+      "DEV",
+    ],
+  );
+  assertAuthenticatedOwnerContext(ownerContext);
+  return db.getAllSync(
+    `SELECT * FROM upgrades
+     WHERE owner_user_id = ? AND account_player_tag = ?
+     ORDER BY start_time DESC LIMIT 1`,
+    [ownerUserId, tag],
   );
 }

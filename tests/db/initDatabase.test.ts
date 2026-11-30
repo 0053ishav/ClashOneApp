@@ -14,8 +14,12 @@ type MockDatabase = {
 function createDatabase(version = 0): MockDatabase {
   return {
     execAsync: jest.fn().mockResolvedValue(undefined),
-    getFirstAsync: jest.fn().mockResolvedValue({ version }),
-    getAllAsync: jest.fn().mockResolvedValue([]),
+    getFirstAsync: jest.fn(async (sql: string) =>
+      sql.includes("MAX(version)") ? { version } : { count: 0 },
+    ),
+    getAllAsync: jest.fn(async (sql: string) =>
+      sql.startsWith("PRAGMA table_info(") ? [{ name: "id" }] : [],
+    ),
     runAsync: jest.fn().mockResolvedValue({ changes: 1 }),
   };
 }
@@ -70,13 +74,37 @@ describe("initDatabase", () => {
     expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS building_progress");
     expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS player_profile_cache");
     expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS magic_item_usage_events");
+    expect(executedSql).toContain("CREATE TABLE accounts_v14");
+    expect(executedSql).toContain("CREATE TABLE structure_instances_v14");
+    expect(executedSql).toContain("CREATE TABLE planner_plans_v14");
+    expect(executedSql).toContain("INSERT INTO planner_plans_v14");
+    expect(executedSql).toContain("CREATE TABLE planner_plan_items_v14");
+    expect(executedSql).toContain("INSERT INTO planner_plan_items_v14");
+    expect(executedSql).toContain("REFERENCES planner_plans_v14(owner_user_id, id, account_player_tag)");
+    expect(executedSql).toContain("DROP TABLE planner_plan_items");
+    expect(executedSql).toContain("ALTER TABLE planner_plan_items_v14 RENAME TO planner_plan_items");
+    expect(executedSql).toContain("DROP TABLE planner_plans");
+    expect(executedSql).toContain("ALTER TABLE planner_plans_v14 RENAME TO planner_plans");
+    expect(executedSql).toContain("PRIMARY KEY (owner_user_id, id)");
+    expect(executedSql).toContain(
+      "FOREIGN KEY (owner_user_id, account_player_tag)",
+    );
+    expect(executedSql).toContain(
+      "ON structure_instances(owner_user_id, account_player_tag, data_id)",
+    );
+    expect(executedSql).toContain(
+      "ON structure_instances(owner_user_id, account_player_tag, data_id, instance_number)",
+    );
+    expect(executedSql).toContain("PRIMARY KEY (owner_user_id, player_tag)");
+    expect(executedSql).toContain("__legacy_unclaimed__");
+    expect(database.getAllAsync).toHaveBeenCalledWith("PRAGMA foreign_key_check");
     expect(executedSql).toContain("ADD COLUMN item_type TEXT NOT NULL DEFAULT 'unknown'");
     expect(executedSql).toContain("idx_magic_item_usage_account_type_time");
     expect(executedSql).toContain("WHEN item_id IN ('study-soup', 'builder-bite') THEN 'snack'");
     expect(executedSql).toContain("WHEN item_id LIKE 'book-of-%' THEN 'book'");
     expect(executedSql).toContain("WHEN item_id LIKE 'hammer-of-%' THEN 'hammer'");
 
-    expect(database.runAsync).toHaveBeenCalledTimes(13);
+    expect(database.runAsync).toHaveBeenCalledTimes(14);
     expect(database.getAllAsync).toHaveBeenCalledWith(
       "PRAGMA table_info(upgrades)",
     );
@@ -98,7 +126,55 @@ describe("initDatabase", () => {
     expect(executedSql).toContain("item_type TEXT NOT NULL DEFAULT 'unknown'");
     expect(executedSql).toContain("idx_magic_item_usage_account_source_time");
     expect(executedSql).toContain("idx_magic_item_usage_account_type_time");
-    expect(database.runAsync).not.toHaveBeenCalled();
+    expect(database.runAsync).toHaveBeenCalledTimes(1);
+    expect(database.runAsync).toHaveBeenCalledWith(
+      "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
+      [14],
+    );
+  });
+
+  it("repairs legacy physical tables when schema_version already says 14", async () => {
+    const database = createDatabase(14);
+    database.getAllAsync.mockImplementation(async (sql: string) => {
+      if (sql === "PRAGMA table_info(upgrades)") {
+        return [{ name: "id" }, { name: "structure_instance_id" }];
+      }
+      return sql.startsWith("PRAGMA table_info(") ? [{ name: "id" }] : [];
+    });
+    mockOpenDatabaseAsync.mockResolvedValue(database);
+
+    const initDatabase = loadInitDatabase();
+    await expect(initDatabase()).resolves.toBeUndefined();
+
+    const executedSql = database.execAsync.mock.calls
+      .map(([sql]) => String(sql))
+      .join("\\n");
+
+    expect(executedSql).toContain("CREATE TABLE accounts_v14");
+    expect(executedSql).toContain("CREATE TABLE structure_instances_v14");
+    expect(executedSql).toContain("structure_instances_v14");
+    expect(executedSql).toContain("structure_instance_id TEXT");
+    expect(executedSql).toContain("next_supercharge_level, structure_instance_id");
+    expect(database.runAsync).toHaveBeenCalledWith(
+      "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
+      [14],
+    );
+  });
+
+  it("fails closed when only some private tables have owner_user_id", async () => {
+    const database = createDatabase(14);
+    database.getAllAsync.mockImplementation(async (sql: string) => {
+      if (sql === "PRAGMA table_info(accounts)") {
+        return [{ name: "owner_user_id" }, { name: "player_tag" }];
+      }
+      return sql.startsWith("PRAGMA table_info(") ? [{ name: "id" }] : [];
+    });
+    mockOpenDatabaseAsync.mockResolvedValue(database);
+
+    const initDatabase = loadInitDatabase();
+    await expect(initDatabase()).rejects.toThrow(
+      "V14_SCHEMA_PARTIAL_OWNERSHIP",
+    );
   });
 
   it("allows schema initialization to retry after a migration failure", async () => {
@@ -125,7 +201,10 @@ describe("initDatabase", () => {
 
     // The connection was opened once successfully; only schema setup retries.
     expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
-    expect(database.getFirstAsync).toHaveBeenCalledTimes(1);
-    expect(database.runAsync).toHaveBeenCalledTimes(13);
+    const schemaVersionReads = database.getFirstAsync.mock.calls.filter(
+      ([sql]) => String(sql).includes("MAX(version)"),
+    );
+    expect(schemaVersionReads).toHaveLength(1);
+    expect(database.runAsync).toHaveBeenCalledTimes(14);
   });
 });

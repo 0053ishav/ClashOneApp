@@ -1,5 +1,6 @@
 // import { getPlayerProfile, savePlayerProfile } from "@/storage/playerProfile";
 // import { useAccountStore } from "@/stores/accountStore";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 // import { PlayerProfile } from "@/types/player";
 // import { useFocusEffect } from "expo-router";
 // import { useCallback, useState } from "react";
@@ -38,6 +39,11 @@ import { useAccountStore } from "@/stores/accountStore";
 
 export const usePlayerProfile =
     () => {
+        const ownerUserId =
+            useAccountStore(
+                (s) => s.ownerUserId,
+            );
+
         const activeTag =
             useAccountStore(
                 (s: any) => s.activeTag,
@@ -62,11 +68,18 @@ export const usePlayerProfile =
         const updateProfile = (
             updated: any,
         ) => {
-            if (
-                !activeTag ||
-                !profile
-            )
+            if (!ownerUserId || !activeTag || !profile) return;
+
+            try {
+                if (
+                    requireAuthenticatedOwnerId() !== ownerUserId ||
+                    useAccountStore.getState().ownerUserId !== ownerUserId
+                ) {
+                    return;
+                }
+            } catch {
                 return;
+            }
 
             const merged = {
                 ...profile,

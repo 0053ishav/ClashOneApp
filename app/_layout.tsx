@@ -61,7 +61,7 @@ import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
-import { Stack, useRouter, type ErrorBoundaryProps } from "expo-router";
+import { Stack, usePathname, useRouter, type ErrorBoundaryProps } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -108,6 +108,7 @@ function RootLayoutContent() {
   const hasActiveSession = Boolean(session);
   const hasPendingPasswordReset = session?.currentTask?.key === "reset-password";
   const router = useRouter();
+  const pathname = usePathname();
   const colorScheme = useThemeStore((state) => state.colorScheme);
   const loadActiveAccount = useAccountStore((s) => s.loadActiveAccount);
   const [bootStage, setBootStage] = useState(BootStage.Initializing);
@@ -174,10 +175,15 @@ function RootLayoutContent() {
   ]);
 
   useEffect(() => {
-    if (isAuthLoaded && isSessionLoaded && hasPendingPasswordReset) {
+    if (
+      isAuthLoaded &&
+      isSessionLoaded &&
+      hasPendingPasswordReset &&
+      pathname !== "/session-tasks/reset-password"
+    ) {
       router.replace("/session-tasks/reset-password");
     }
-  }, [isAuthLoaded, isSessionLoaded, hasPendingPasswordReset, router]);
+  }, [isAuthLoaded, isSessionLoaded, hasPendingPasswordReset, pathname, router]);
 
   // Keep onboarding completion reactive because it is stored synchronously in MMKV.
   const [complete, setComplete] = useState(isOnboardingComplete());

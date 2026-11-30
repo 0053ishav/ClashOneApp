@@ -1,4 +1,3 @@
-import { ConfirmModal } from "@/components/ConfirmModal";
 import { getAuthProvider, getAuthProviderLabel } from "@/services/auth/authProviderStorage";
 import { useHomeColors } from "@/theme/useHomeColors";
 import type { HomeColors } from "@/theme/home";
@@ -231,14 +230,6 @@ export function ClerkAccountSection({ onSignOut, onDeleteAccount }: ClerkAccount
           </View>
         </View>
       </Modal>
-
-      <ConfirmModal
-        visible={false}
-        title=""
-        message=""
-        onConfirm={() => undefined}
-        onCancel={() => undefined}
-      />
     </>
   );
 }

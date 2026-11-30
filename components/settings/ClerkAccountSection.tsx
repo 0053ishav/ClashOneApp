@@ -1,3 +1,4 @@
+import { ConfirmModal } from "@/components/ConfirmModal";
 import { getAuthProvider, getAuthProviderLabel } from "@/services/auth/authProviderStorage";
 import { useHomeColors } from "@/theme/useHomeColors";
 import type { HomeColors } from "@/theme/home";
@@ -37,6 +38,7 @@ export function ClerkAccountSection({ onSignOut, onDeleteAccount }: ClerkAccount
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { isLoaded, isSignedIn, user } = useUser();
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isDeleteConfirmVisible, setIsDeleteConfirmVisible] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [firstName, setFirstName] = useState(user?.firstName ?? "");
   const [lastName, setLastName] = useState(user?.lastName ?? "");
@@ -66,26 +68,18 @@ export function ClerkAccountSection({ onSignOut, onDeleteAccount }: ClerkAccount
 
   const deleteAccount = () => {
     if (!user || !user.deleteSelfEnabled || isDeleting) return;
-    Alert.alert(
-      "Delete your Clash One account?",
-      "This permanently deletes this login's Clerk identity, locally stored village progression, and cloud-synced progression. This cannot be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete account",
-          style: "destructive",
-          onPress: async () => {
-            setIsDeleting(true);
-            try {
-              await onDeleteAccount(() => user.delete());
-            } catch (error) {
-              setIsDeleting(false);
-              Alert.alert("Couldn't delete account", getErrorMessage(error));
-            }
-          },
-        },
-      ],
-    );
+    setIsDeleteConfirmVisible(true);
+  };
+
+  const confirmDeleteAccount = async () => {
+    if (!user || !user.deleteSelfEnabled || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await onDeleteAccount(() => user.delete());
+    } catch (error) {
+      setIsDeleting(false);
+      Alert.alert("Couldn't delete account", getErrorMessage(error));
+    }
   };
 
   if (!isLoaded || !isSignedIn || !user) {
@@ -230,6 +224,20 @@ export function ClerkAccountSection({ onSignOut, onDeleteAccount }: ClerkAccount
           </View>
         </View>
       </Modal>
+
+      <ConfirmModal
+        visible={isDeleteConfirmVisible}
+        title="Delete your Clash One account?"
+        message="This permanently deletes this login's Clerk identity, locally stored village progression, and cloud-synced progression. This cannot be undone."
+        confirmText="Delete account"
+        cancelText="Cancel"
+        destructive
+        onCancel={() => setIsDeleteConfirmVisible(false)}
+        onConfirm={() => {
+          setIsDeleteConfirmVisible(false);
+          void confirmDeleteAccount();
+        }}
+      />
     </>
   );
 }

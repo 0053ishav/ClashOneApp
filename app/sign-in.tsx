@@ -4,6 +4,7 @@ import * as AuthSession from "expo-auth-session";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
+import { getPasswordValidationMessage, validatePassword } from "@/services/auth/passwordPolicy";
 import {
   clearPendingAuthProvider,
   setPendingAuthProvider,
@@ -31,7 +32,8 @@ type AuthStep =
   | "credentials"
   | "verification"
   | "reset-code"
-  | "reset-password";
+  | "reset-password"
+  | "second-factor";
 
 type SocialStrategy = "oauth_google" | "oauth_discord";
 
@@ -76,6 +78,7 @@ export default function SignInScreen() {
   const [verificationCode, setVerificationCode] = useState("");
   const [resetCode, setResetCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [secondFactorStrategy, setSecondFactorStrategy] = useState<"email_code" | "totp" | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -96,6 +99,11 @@ export default function SignInScreen() {
 
     setErrorMessage(null);
     setNoticeMessage(null);
+    const validationMessage = getPasswordValidationMessage(validatePassword(password));
+    if (validationMessage) {
+      setErrorMessage(validationMessage);
+      return;
+    }
     setIsSubmitting(true);
 
     try {
@@ -145,12 +153,37 @@ export default function SignInScreen() {
         return;
       }
 
+      if (signIn.status === "needs_client_trust" || signIn.status === "needs_second_factor") {
+        const factors = signIn.supportedSecondFactors ?? [];
+        const emailCodeFactor = factors.find((factor) => factor.strategy === "email_code");
+        const totpFactor = factors.find((factor) => factor.strategy === "totp");
+        if (emailCodeFactor) {
+          const { error: codeError } = await signIn.mfa.sendEmailCode();
+          if (codeError) {
+            setErrorMessage(codeError.message);
+            return;
+          }
+          setSecondFactorStrategy("email_code");
+          setStep("second-factor");
+          setNoticeMessage("A verification code was sent to your verified email address.");
+          return;
+        }
+        if (totpFactor) {
+          setSecondFactorStrategy("totp");
+          setStep("second-factor");
+          setNoticeMessage("Enter the code from your authenticator app.");
+          return;
+        }
+        setErrorMessage("Your account requires a verification method that this version of Clash One does not support. Please contact support.");
+        return;
+      }
+      if (signIn.status === "needs_new_password") {
+        router.push({ pathname: "/forgot-password", params: { email: emailAddress.trim() } });
+        setNoticeMessage("Your password must be replaced. Follow the recovery steps to set a new password.");
+        return;
+      }
       if (signIn.status !== "complete") {
-        setErrorMessage(
-          signIn.status === "needs_second_factor"
-            ? "This account requires an additional verification step. Use the verification option sent by Clerk or contact support."
-            : "Clerk requires another authentication step that is not available in this flow yet.",
-        );
+        setErrorMessage("Clerk requires another authentication step. Please restart sign-in or contact support.");
         return;
       }
 
@@ -162,6 +195,37 @@ export default function SignInScreen() {
         return;
       }
 
+    } catch (error) {
+      clearPendingAuthProvider();
+      setErrorMessage(getErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleVerifySecondFactor = async () => {
+    if (!signIn || !secondFactorStrategy || isSubmitting) return;
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setIsSubmitting(true);
+    try {
+      const result = secondFactorStrategy === "email_code"
+        ? await signIn.mfa.verifyEmailCode({ code: verificationCode.trim() })
+        : await signIn.mfa.verifyTOTP({ code: verificationCode.trim() });
+      if (result.error) {
+        setErrorMessage(result.error.message);
+        return;
+      }
+      if (signIn.status !== "complete") {
+        setErrorMessage("Verification is not complete yet. Check the code and try again.");
+        return;
+      }
+      setPendingAuthProvider("email_password");
+      const { error: finalizeError } = await signIn.finalize();
+      if (finalizeError) {
+        clearPendingAuthProvider();
+        setErrorMessage(finalizeError.message);
+      }
     } catch (error) {
       clearPendingAuthProvider();
       setErrorMessage(getErrorMessage(error));
@@ -359,7 +423,9 @@ export default function SignInScreen() {
   };
 
   const submitLabel =
-    step === "verification"
+    step === "second-factor"
+      ? "Verify sign-in"
+      : step === "verification"
       ? "Verify email"
       : step === "reset-code"
         ? "Verify code"
@@ -374,14 +440,15 @@ export default function SignInScreen() {
     (step === "credentials"
       ? !emailAddress.trim() ||
         !password ||
-        (authMode === "sign-up" && password.length < 8)
+        (authMode === "sign-up" && !validatePassword(password).valid)
       : step === "verification"
         ? !verificationCode.trim()
         : step === "reset-code"
           ? !resetCode.trim()
-          : newPassword.length < 8);
+          : !validatePassword(newPassword).valid);
 
   const handleSubmit = () => {
+    if (step === "second-factor") return void handleVerifySecondFactor();
     if (step === "verification") return void handleVerifyEmail();
     if (step === "reset-code") return void handleVerifyResetCode();
     if (step === "reset-password") return void handleSaveNewPassword();
@@ -429,7 +496,9 @@ export default function SignInScreen() {
             <View style={styles.authCard}>
               <View style={styles.cardTopLine} />
               <Text style={styles.eyebrow}>
-                {step === "verification"
+                {step === "second-factor"
+                  ? "VERIFY YOUR IDENTITY"
+                  : step === "verification"
                   ? "SECURE YOUR ACCOUNT"
                   : isRecoveryFlow
                     ? "ACCOUNT RECOVERY"
@@ -438,7 +507,9 @@ export default function SignInScreen() {
                       : "WELCOME BACK"}
               </Text>
               <Text style={styles.title}>
-                {step === "verification"
+                {step === "second-factor"
+                  ? "Verify it’s you"
+                  : step === "verification"
                   ? "Verify your email"
                   : step === "reset-code"
                     ? "Check your email"
@@ -449,7 +520,9 @@ export default function SignInScreen() {
                         : "Good to see you"}
               </Text>
               <Text style={styles.subtitle}>
-                {step === "verification"
+                {step === "second-factor"
+                  ? secondFactorStrategy === "totp" ? "Enter the six-digit code from your authenticator app." : `Enter the verification code sent to ${emailAddress.trim()}.`
+                  : step === "verification"
                   ? `Enter the verification code sent to ${emailAddress.trim()}.`
                   : step === "reset-code"
                     ? `We sent a password reset code to ${emailAddress.trim()}.`
@@ -542,7 +615,7 @@ export default function SignInScreen() {
                       placeholder={
                         authMode === "sign-in"
                           ? "Enter your password"
-                          : "At least 8 characters"
+                          : "15–72 characters"
                       }
                       placeholderTextColor={colors.muted}
                       returnKeyType="done"
@@ -568,11 +641,11 @@ export default function SignInScreen() {
                   </View>
                   {authMode === "sign-up" && (
                     <Text style={styles.helperText}>
-                      Use at least 8 characters.
+                      Use 15–72 characters.
                     </Text>
                   )}
                 </>
-              ) : step === "verification" || step === "reset-code" ? (
+              ) : step === "verification" || step === "reset-code" || step === "second-factor" ? (
                 <>
                   <Text style={styles.label}>Email verification code</Text>
                   <View style={styles.inputShell}>
@@ -587,7 +660,7 @@ export default function SignInScreen() {
                       editable={!isSubmitting}
                       keyboardType="number-pad"
                       onChangeText={
-                        step === "verification"
+                        step === "verification" || step === "second-factor"
                           ? setVerificationCode
                           : setResetCode
                       }
@@ -595,7 +668,7 @@ export default function SignInScreen() {
                       placeholderTextColor={colors.muted}
                       style={styles.input}
                       value={
-                        step === "verification" ? verificationCode : resetCode
+                        step === "verification" || step === "second-factor" ? verificationCode : resetCode
                       }
                     />
                   </View>

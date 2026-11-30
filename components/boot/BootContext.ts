@@ -28,7 +28,7 @@ export interface BootContextValue {
   error: BootError | null;
   retryCount: number;
   onRetry: () => void;
-  onOpenSupport: () => void;
+  onOpenSupport: () => Promise<string>;
 }
 
 export const BootContext = createContext<BootContextValue | null>(null);

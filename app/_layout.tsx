@@ -1,7 +1,6 @@
 import { ConfirmModal } from "@/components/ConfirmModal";
 import type { HomeColors } from "@/theme/home";
 import { useHomeColors } from "@/theme/useHomeColors";
-import { SupportModal } from "@/components/SupportModal";
 import { initDatabase } from "@/db/initDatabase";
 import { configureNotifications } from "@/engine/notifications/notificationEngine";
 import { useInAppUpdates } from "@/hooks/useInAppUpdate";
@@ -18,7 +17,6 @@ import {
 } from "@/services/progression";
 import { syncPremiumStatus } from "@/services/revenueCat/premium";
 import { initRevenueCat } from "@/services/revenueCat/revenueCat";
-import { buildSupportInfo } from "@/services/supportDebugInfo";
 import { isOnboardingComplete } from "@/storage/appConfig";
 import { ENV } from "@/config/env";
 import { syncEntities } from "@/storage/syncEntities";
@@ -28,6 +26,18 @@ import { useHammerJamStore } from "@/stores/hammerJamStore";
 import { setSessionSource, track } from "@/utils/analytics/analytics";
 import { log } from "@/utils/logger";
 import { resolveAuthRouteAccess } from "@/services/auth/authRoutePolicy";
+import {
+  BootContext,
+  BootErrorCode,
+  BootStage,
+  type BootContextValue,
+  type BootError,
+} from "@/components/boot/BootContext";
+import {
+  clearPendingAuthProvider,
+  consumePendingAuthProvider,
+  recordAuthProvider,
+} from "@/services/auth/authProviderStorage";
 import {
   assertAuthenticatedOwnerContext,
   captureAuthenticatedOwnerContext,
@@ -50,7 +60,7 @@ import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
 import { Stack, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 // Keep the native splash visible until React has committed the first themed frame.
 // The app preference is read synchronously from MMKV by themeStore/useHomeColors.
@@ -88,46 +98,30 @@ Notifications.setNotificationHandler({
   }),
 });
 
-enum BootStage {
-  Initializing = "initializing",
-  Database = "database",
-  LoadingAccounts = "loading_accounts",
-  LoadingActiveAccount = "loading_active_account",
-  Ready = "ready",
-  Fatal = "fatal",
-}
-
-enum BootErrorCode {
-  DATABASE_INIT = "BOOT_DATABASE_INIT",
-  LOAD_ACCOUNTS = "BOOT_LOAD_ACCOUNTS",
-  LOAD_ACTIVE_ACCOUNT = "BOOT_LOAD_ACTIVE_ACCOUNT",
-  UNKNOWN = "BOOT_UNKNOWN",
-}
-
-type BootError = {
-  code: BootErrorCode;
-  stage: BootStage;
-  message: string;
-  error: unknown;
-};
-
 function RootLayoutContent() {
   const colors = useHomeColors();
   const { isLoaded: isAuthLoaded, isSignedIn, userId } = useAuth();
   const { isLoaded: isSessionLoaded, session } = useSession();
   const hasActiveSession = Boolean(session);
   const colorScheme = useThemeStore((state) => state.colorScheme);
-  const styles = useMemo(() => createStyles(colors), [colors]);
   const loadActiveAccount = useAccountStore((s) => s.loadActiveAccount);
+  const [bootStage, setBootStage] = useState(BootStage.Initializing);
+  const [bootError, setBootError] = useState<BootError | null>(null);
+  const [bootedOwnerId, setBootedOwnerId] = useState<string | null>(null);
+  const [ownerContextUserId, setOwnerContextUserId] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
+  const onboardingCompletionPendingRef = useRef(false);
 
   // Install the Clerk identity before bootstrap can touch private local data.
-  // Signed-out/restoring sessions deliberately leave repositories unavailable.
+  // Keep the owner capability stable for same-user session refreshes.
   useLayoutEffect(() => {
     if (!isAuthLoaded || !isSessionLoaded) {
-      // A session transition must not leave the previous owner's data visible
-      // while Clerk activates the next login.
       clearAuthenticatedOwnerId();
       useAccountStore.getState().resetForOwner(null);
+      setOwnerContextUserId(null);
+      setBootedOwnerId(null);
+      setBootStage(BootStage.Initializing);
+      setBootError(null);
       void Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
       emitWidgetUpdate();
       return;
@@ -136,6 +130,11 @@ function RootLayoutContent() {
     if (!isSignedIn || !userId || !hasActiveSession) {
       clearAuthenticatedOwnerId();
       useAccountStore.getState().resetForOwner(null);
+      setOwnerContextUserId(null);
+      setBootedOwnerId(null);
+      setBootStage(BootStage.Initializing);
+      setBootError(null);
+      clearPendingAuthProvider();
       void Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
       emitWidgetUpdate();
       return;
@@ -143,18 +142,32 @@ function RootLayoutContent() {
 
     const previousOwnerId = useAccountStore.getState().ownerUserId;
     if (previousOwnerId && previousOwnerId !== userId) {
-      // Notifications contain account-specific upgrade details. Remove the
-      // previous owner's schedule before the next owner's bootstrap reschedules.
       void Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
     }
 
-    const ownerContext = setAuthenticatedOwnerId(userId);
-    useAccountStore.getState().resetForOwner(userId);
-    return () => clearAuthenticatedOwnerContext(ownerContext);
-  }, [isAuthLoaded, isSessionLoaded, isSignedIn, userId, hasActiveSession]);
+    if (ownerContextUserId !== userId || bootedOwnerId !== userId) {
+      setBootedOwnerId(null);
+      setBootStage(BootStage.Initializing);
+      setBootError(null);
+      setRetryCount(0);
+    }
 
-  const [bootStage, setBootStage] = useState(BootStage.Initializing);
-  const [bootError, setBootError] = useState<BootError | null>(null);
+    const ownerContext = setAuthenticatedOwnerId(userId);
+    setOwnerContextUserId(userId);
+    const pendingProvider = consumePendingAuthProvider();
+    if (pendingProvider) recordAuthProvider(userId, pendingProvider);
+    useAccountStore.getState().resetForOwner(userId);
+
+    return () => clearAuthenticatedOwnerContext(ownerContext);
+  }, [
+    isAuthLoaded,
+    isSessionLoaded,
+    isSignedIn,
+    userId,
+    hasActiveSession,
+    ownerContextUserId,
+    bootedOwnerId,
+  ]);
 
   // Subscribe to route changes so synchronous MMKV onboarding state is re-read
   // after onboarding navigates to the first protected app screen.
@@ -162,13 +175,39 @@ function RootLayoutContent() {
   void segments;
 
   const complete = isOnboardingComplete();
+  const bootReady = Boolean(
+    isAuthLoaded &&
+    isSessionLoaded &&
+    isSignedIn &&
+    userId &&
+    hasActiveSession &&
+    ownerContextUserId === userId &&
+    bootedOwnerId === userId &&
+    bootStage === BootStage.Ready
+  );
+
   const routeAccess = resolveAuthRouteAccess({
-    isLoaded: isAuthLoaded,
+    isLoaded: isAuthLoaded && isSessionLoaded,
     isSignedIn: Boolean(isSignedIn),
     onboardingComplete: complete,
+    bootReady,
   });
 
   const router = useRouter();
+
+  useEffect(() => {
+    if (routeAccess.state === "needs_onboarding") {
+      onboardingCompletionPendingRef.current = true;
+      return;
+    }
+
+    if (routeAccess.state !== "ready" || !onboardingCompletionPendingRef.current) return;
+
+    onboardingCompletionPendingRef.current = false;
+    if (useAccountStore.getState().accounts.length === 0) {
+      router.replace("/add-account");
+    }
+  }, [routeAccess.state, router]);
   const loadAccounts = useAccountStore((s) => s.loadAccounts);
   const loadLastSync = useAccountStore((s) => s.loadLastSync);
 
@@ -192,38 +231,13 @@ function RootLayoutContent() {
     return () => subscription.remove();
   }, []);
 
-  const [retryCount, setRetryCount] = useState(0);
-  const [showSupport, setShowSupport] = useState(false);
-  const [debugInfo, setDebugInfo] = useState("");
 
   // Reveal the app only after its first frame has the persisted app theme applied.
   useEffect(() => {
     void SplashScreen.hideAsync();
   }, []);
 
-  const bootStageLabel = {
-    [BootStage.Initializing]: "Initializing...",
-    [BootStage.Database]: "Preparing Village Storage",
-    [BootStage.LoadingAccounts]: "Loading Accounts",
-    [BootStage.LoadingActiveAccount]: "Opening Village",
-    [BootStage.Ready]: "Ready",
-    [BootStage.Fatal]: "Failed",
-  };
-
-  const bootProgress = {
-    [BootStage.Initializing]: 0,
-    [BootStage.Database]: 1,
-    [BootStage.LoadingAccounts]: 2,
-    [BootStage.LoadingActiveAccount]: 3,
-    [BootStage.Ready]: 3,
-    [BootStage.Fatal]: 0,
-  };
-
-  const openSupport = async () => {
-    const info = await buildSupportInfo();
-    setDebugInfo(info);
-    setShowSupport(true);
-  };
+  const openSupport = async (): Promise<string> => buildSupportInfo();
 
   async function safeTask(name: string, task: () => Promise<void>) {
     try {
@@ -348,6 +362,7 @@ function RootLayoutContent() {
         await runCriticalBoot(ownerContext);
         assertAuthenticatedOwnerContext(ownerContext);
 
+        setBootedOwnerId(ownerContext.ownerUserId);
         setBootStage(BootStage.Ready);
 
         // Don't block UI
@@ -381,7 +396,7 @@ function RootLayoutContent() {
         });
 
         setBootError(boot);
-
+        setBootedOwnerId(null);
         setBootStage(BootStage.Fatal);
       }
     })();
@@ -402,23 +417,36 @@ function RootLayoutContent() {
   }, [runCriticalBoot, runBackgroundBoot]);
 
   useEffect(() => {
-    if (!isAuthLoaded || !isSessionLoaded || !isSignedIn || !userId || !hasActiveSession || !complete) {
-      setBootStage(BootStage.Ready);
-      return;
-    }
+    if (
+      !isAuthLoaded ||
+      !isSessionLoaded ||
+      !isSignedIn ||
+      !userId ||
+      !hasActiveSession ||
+      !complete ||
+      ownerContextUserId !== userId
+    ) return;
 
     const ownerContext = captureAuthenticatedOwnerContext();
     if (ownerContext.ownerUserId !== userId) return;
-
     void runBootstrap(ownerContext);
-  }, [complete, hasActiveSession, isAuthLoaded, isSessionLoaded, isSignedIn, userId, runBootstrap]);
+  }, [
+    complete,
+    hasActiveSession,
+    isAuthLoaded,
+    isSessionLoaded,
+    isSignedIn,
+    userId,
+    ownerContextUserId,
+    runBootstrap,
+  ]);
 
   const {
     updateModalVisible,
     setUpdateModalVisible,
     storeVersion,
     startUpdate,
-  } = useInAppUpdates(bootStage === BootStage.Ready);
+  } = useInAppUpdates(bootReady);
 
   useEffect(() => {
     const received = Notifications.addNotificationReceivedListener(
@@ -489,259 +517,79 @@ function RootLayoutContent() {
     };
   }, [router]);
 
-  if (!routeAccess.isReady) {
-    return (
-      <View style={[styles.container, styles.loadingOverlay, { justifyContent: "center", alignItems: "center" }]}>
-        <StatusBar style={colorScheme === "light" ? "dark" : "light"} backgroundColor={colors.background} />
-        <ActivityIndicator size="large" color={colors.gold} />
-      </View>
-    );
-  }
+  const handleRetry = () => {
+    if (!isAuthLoaded || !isSessionLoaded || !isSignedIn || !userId || !hasActiveSession || ownerContextUserId !== userId) return;
+    const ownerContext = captureAuthenticatedOwnerContext();
+    if (ownerContext.ownerUserId !== userId) return;
+    setRetryCount((value) => value + 1);
+    setBootError(null);
+    setBootedOwnerId(null);
+    setBootStage(BootStage.Initializing);
+    void runBootstrap(ownerContext);
+  };
 
-  if (bootStage !== BootStage.Ready && bootStage !== BootStage.Fatal) {
-    return (
-      <View style={[styles.container, styles.loadingOverlay]}>
-        <StatusBar style={colorScheme === "light" ? "dark" : "light"} backgroundColor={colors.background} />
-        <View style={styles.loadingContent}>
-          <View style={styles.imageWrapper}>
-            <Image
-              source={require("@/assets/images/builder/builder-idle.png")}
-              style={styles.builderImage}
-              resizeMode="contain"
-            />
-          </View>
-
-          <Text style={styles.loadingTitle}>Preparing Village</Text>
-
-          <Text style={styles.loadingMessage}>{bootStageLabel[bootStage]}</Text>
-
-          <View style={styles.stageContainer}>
-            {[
-              BootStage.Database,
-              BootStage.LoadingAccounts,
-              BootStage.LoadingActiveAccount,
-            ].map((stage, index) => {
-              const current = bootProgress[bootStage];
-
-              const completed = current > index + 1;
-              const active = current === index + 1;
-
-              return (
-                <View key={stage} style={styles.stageRow}>
-                  <View
-                    style={[
-                      styles.stageIndicator,
-                      completed && styles.stageCompleted,
-                      active && styles.stageActive,
-                    ]}
-                  />
-
-                  <Text
-                    style={[
-                      styles.stageText,
-                      completed && styles.stageCompletedText,
-                      active && styles.stageActiveText,
-                    ]}
-                  >
-                    {bootStageLabel[stage]}
-                  </Text>
-                </View>
-              );
-            })}
-          </View>
-
-          <View style={styles.dotsContainer}>
-            {[0, 1, 2].map((i) => (
-              <View key={i} style={styles.dot} />
-            ))}
-          </View>
-        </View>
-      </View>
-    );
-  }
-
-  if (bootStage === BootStage.Fatal) {
-    return (
-      <View style={[styles.container, styles.loadingOverlay]}>
-        <StatusBar style={colorScheme === "light" ? "dark" : "light"} backgroundColor={colors.background} />
-        {retryCount >= 2 && (
-          <Pressable
-            style={styles.supportButton}
-            onPress={openSupport}
-            hitSlop={12}
-          >
-            <Ionicons
-              name="chatbubble-ellipses-outline"
-              size={22}
-              color={colors.textMuted}
-            />
-          </Pressable>
-        )}
-
-        <SupportModal
-          visible={showSupport}
-          onClose={() => setShowSupport(false)}
-          debugInfo={debugInfo}
-        />
-
-        <View style={styles.loadingContent}>
-          <View style={styles.villagerImageWrapper}>
-            <View style={styles.villagerCrop}>
-              <Image
-                source={require("@/assets/images/clash/villager.png")}
-                style={styles.villagerImage}
-                resizeMode="contain"
-              />
-            </View>
-          </View>
-
-          <Text style={styles.loadingTitle}>Village Couldn&apos;t Open</Text>
-
-          <Text style={styles.loadingMessage}>
-            We couldn&apos;t finish preparing your village.
-          </Text>
-
-          <View style={styles.errorCard}>
-            <Text style={styles.errorCardTitle}>Technical Details</Text>
-
-            <View style={styles.errorRow}>
-              <Text style={styles.errorLabel}>Stage</Text>
-
-              <Text style={styles.errorValue}>
-                {bootStageLabel[bootError?.stage ?? BootStage.Initializing]}
-              </Text>
-            </View>
-
-            <View style={styles.errorRow}>
-              <Text style={styles.errorLabel}>Code</Text>
-
-              <Text style={styles.errorValue}>{bootError?.code}</Text>
-            </View>
-
-            <View style={styles.errorRow}>
-              <Text style={styles.errorLabel}>Message</Text>
-
-              <Text style={styles.errorValue}>{bootError?.message}</Text>
-            </View>
-          </View>
-
-          <Pressable
-            style={styles.retryButton}
-            onPress={() => {
-              if (
-                !isAuthLoaded ||
-                !isSessionLoaded ||
-                !isSignedIn ||
-                !userId ||
-                !hasActiveSession
-              ) {
-                return;
-              }
-
-              const ownerContext = captureAuthenticatedOwnerContext();
-              if (ownerContext.ownerUserId !== userId) return;
-
-              setRetryCount((v) => v + 1);
-              setBootError(null);
-              setBootStage(BootStage.Initializing);
-
-              void runBootstrap(ownerContext);
-            }}
-          >
-            <Text style={styles.retryText}>Try Again</Text>
-          </Pressable>
-
-          {retryCount >= 2 && (
-            <Pressable onPress={openSupport} style={styles.supportAction}>
-              <Ionicons
-                name="chatbubble-ellipses-outline"
-                size={18}
-                color="#94a3b8"
-              />
-
-              <Text style={styles.supportActionText}>Contact Support</Text>
-            </Pressable>
-          )}
-        </View>
-      </View>
-    );
-  }
+  const bootContextValue = useMemo<BootContextValue>(() => ({
+    stage: bootStage,
+    error: bootError,
+    retryCount,
+    onRetry: handleRetry,
+    onOpenSupport: openSupport,
+  }), [bootStage, bootError, retryCount, runBootstrap, userId, ownerContextUserId]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <BottomSheetModalProvider>
-        <RemoteConfigProvider>
-          <>
-            <StatusBar style={colorScheme === "light" ? "dark" : "light"} backgroundColor={colors.background} />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-              }}
-            >
-              <Stack.Protected guard={routeAccess.canAccessSignIn || Boolean(isSignedIn)}>
-                <Stack.Screen name="sign-in" />
-                <Stack.Screen name="forgot-password" />
-                <Stack.Screen name="reset-password-code" />
-                <Stack.Screen name="reset-password" />
-              </Stack.Protected>
-
-              <Stack.Protected guard={routeAccess.canAccessOnboarding}>
-                <Stack.Screen name="onboarding" />
-              </Stack.Protected>
-
-              <Stack.Protected guard={routeAccess.canAccessApp}>
-                <Stack.Screen name="(tabs)" />
-                <Stack.Screen name="achievements" />
-                <Stack.Screen name="add-account" />
-                <Stack.Screen name="magic-items" />
-                <Stack.Screen name="privacy" />
-                <Stack.Screen name="pro" />
-                <Stack.Screen name="profile/troops" />
-                <Stack.Screen name="upload-json" />
-                <Stack.Screen name="value" />
-              </Stack.Protected>
-
-              <Stack.Screen name="+not-found" />
-            </Stack>
-            <ConfirmModal
-              visible={updateModalVisible}
-              title="New Version Available"
-              message={`A newer version of Clash One is available.
-
-Version: ${storeVersion ?? "Latest"}
-
-• Bug fixes
-• New features
-• Performance improvements
-
-Update now for the best experience.`}
-              confirmText="Update"
-              cancelText="Later"
-              onConfirm={async () => {
-                track("update_accepted");
-
-                setUpdateModalVisible(false);
-
-                await startUpdate();
-              }}
-              onCancel={() => {
-                track("update_dismissed");
-
-                setUpdateModalVisible(false);
-              }}
-            />
-          </>
+        <RemoteConfigProvider enabled={routeAccess.canAccessApp}>
+          <BootContext.Provider value={bootContextValue}>
+            <>
+              <StatusBar style={colorScheme === "light" ? "dark" : "light"} backgroundColor={colors.background} />
+              <Stack screenOptions={{ headerShown: false }}>
+                <Stack.Protected guard={routeAccess.canAccessLoading}>
+                  <Stack.Screen name="boot" />
+                </Stack.Protected>
+                <Stack.Protected guard={routeAccess.canAccessSignIn}>
+                  <Stack.Screen name="sign-in" />
+                  <Stack.Screen name="forgot-password" />
+                  <Stack.Screen name="reset-password-code" />
+                  <Stack.Screen name="reset-password" />
+                </Stack.Protected>
+                <Stack.Protected guard={routeAccess.canAccessOnboarding}>
+                  <Stack.Screen name="onboarding" />
+                </Stack.Protected>
+                <Stack.Protected guard={routeAccess.canAccessApp}>
+                  <Stack.Screen name="(tabs)" />
+                  <Stack.Screen name="achievements" />
+                  <Stack.Screen name="add-account" />
+                  <Stack.Screen name="magic-items" />
+                  <Stack.Screen name="privacy" />
+                  <Stack.Screen name="pro" />
+                  <Stack.Screen name="profile/troops" />
+                  <Stack.Screen name="upload-json" />
+                  <Stack.Screen name="value" />
+                </Stack.Protected>
+                <Stack.Screen name="+not-found" />
+              </Stack>
+              <ConfirmModal
+                visible={updateModalVisible}
+                title="New Version Available"
+                message={"A newer version of Clash One is available.\n\nVersion: " + (storeVersion ?? "Latest") + "\n\n• Bug fixes\n• New features\n• Performance improvements\n\nUpdate now for the best experience."}
+                confirmText="Update"
+                cancelText="Later"
+                onConfirm={async () => {
+                  track("update_accepted");
+                  setUpdateModalVisible(false);
+                  await startUpdate();
+                }}
+                onCancel={() => {
+                  track("update_dismissed");
+                  setUpdateModalVisible(false);
+                }}
+              />
+            </>
+          </BootContext.Provider>
         </RemoteConfigProvider>
       </BottomSheetModalProvider>
     </GestureHandlerRootView>
-  );
-}
-
-const publishableKey = ENV.KEYS.CLERK_PUBLISHABLE_KEY;
-
-if (!publishableKey) {
-  throw new Error(
-    "Missing EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY. Add your Clerk Publishable Key to the project environment.",
   );
 }
 

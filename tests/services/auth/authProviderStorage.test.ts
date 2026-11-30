@@ -1,8 +1,11 @@
 import { storage } from "@/storage/mmkv";
 import {
+  clearPendingAuthProvider,
+  consumePendingAuthProvider,
   getAuthProvider,
   getAuthProviderLabel,
   recordAuthProvider,
+  setPendingAuthProvider,
 } from "@/services/auth/authProviderStorage";
 
 jest.mock("@/storage/mmkv", () => ({
@@ -19,6 +22,25 @@ describe("auth provider storage", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockGetString.mockReturnValue(undefined);
+    clearPendingAuthProvider();
+  });
+
+  it("consumes a pending provider exactly once", () => {
+    setPendingAuthProvider("google");
+
+    expect(consumePendingAuthProvider()).toBe("google");
+    expect(consumePendingAuthProvider()).toBeNull();
+  });
+
+  it("clears a pending provider", () => {
+    setPendingAuthProvider("discord");
+    clearPendingAuthProvider();
+
+    expect(consumePendingAuthProvider()).toBeNull();
+  });
+
+  it("returns null when no provider is pending", () => {
+    expect(consumePendingAuthProvider()).toBeNull();
   });
 
   it("records the provider against the authenticated Clerk user", () => {

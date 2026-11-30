@@ -68,16 +68,12 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
           return;
         }
         const { error: createError } = await signIn.create({ identifier });
-        if (createError) {
-          setError("If an account exists for this email, you will receive a reset code. Check the address and try again.");
-          return;
+        if (!createError) {
+          await signIn.resetPasswordEmailCode.sendCode();
         }
-        const { error: sendError } = await signIn.resetPasswordEmailCode.sendCode();
-        if (sendError) {
-          setError("If an account exists for this email, you will receive a reset code. Check your inbox or try again later.");
-          return;
-        }
+        // Keep the response identical whether the address exists or not.
         setResendCooldown(30);
+        setNotice("If an account exists for this email, a reset code will be sent. Check your inbox.");
         router.push({ pathname: "/reset-password-code", params: { email: identifier } });
         return;
       }
@@ -128,12 +124,9 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
     setNotice(null);
     setIsSubmitting(true);
     try {
-      const { error: resendError } = await signIn.resetPasswordEmailCode.sendCode();
-      if (resendError) setError("We couldn’t send another code right now. Please wait and try again.");
-      else {
-        setResendCooldown(30);
-        setNotice("If the account can receive a reset code, a new code has been sent.");
-      }
+      await signIn.resetPasswordEmailCode.sendCode();
+      setResendCooldown(30);
+      setNotice("If the account can receive a reset code, a new code has been sent.");
     } catch (caught) {
       setError(getErrorMessage(caught));
     } finally {

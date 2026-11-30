@@ -384,20 +384,18 @@ export default function SignInScreen() {
       });
 
       if (oauthSignUp?.status === "missing_requirements" && oauthSignUp.missingFields.includes("legal_accepted")) {
-        const { error: consentError } = await oauthSignUp.update({ legalAccepted: true });
-        if (consentError) {
-          setErrorMessage(consentError.message);
-          return;
-        }
-        if (oauthSignUp.status === "complete") {
+        const updatedOAuthSignUp = await oauthSignUp.update({ legalAccepted: true });
+        if (
+          updatedOAuthSignUp.status === "complete" &&
+          updatedOAuthSignUp.createdSessionId &&
+          setActive
+        ) {
           setPendingAuthProvider(strategy === "oauth_google" ? "google" : "discord");
-          const { error: finalizeError } = await oauthSignUp.finalize();
-          if (finalizeError) {
-            clearPendingAuthProvider();
-            setErrorMessage(finalizeError.message);
-          }
+          await setActive({ session: updatedOAuthSignUp.createdSessionId });
           return;
         }
+        setErrorMessage("Your account still has required sign-up information missing. Please contact support.");
+        return;
       }
 
       if (!createdSessionId || !setActive) {

@@ -170,6 +170,7 @@ export default function SignInScreen() {
             return;
           }
           setVerificationCode("");
+          setVerificationResendCooldown(30);
           setStep("compromised-code");
           setNoticeMessage("Your password is compromised. Verify your email to continue, then Clerk will require you to set a new password.");
           return;
@@ -221,6 +222,26 @@ export default function SignInScreen() {
     } catch (error) {
       clearPendingAuthProvider();
       setErrorMessage(getErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleResendCompromisedCode = async () => {
+    if (!signIn || isSubmitting || verificationResendCooldown > 0) return;
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setIsSubmitting(true);
+    try {
+      const { error } = await signIn.emailCode.sendCode();
+      if (error) {
+        setErrorMessage("We couldn’t send another sign-in code right now. Please wait and try again.");
+        return;
+      }
+      setVerificationResendCooldown(30);
+      setNoticeMessage("A new sign-in code has been sent.");
+    } catch {
+      setErrorMessage("We couldn’t send another sign-in code right now. Please wait and try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -671,7 +692,7 @@ export default function SignInScreen() {
                     <Pressable
                       accessibilityRole="button"
                       disabled={isSubmitting || verificationResendCooldown > 0}
-                      onPress={() => void handleResendVerificationCode()}
+                      onPress={() => void (step === "compromised-code" ? handleResendCompromisedCode() : handleResendVerificationCode())}
                       style={styles.inlineBackButton}
                     >
                       <Text style={styles.inlineBackText}>

@@ -1,4 +1,4 @@
-import { useSignIn } from "@clerk/expo";
+import { useAuth, useClerk, useSignIn } from "@clerk/expo";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
@@ -30,6 +30,8 @@ function getErrorMessage(error: unknown): string {
 
 export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
   const { signIn } = useSignIn();
+  const { isSignedIn } = useAuth();
+  const { signOut } = useClerk();
   const router = useRouter();
   const params = useLocalSearchParams<{ email?: string }>();
   const [email, setEmail] = useState(params.email ?? "");
@@ -52,6 +54,12 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
           setError("Enter the email address associated with your account.");
           return;
         }
+        // Clerk rejects a new sign-in attempt while this device has an active
+        // single-session account. End that session before starting recovery.
+        if (isSignedIn) {
+          await signOut();
+        }
+
         const { error: createError } = await signIn.create({ identifier });
         if (createError) {
           setError(createError.message);
@@ -160,6 +168,11 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
                     <Ionicons name="mail-outline" size={18} color={palette.muted} />
                     <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={palette.muted} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" editable={!isSubmitting} returnKeyType="done" onSubmitEditing={() => void submit()} style={styles.input} />
                   </View>
+                  {isSignedIn ? (
+                    <Text style={styles.helper}>
+                      You’re currently signed in. Continuing will sign you out on this device before sending the reset code.
+                    </Text>
+                  ) : null}
                 </>
               ) : step === "code" ? (
                 <>
@@ -190,7 +203,7 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
               {notice ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle-outline" size={17} color={palette.success} /><Text style={styles.noticeText}>{notice}</Text></View> : null}
 
               <Pressable accessibilityRole="button" disabled={isSubmitting || (step === "email" ? !email.trim() : step === "code" ? !code.trim() : password.length < 8)} onPress={() => void submit()} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, (isSubmitting || (step === "email" ? !email.trim() : step === "code" ? !code.trim() : password.length < 8)) && styles.disabled]}>
-                {isSubmitting ? <ActivityIndicator color={palette.navy} /> : <><Text style={styles.primaryText}>{step === "email" ? "Send reset code" : step === "code" ? "Verify code" : "Update password"}</Text><Ionicons name="arrow-forward" size={18} color={palette.navy} /></>}
+                {isSubmitting ? <ActivityIndicator color={palette.navy} /> : <><Text style={styles.primaryText}>{step === "email" ? (isSignedIn ? "Sign out & send reset code" : "Send reset code") : step === "code" ? "Verify code" : "Update password"}</Text><Ionicons name="arrow-forward" size={18} color={palette.navy} /></>}
               </Pressable>
               <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={() => router.replace("/sign-in?mode=sign-in")} style={styles.backButton}>
                 <Ionicons name="arrow-back" size={15} color={palette.muted} />

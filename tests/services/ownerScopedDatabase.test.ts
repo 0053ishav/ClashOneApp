@@ -50,21 +50,25 @@ describe("openAuthenticatedOwnerDatabase", () => {
     await expect(opening).rejects.toThrow("AUTHENTICATED_OWNER_CHANGED");
   });
 
-  it("rejects a stale context even when the same Clerk user signs in again", async () => {
+  it("keeps an in-flight database open valid across same-owner session refreshes", async () => {
     let resolveDatabase!: (database: object) => void;
+    const database = {};
     (getDB as jest.Mock).mockReturnValue(
       new Promise((resolve) => {
         resolveDatabase = resolve;
       }),
     );
 
-    setAuthenticatedOwnerId("user_alpha");
+    const initialContext = setAuthenticatedOwnerId("user_alpha");
     const opening = openAuthenticatedOwnerDatabase();
+    const refreshedContext = setAuthenticatedOwnerId("user_alpha");
+    resolveDatabase(database);
 
-    setAuthenticatedOwnerId("user_alpha");
-    resolveDatabase({});
-
-    await expect(opening).rejects.toThrow("AUTHENTICATED_OWNER_CHANGED");
+    const opened = await opening;
+    expect(refreshedContext).toBe(initialContext);
+    expect(opened.ownerContext).toBe(initialContext);
+    expect(opened.db).toBe(database);
+    expect(() => assertAuthenticatedOwnerContext(opened.ownerContext)).not.toThrow();
   });
 
   it("returns the database and captured owner while the same session remains active", async () => {

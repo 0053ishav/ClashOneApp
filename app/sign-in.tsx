@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
 import { getPasswordValidationMessage, validatePassword } from "@/services/auth/passwordPolicy";
+import { getAuthErrorMessage } from "@/services/auth/authErrorMessage";
 import { isCompromisedPasswordError, resolveSignInContinuation } from "@/services/auth/signInContinuation";
 import {
   clearPendingAuthProvider,
@@ -39,19 +40,6 @@ type AuthStep =
   | "compromised-code";
 
 type SocialStrategy = "oauth_google" | "oauth_discord";
-
-function getErrorMessage(error: unknown): string {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "message" in error &&
-    typeof error.message === "string"
-  ) {
-    return error.message;
-  }
-
-  return "Something went wrong. Please try again.";
-}
 
 function isOAuthCancellation(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
@@ -129,7 +117,7 @@ export default function SignInScreen() {
       });
 
       if (error) {
-        setErrorMessage(error.message);
+        setErrorMessage(getAuthErrorMessage(error));
         return;
       }
 
@@ -138,7 +126,7 @@ export default function SignInScreen() {
       setVerificationResendCooldown(30);
 
       if (verificationError) {
-        setErrorMessage(verificationError.message);
+        setErrorMessage(getAuthErrorMessage(verificationError));
         return;
       }
 
@@ -146,7 +134,7 @@ export default function SignInScreen() {
       setNoticeMessage("Check your inbox for the verification code.");
     } catch (error) {
       clearPendingAuthProvider();
-      setErrorMessage(getErrorMessage(error));
+      setErrorMessage(getAuthErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }
@@ -178,7 +166,7 @@ export default function SignInScreen() {
           setNoticeMessage("Your password is compromised. Verify your email to continue, then Clerk will require you to set a new password.");
           return;
         }
-        setErrorMessage(error.message);
+        setErrorMessage(getAuthErrorMessage(error));
         return;
       }
 
@@ -191,7 +179,7 @@ export default function SignInScreen() {
         if (continuation.strategy === "email_code") {
           const { error: codeError } = await signIn.mfa.sendEmailCode();
           if (codeError) {
-            setErrorMessage(codeError.message);
+            setErrorMessage(getAuthErrorMessage(codeError));
             return;
           }
           setVerificationResendCooldown(30);
@@ -213,13 +201,13 @@ export default function SignInScreen() {
       const { error: finalizeError } = await signIn.finalize();
       if (finalizeError) {
         clearPendingAuthProvider();
-        setErrorMessage(finalizeError.message);
+        setErrorMessage(getAuthErrorMessage(finalizeError));
         return;
       }
 
     } catch (error) {
       clearPendingAuthProvider();
-      setErrorMessage(getErrorMessage(error));
+      setErrorMessage(getAuthErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }
@@ -284,7 +272,7 @@ export default function SignInScreen() {
         if (continuation.strategy === "email_code") {
           const { error: factorError } = await signIn.mfa.sendEmailCode();
           if (factorError) {
-            setErrorMessage(factorError.message);
+            setErrorMessage(getAuthErrorMessage(factorError));
             return;
           }
           setVerificationResendCooldown(30);
@@ -304,12 +292,12 @@ export default function SignInScreen() {
       const { error: finalizeError } = await signIn.finalize();
       if (finalizeError) {
         clearPendingAuthProvider();
-        setErrorMessage(finalizeError.message);
+        setErrorMessage(getAuthErrorMessage(finalizeError));
       }
       // Clerk's reset-password session task is routed by ClerkProvider.taskUrls.
     } catch (error) {
       clearPendingAuthProvider();
-      setErrorMessage(getErrorMessage(error));
+      setErrorMessage(getAuthErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }
@@ -325,7 +313,7 @@ export default function SignInScreen() {
         ? await signIn.mfa.verifyEmailCode({ code: verificationCode.trim() })
         : await signIn.mfa.verifyTOTP({ code: verificationCode.trim() });
       if (result.error) {
-        setErrorMessage(result.error.message);
+        setErrorMessage(getAuthErrorMessage(result.error));
         return;
       }
       if (signIn.status !== "complete") {
@@ -336,11 +324,11 @@ export default function SignInScreen() {
       const { error: finalizeError } = await signIn.finalize();
       if (finalizeError) {
         clearPendingAuthProvider();
-        setErrorMessage(finalizeError.message);
+        setErrorMessage(getAuthErrorMessage(finalizeError));
       }
     } catch (error) {
       clearPendingAuthProvider();
-      setErrorMessage(getErrorMessage(error));
+      setErrorMessage(getAuthErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }
@@ -379,7 +367,7 @@ export default function SignInScreen() {
       });
 
       if (error) {
-        setErrorMessage(error.message);
+        setErrorMessage(getAuthErrorMessage(error));
         return;
       }
 
@@ -394,13 +382,13 @@ export default function SignInScreen() {
       const { error: finalizeError } = await signUp.finalize();
       if (finalizeError) {
         clearPendingAuthProvider();
-        setErrorMessage(finalizeError.message);
+        setErrorMessage(getAuthErrorMessage(finalizeError));
         return;
       }
 
     } catch (error) {
       clearPendingAuthProvider();
-      setErrorMessage(getErrorMessage(error));
+      setErrorMessage(getAuthErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }
@@ -458,7 +446,7 @@ export default function SignInScreen() {
     } catch (error) {
       clearPendingAuthProvider();
       if (!isOAuthCancellation(error)) {
-        setErrorMessage(getErrorMessage(error));
+        setErrorMessage(getAuthErrorMessage(error));
       }
     } finally {
       setIsSubmitting(false);
@@ -555,7 +543,7 @@ export default function SignInScreen() {
                   : step === "verification"
                   ? "SECURE YOUR ACCOUNT"
                   : authMode === "sign-up"
-                      ? "JOIN THE CLAN"
+                      ? "GET STARTED"
                       : "WELCOME BACK"}
               </Text>
               <Text style={styles.title}>

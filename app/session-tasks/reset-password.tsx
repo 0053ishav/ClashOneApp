@@ -1,6 +1,7 @@
 import { useSession } from "@clerk/expo";
 import { useHomeColors } from "@/theme/useHomeColors";
 import { getPasswordValidationMessage, validatePassword } from "@/services/auth/passwordPolicy";
+import { getAuthErrorMessage } from "@/services/auth/authErrorMessage";
 import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -38,11 +39,7 @@ export default function ResetPasswordSessionTaskScreen() {
       setIsCompleted(true);
       // Root auth routing resumes the normal owner-scoped bootstrap when the task clears.
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "We could not update your password. Please try again.",
-      );
+      setErrorMessage(getAuthErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }

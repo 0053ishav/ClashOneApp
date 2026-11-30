@@ -79,6 +79,7 @@ export default function SignInScreen() {
   const [resetCode, setResetCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [secondFactorStrategy, setSecondFactorStrategy] = useState<"email_code" | "totp" | null>(null);
+  const [legalAccepted, setLegalAccepted] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -107,9 +108,14 @@ export default function SignInScreen() {
     setIsSubmitting(true);
 
     try {
+      if (!legalAccepted) {
+        setErrorMessage("Please accept the Terms of Service and Privacy Policy to create an account.");
+        return;
+      }
       const { error } = await signUp.password({
         emailAddress: emailAddress.trim(),
         password,
+        legalAccepted: true,
       });
 
       if (error) {
@@ -149,6 +155,11 @@ export default function SignInScreen() {
       });
 
       if (error) {
+        if (error.code === "form_password_compromised") {
+          router.push({ pathname: "/forgot-password", params: { email: emailAddress.trim() } });
+          setNoticeMessage("This password has been identified as compromised. Reset it before signing in again.");
+          return;
+        }
         setErrorMessage(error.message);
         return;
       }
@@ -375,13 +386,35 @@ export default function SignInScreen() {
     setIsSubmitting(true);
 
     try {
-      const { createdSessionId, setActive } = await startSSOFlow({
+      if (!legalAccepted) {
+        setErrorMessage("Please accept the Terms of Service and Privacy Policy before continuing with Google or Discord.");
+        return;
+      }
+
+      const { createdSessionId, setActive, signUp: oauthSignUp } = await startSSOFlow({
         strategy,
         redirectUrl: AuthSession.makeRedirectUri({
           scheme: "clashone",
           path: "sign-in",
         }),
       });
+
+      if (oauthSignUp?.status === "missing_requirements" && oauthSignUp.missingFields.includes("legal_accepted")) {
+        const { error: consentError } = await oauthSignUp.update({ legalAccepted: true });
+        if (consentError) {
+          setErrorMessage(consentError.message);
+          return;
+        }
+        if (oauthSignUp.status === "complete") {
+          setPendingAuthProvider(strategy === "oauth_google" ? "google" : "discord");
+          const { error: finalizeError } = await oauthSignUp.finalize();
+          if (finalizeError) {
+            clearPendingAuthProvider();
+            setErrorMessage(finalizeError.message);
+          }
+          return;
+        }
+      }
 
       if (!createdSessionId || !setActive) {
         setErrorMessage(
@@ -440,7 +473,7 @@ export default function SignInScreen() {
     (step === "credentials"
       ? !emailAddress.trim() ||
         !password ||
-        (authMode === "sign-up" && !validatePassword(password).valid)
+        (authMode === "sign-up" && (!validatePassword(password).valid || !legalAccepted))
       : step === "verification"
         ? !verificationCode.trim()
         : step === "reset-code"
@@ -555,6 +588,18 @@ export default function SignInScreen() {
                       </View>
                     </View>
                   )}
+
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: legalAccepted }}
+                    onPress={() => setLegalAccepted((accepted) => !accepted)}
+                    style={styles.legalConsentRow}
+                  >
+                    <Ionicons name={legalAccepted ? "checkbox" : "square-outline"} size={20} color={legalAccepted ? colors.gold : colors.muted} />
+                    <Text style={styles.legalConsentText}>
+                      I agree to the <Text onPress={() => router.push("/terms")} style={styles.legalConsentLink}>Terms of Service</Text> and <Text onPress={() => router.push("/privacy")} style={styles.legalConsentLink}>Privacy Policy</Text>.
+                    </Text>
+                  </Pressable>
 
                   <Text style={styles.label}>Email address</Text>
                   <View style={styles.inputShell}>
@@ -1179,6 +1224,9 @@ const styles = StyleSheet.create({
   footer: { alignItems: "center", gap: 7, marginTop: 21 },
   footerSecurity: { flexDirection: "row", alignItems: "center", gap: 6 },
   footerSecurityText: { color: colors.muted, fontSize: 10, fontWeight: "700" },
+  legalConsentRow: { flexDirection: "row", alignItems: "flex-start", gap: 9, marginBottom: 16 },
+  legalConsentText: { flex: 1, color: colors.muted, fontSize: 11, lineHeight: 17 },
+  legalConsentLink: { color: colors.gold, fontWeight: "700" },
   footerLegal: {
     color: "rgba(145, 162, 185, 0.72)",
     fontSize: 9,

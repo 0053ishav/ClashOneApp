@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { ENV } from "@/config/env";
 import type { HomeColors } from "@/theme/home";
 import { useHomeColors } from "@/theme/useHomeColors";
 import { useRouter } from "expo-router";
@@ -158,7 +159,7 @@ export default function PrivacyScreen() {
             <Text style={styles.sectionText}>
               Some app data is stored locally on your device using on-device storage and SQLite. If you create an account and use cloud features, authentication is handled by Clerk and account/progression data may be stored in Supabase so it can be synchronized. Deleting the app does not automatically delete a cloud account. Use in-app account deletion or the public account deletion request page to request deletion.
             </Text>
-            <Pressable style={styles.linkButton} onPress={() => void Linking.openURL("https://clashwidget.online/delete-account").catch(() => router.push("/delete-account"))}>
+            <Pressable style={styles.linkButton} onPress={() => void Linking.openURL(ENV.LEGAL.ACCOUNT_DELETION_URL).catch(() => router.push("/delete-account"))}>
               <Ionicons name="trash-outline" size={18} color={colors.gold} />
               <Text style={styles.linkButtonText}>Request account deletion</Text>
             </Pressable>

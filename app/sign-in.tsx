@@ -6,6 +6,7 @@ import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
 import { getPasswordValidationMessage, validatePassword } from "@/services/auth/passwordPolicy";
 import { getAuthErrorMessage } from "@/services/auth/authErrorMessage";
+import { ENV } from "@/config/env";
 import { isCompromisedPasswordError, resolveSignInContinuation } from "@/services/auth/signInContinuation";
 import {
   clearPendingAuthProvider,
@@ -29,8 +30,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 WebBrowser.maybeCompleteAuthSession();
 
 const AUTH_BACKGROUND_IMAGE = require("@/assets/images/auth-background.png");
-const TERMS_URL = "https://clashwidget.online/terms";
-const PRIVACY_URL = "https://clashwidget.online/privacy";
 
 type AuthMode = "sign-in" | "sign-up";
 type AuthStep =
@@ -694,7 +693,7 @@ export default function SignInScreen() {
                         <Ionicons name={legalAccepted ? "checkbox" : "square-outline"} size={20} color={legalAccepted ? colors.gold : colors.muted} />
                       </Pressable>
                       <Text style={styles.legalConsentText}>
-                        I agree to the <Text onPress={() => void Linking.openURL(TERMS_URL).catch(() => router.push("/terms"))} style={styles.legalConsentLink}>Terms of Service</Text> and <Text onPress={() => void Linking.openURL(PRIVACY_URL).catch(() => router.push("/privacy"))} style={styles.legalConsentLink}>Privacy Policy</Text>.
+                        I agree to the <Text onPress={() => void Linking.openURL(ENV.LEGAL.TERMS_URL).catch(() => router.push("/terms"))} style={styles.legalConsentLink}>Terms of Service</Text> and <Text onPress={() => void Linking.openURL(ENV.LEGAL.PRIVACY_URL).catch(() => router.push("/privacy"))} style={styles.legalConsentLink}>Privacy Policy</Text>.
                       </Text>
                     </View>
                   )}

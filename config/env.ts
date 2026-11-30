@@ -7,6 +7,11 @@ export const ENV = {
     ? appVariant
     : "production",
   APP_LINK: process.env.EXPO_PUBLIC_APP_LINK || "",
+  LEGAL: {
+    TERMS_URL: process.env.EXPO_PUBLIC_TERMS_URL || "",
+    PRIVACY_URL: process.env.EXPO_PUBLIC_PRIVACY_URL || "",
+    ACCOUNT_DELETION_URL: process.env.EXPO_PUBLIC_ACCOUNT_DELETION_URL || "",
+  },
   BACKEND: process.env.EXPO_PUBLIC_BACKEND_URL || "",
   CDN_BASE: process.env.EXPO_PUBLIC_CDN_BASE || "",
   BACKEND_EMAIL: process.env.EXPO_PUBLIC_BACKEND_EMAIL || "",

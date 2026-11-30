@@ -1,4 +1,6 @@
 import { useClerk, useSession, useSessionList, useUser } from "@clerk/expo";
+import { ConfirmModal } from "@/components/ConfirmModal";
+import { getAuthProvider, getAuthProviderLabel } from "@/services/auth/authProviderStorage";
 import { useHomeColors } from "@/theme/useHomeColors";
 import type { HomeColors } from "@/theme/home";
 import { useMemo, useState } from "react";
@@ -46,6 +48,7 @@ export function ClerkAccountSection({ onSignOut, onDeleteAccount }: ClerkAccount
   const [firstName, setFirstName] = useState(user?.firstName ?? "");
   const [lastName, setLastName] = useState(user?.lastName ?? "");
   const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [sessionToSignOut, setSessionToSignOut] = useState<{ sessionId: string; accountLabel: string } | null>(null);
 
   const activateSession = async (sessionId: string): Promise<void> => {
     if (!setActive) throw new Error("CLERK_SESSION_ACTION_UNAVAILABLE");
@@ -65,32 +68,27 @@ export function ClerkAccountSection({ onSignOut, onDeleteAccount }: ClerkAccount
   };
 
   const signOutSession = (sessionId: string, accountLabel: string) => {
-    const isActive = sessionId === activeSession?.id;
-    const remainingSession = sessions?.find((item) => item.id !== sessionId);
-    Alert.alert(
-      "Sign out this account?",
-      `Sign out ${accountLabel} on this device? Other login accounts will remain available.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Sign out",
-          style: "destructive",
-          onPress: async () => {
-            if (!signOut) return;
-            setBusySessionId(sessionId);
-            try {
-              if (isActive && remainingSession) await activateSession(remainingSession.id);
-              await signOut({ sessionId });
-              if (isActive && !remainingSession) router.replace("/sign-in");
-            } catch (error) {
-              Alert.alert("Couldn't sign out", getErrorMessage(error));
-            } finally {
-              setBusySessionId(null);
-            }
-          },
-        },
-      ],
-    );
+    setSessionToSignOut({ sessionId, accountLabel });
+  };
+
+  const confirmSignOutSession = async () => {
+    const selected = sessionToSignOut;
+    if (!selected || !signOut || busySessionId) return;
+
+    const isActive = selected.sessionId === activeSession?.id;
+    const remainingSession = sessions?.find((item) => item.id !== selected.sessionId);
+    setSessionToSignOut(null);
+    setBusySessionId(selected.sessionId);
+
+    try {
+      if (isActive && remainingSession) await activateSession(remainingSession.id);
+      await signOut({ sessionId: selected.sessionId });
+      if (isActive && !remainingSession) router.replace("/sign-in");
+    } catch (error) {
+      Alert.alert("Couldn't sign out", getErrorMessage(error));
+    } finally {
+      setBusySessionId(null);
+    }
   };
 
   const saveProfile = async () => {
@@ -144,7 +142,7 @@ export function ClerkAccountSection({ onSignOut, onDeleteAccount }: ClerkAccount
       <View style={styles.card}>
         <View style={styles.loadingRow}>
           <ActivityIndicator color={colors.gold} />
-          <Text style={styles.muted}>Loading login accounts…</Text>
+          <Text style={styles.muted}>Loading accounts…</Text>
         </View>
       </View>
     );
@@ -157,44 +155,11 @@ export function ClerkAccountSection({ onSignOut, onDeleteAccount }: ClerkAccount
       <View style={styles.card}>
         <View style={styles.sectionHeader}>
           <View style={styles.headingGroup}>
-            <Text style={styles.heading}>Login accounts</Text>
-            <Text style={styles.description}>Each login has its own villages and progress.</Text>
+            <Text style={styles.heading}>Accounts</Text>
+            <Text style={styles.description}>Each account keeps its own villages and progress.</Text>
           </View>
           <View style={styles.countBadge}>
             <Text style={styles.countText}>{visibleSessions.length}</Text>
-          </View>
-        </View>
-
-        <View style={styles.providerSummary}>
-          <View style={styles.providerSummaryHeading}>
-            <Ionicons name="shield-checkmark-outline" size={16} color={colors.gold} />
-            <Text style={styles.providerSummaryTitle}>Sign-in methods</Text>
-          </View>
-          <View style={styles.providerChips}>
-            {user.passwordEnabled && (
-              <View style={styles.providerChip}>
-                <Ionicons name="mail-outline" size={14} color={colors.textSecondary} />
-                <Text style={styles.providerChipText}>Email & password</Text>
-              </View>
-            )}
-            {user.externalAccounts
-              .filter((account) => account.verification?.status === "verified")
-              .map((account) => {
-                const provider = account.provider.replace(/^oauth_/, "");
-                const providerName = provider
-                  .split("_")
-                  .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-                  .join(" ");
-                return (
-                  <View key={account.id} style={styles.providerChip}>
-                    <Ionicons name="link-outline" size={14} color={colors.textSecondary} />
-                    <Text style={styles.providerChipText}>{providerName}</Text>
-                  </View>
-                );
-              })}
-            {!user.passwordEnabled && user.externalAccounts.length === 0 && (
-              <Text style={styles.providerEmpty}>No sign-in provider details available.</Text>
-            )}
           </View>
         </View>
 
@@ -210,6 +175,7 @@ export function ClerkAccountSection({ onSignOut, onDeleteAccount }: ClerkAccount
               ?? accountUser?.username
               ?? "Clash One player";
             const isActive = session.id === activeSession?.id;
+            const providerLabel = getAuthProviderLabel(getAuthProvider(accountUser?.id));
             const isBusy = busySessionId === session.id;
 
             return (
@@ -227,6 +193,7 @@ export function ClerkAccountSection({ onSignOut, onDeleteAccount }: ClerkAccount
                     {isActive && <View style={styles.activeBadge}><Text style={styles.activeBadgeText}>Active</Text></View>}
                   </View>
                   <Text style={styles.email} numberOfLines={1}>{email}</Text>
+                  <Text style={styles.providerLabel} numberOfLines={1}>Signed in with {providerLabel}</Text>
                 </View>
                 {isBusy ? <ActivityIndicator color={colors.gold} /> : (
                   <View style={styles.sessionActions}>
@@ -287,6 +254,19 @@ export function ClerkAccountSection({ onSignOut, onDeleteAccount }: ClerkAccount
           </View>
         </View>
       </Modal>
+
+      <ConfirmModal
+        visible={sessionToSignOut !== null}
+        title="Sign out this account?"
+        message={sessionToSignOut
+          ? `Sign out ${sessionToSignOut.accountLabel} on this device? Other accounts will remain available.`
+          : ""}
+        confirmText="Sign out"
+        cancelText="Cancel"
+        destructive
+        onConfirm={() => void confirmSignOutSession()}
+        onCancel={() => setSessionToSignOut(null)}
+      />
     </>
   );
 }
@@ -299,13 +279,6 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
   description: { color: colors.textSecondary, fontSize: 12, lineHeight: 17 },
   countBadge: { minWidth: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 7 },
   countText: { color: colors.textSecondary, fontSize: 12, fontWeight: "800" },
-  providerSummary: { marginTop: 15, padding: 12, borderRadius: 12, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
-  providerSummaryHeading: { flexDirection: "row", alignItems: "center", gap: 7 },
-  providerSummaryTitle: { color: colors.textPrimary, fontSize: 12, fontWeight: "800" },
-  providerChips: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 10 },
-  providerChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 9, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  providerChipText: { color: colors.textSecondary, fontSize: 11, fontWeight: "700" },
-  providerEmpty: { color: colors.textMuted, fontSize: 11 },
   sessionList: { marginTop: 14 },
   sessionRow: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.border },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.background },
@@ -314,6 +287,7 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
   nameLine: { flexDirection: "row", alignItems: "center", gap: 7 },
   accountName: { color: colors.textPrimary, fontSize: 14, fontWeight: "700", flexShrink: 1 },
   email: { color: colors.textMuted, fontSize: 12 },
+  providerLabel: { color: colors.textSecondary, fontSize: 10, marginTop: 2 },
   activeBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8, backgroundColor: colors.gold + "22" },
   activeBadgeText: { color: colors.gold, fontSize: 9, fontWeight: "800" },
   sessionActions: { flexDirection: "row", alignItems: "center", gap: 8 },

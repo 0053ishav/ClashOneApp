@@ -1,7 +1,8 @@
-import { useAuth, useClerk, useSignIn } from "@clerk/expo";
+import { useAuth, useClerk, useSignIn, useUser } from "@clerk/expo";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { recordAuthProvider } from "@/services/auth/authProviderStorage";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -31,6 +32,7 @@ function getErrorMessage(error: unknown): string {
 export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
   const { signIn } = useSignIn();
   const { isSignedIn } = useAuth();
+  const { user } = useUser();
   const { signOut } = useClerk();
   const router = useRouter();
   const params = useLocalSearchParams<{ email?: string }>();
@@ -41,6 +43,13 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [passwordResetCompleted, setPasswordResetCompleted] = useState(false);
+
+  useEffect(() => {
+    if (!passwordResetCompleted || !isSignedIn || !user?.id) return;
+    recordAuthProvider(user.id, "email_password");
+    router.replace("/(tabs)");
+  }, [isSignedIn, passwordResetCompleted, router, user?.id]);
 
   const submit = async () => {
     if (!signIn || isSubmitting) return;
@@ -102,7 +111,7 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
         setError(finalizeError.message);
         return;
       }
-      router.replace("/(tabs)");
+      setPasswordResetCompleted(true);
     } catch (caught) {
       setError(getErrorMessage(caught));
     } finally {

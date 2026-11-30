@@ -31,8 +31,6 @@ type AuthMode = "sign-in" | "sign-up";
 type AuthStep =
   | "credentials"
   | "verification"
-  | "reset-code"
-  | "reset-password"
   | "second-factor";
 
 type SocialStrategy = "oauth_google" | "oauth_discord";
@@ -76,12 +74,9 @@ export default function SignInScreen() {
   const [emailAddress, setEmailAddress] = useState("");
   const [password, setPassword] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
-  const [resetCode, setResetCode] = useState("");
-  const [newPassword, setNewPassword] = useState("");
   const [secondFactorStrategy, setSecondFactorStrategy] = useState<"email_code" | "totp" | null>(null);
   const [legalAccepted, setLegalAccepted] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [showNewPassword, setShowNewPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
@@ -285,99 +280,6 @@ export default function SignInScreen() {
     }
   };
 
-  const handleSendResetCode = async () => {
-    if (!signIn || isSubmitting || !emailAddress.trim()) return;
-
-    setErrorMessage(null);
-    setNoticeMessage(null);
-    setIsSubmitting(true);
-
-    try {
-      const { error: createError } = await signIn.create({
-        identifier: emailAddress.trim(),
-      });
-      if (createError) {
-        setErrorMessage(createError.message);
-        return;
-      }
-
-      const { error } = await signIn.resetPasswordEmailCode.sendCode();
-      if (error) {
-        setErrorMessage(error.message);
-        return;
-      }
-
-      setStep("reset-code");
-      setNoticeMessage("A password reset code has been sent to your email.");
-    } catch (error) {
-      setErrorMessage(getErrorMessage(error));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleVerifyResetCode = async () => {
-    if (!signIn || isSubmitting) return;
-
-    setErrorMessage(null);
-    setNoticeMessage(null);
-    setIsSubmitting(true);
-
-    try {
-      const { error } = await signIn.resetPasswordEmailCode.verifyCode({
-        code: resetCode.trim(),
-      });
-      if (error) {
-        setErrorMessage(error.message);
-        return;
-      }
-
-      setStep("reset-password");
-      setNoticeMessage("Create a new password for your account.");
-    } catch (error) {
-      setErrorMessage(getErrorMessage(error));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleSaveNewPassword = async () => {
-    if (!signIn || isSubmitting) return;
-
-    setErrorMessage(null);
-    setNoticeMessage(null);
-    setIsSubmitting(true);
-
-    try {
-      const { error } = await signIn.resetPasswordEmailCode.submitPassword({
-        password: newPassword,
-      });
-      if (error) {
-        setErrorMessage(error.message);
-        return;
-      }
-
-      if (signIn.status !== "complete") {
-        setErrorMessage("Your password was not updated. Please try again.");
-        return;
-      }
-
-      setPendingAuthProvider("email_password");
-      const { error: finalizeError } = await signIn.finalize();
-      if (finalizeError) {
-        clearPendingAuthProvider();
-        setErrorMessage(finalizeError.message);
-        return;
-      }
-
-    } catch (error) {
-      clearPendingAuthProvider();
-      setErrorMessage(getErrorMessage(error));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
   const handleSocialSignIn = async (strategy: SocialStrategy) => {
     if (isSubmitting) return;
 
@@ -439,16 +341,12 @@ export default function SignInScreen() {
     setAuthMode(nextMode);
     setStep("credentials");
     setVerificationCode("");
-    setResetCode("");
-    setNewPassword("");
     setErrorMessage(null);
     setNoticeMessage(null);
   };
 
   const goBackToCredentials = () => {
     setStep("credentials");
-    setResetCode("");
-    setNewPassword("");
     setVerificationCode("");
     setErrorMessage(null);
     setNoticeMessage(null);
@@ -460,11 +358,7 @@ export default function SignInScreen() {
       ? "Verify sign-in"
       : step === "verification"
       ? "Verify email"
-      : step === "reset-code"
-        ? "Verify code"
-        : step === "reset-password"
-          ? "Update password"
-          : authMode === "sign-in"
+      : authMode === "sign-in"
             ? "Sign in"
             : "Create account";
 
@@ -476,20 +370,14 @@ export default function SignInScreen() {
         (authMode === "sign-up" && (!validatePassword(password).valid || !legalAccepted))
       : step === "verification"
         ? !verificationCode.trim()
-        : step === "reset-code"
-          ? !resetCode.trim()
-          : !validatePassword(newPassword).valid);
+        : !verificationCode.trim());
 
   const handleSubmit = () => {
     if (step === "second-factor") return void handleVerifySecondFactor();
     if (step === "verification") return void handleVerifyEmail();
-    if (step === "reset-code") return void handleVerifyResetCode();
-    if (step === "reset-password") return void handleSaveNewPassword();
     if (authMode === "sign-in") return void handleSignIn();
     return void handleCreateAccount();
   };
-
-  const isRecoveryFlow = step === "reset-code" || step === "reset-password";
 
   return (
     <View style={styles.screen}>
@@ -533,9 +421,7 @@ export default function SignInScreen() {
                   ? "VERIFY YOUR IDENTITY"
                   : step === "verification"
                   ? "SECURE YOUR ACCOUNT"
-                  : isRecoveryFlow
-                    ? "ACCOUNT RECOVERY"
-                    : authMode === "sign-up"
+                  : authMode === "sign-up"
                       ? "JOIN THE CLAN"
                       : "WELCOME BACK"}
               </Text>
@@ -544,11 +430,7 @@ export default function SignInScreen() {
                   ? "Verify it’s you"
                   : step === "verification"
                   ? "Verify your email"
-                  : step === "reset-code"
-                    ? "Check your email"
-                    : step === "reset-password"
-                      ? "Create a new password"
-                      : authMode === "sign-up"
+                  : authMode === "sign-up"
                         ? "Create your account"
                         : "Good to see you"}
               </Text>
@@ -557,11 +439,7 @@ export default function SignInScreen() {
                   ? secondFactorStrategy === "totp" ? "Enter the six-digit code from your authenticator app." : `Enter the verification code sent to ${emailAddress.trim()}.`
                   : step === "verification"
                   ? `Enter the verification code sent to ${emailAddress.trim()}.`
-                  : step === "reset-code"
-                    ? `We sent a password reset code to ${emailAddress.trim()}.`
-                    : step === "reset-password"
-                      ? "Choose a strong password you have not used before."
-                      : authMode === "sign-up"
+                  : authMode === "sign-up"
                         ? "Track every upgrade, plan your progression, and keep your villages in sync."
                         : "Sign in to pick up right where your village left off."}
               </Text>
@@ -690,9 +568,9 @@ export default function SignInScreen() {
                     </Text>
                   )}
                 </>
-              ) : step === "verification" || step === "reset-code" || step === "second-factor" ? (
+              ) : step === "verification" || step === "second-factor" ? (
                 <>
-                  <Text style={styles.label}>Email verification code</Text>
+                  <Text style={styles.label}>{step === "second-factor" && secondFactorStrategy === "totp" ? "Authenticator code" : "Verification code"}</Text>
                   <View style={styles.inputShell}>
                     <Ionicons
                       name="keypad-outline"
@@ -705,16 +583,12 @@ export default function SignInScreen() {
                       editable={!isSubmitting}
                       keyboardType="number-pad"
                       onChangeText={
-                        step === "verification" || step === "second-factor"
-                          ? setVerificationCode
-                          : setResetCode
+                        setVerificationCode
                       }
                       placeholder="Enter 6-digit code"
                       placeholderTextColor={colors.muted}
                       style={styles.input}
-                      value={
-                        step === "verification" || step === "second-factor" ? verificationCode : resetCode
-                      }
+                      value={verificationCode}
                     />
                   </View>
                   <Pressable
@@ -732,48 +606,6 @@ export default function SignInScreen() {
                       Change email or go back
                     </Text>
                   </Pressable>
-                </>
-              ) : (
-                <>
-                  <Text style={styles.label}>New password</Text>
-                  <View style={styles.inputShell}>
-                    <Ionicons
-                      name="lock-closed-outline"
-                      size={18}
-                      color={colors.muted}
-                    />
-                    <TextInput
-                      autoCapitalize="none"
-                      autoComplete="new-password"
-                      editable={!isSubmitting}
-                      onChangeText={setNewPassword}
-                      placeholder="At least 8 characters"
-                      placeholderTextColor={colors.muted}
-                      secureTextEntry={!showNewPassword}
-                      style={styles.input}
-                      value={newPassword}
-                    />
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        showNewPassword ? "Hide password" : "Show password"
-                      }
-                      onPress={() => setShowNewPassword((visible) => !visible)}
-                      hitSlop={10}
-                      style={styles.eyeButton}
-                    >
-                      <Ionicons
-                        name={
-                          showNewPassword ? "eye-off-outline" : "eye-outline"
-                        }
-                        size={19}
-                        color={colors.muted}
-                      />
-                    </Pressable>
-                  </View>
-                  <Text style={styles.helperText}>
-                    Use at least 8 characters.
-                  </Text>
                 </>
               )}
 

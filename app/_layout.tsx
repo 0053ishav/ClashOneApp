@@ -692,12 +692,13 @@ function RootLayoutContent() {
                 <Stack.Screen name="onboarding" />
               </Stack.Protected>
 
+              <Stack.Screen name="privacy" />
+
               <Stack.Protected guard={routeAccess.canAccessApp}>
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="achievements" />
                 <Stack.Screen name="add-account" />
                 <Stack.Screen name="magic-items" />
-                <Stack.Screen name="privacy" />
                 <Stack.Screen name="pro" />
                 <Stack.Screen name="profile/troops" />
                 <Stack.Screen name="upload-json" />

@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { recordAuthProvider } from "@/services/auth/authProviderStorage";
+import { isOnboardingComplete } from "@/storage/appConfig";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -57,7 +58,7 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
     }
 
     recordAuthProvider(user.id, "email_password");
-    router.replace("/(tabs)");
+    router.replace(isOnboardingComplete() ? "/(tabs)" : "/onboarding");
   }, [
     isAuthLoaded,
     isUserLoaded,

@@ -18,6 +18,7 @@ import {
 import { syncPremiumStatus } from "@/services/revenueCat/premium";
 import { initRevenueCat } from "@/services/revenueCat/revenueCat";
 import { isOnboardingComplete } from "@/storage/appConfig";
+import { buildSupportInfo } from "@/services/supportDebugInfo";
 import { ENV } from "@/config/env";
 import { syncEntities } from "@/storage/syncEntities";
 import { useAccountStore } from "@/stores/accountStore";
@@ -166,7 +167,6 @@ function RootLayoutContent() {
     userId,
     hasActiveSession,
     ownerContextUserId,
-    bootedOwnerId,
   ]);
 
   // Subscribe to route changes so synchronous MMKV onboarding state is re-read
@@ -237,7 +237,7 @@ function RootLayoutContent() {
     void SplashScreen.hideAsync();
   }, []);
 
-  const openSupport = async (): Promise<string> => buildSupportInfo();
+  const openSupport = useCallback(async (): Promise<string> => buildSupportInfo(), []);
 
   async function safeTask(name: string, task: () => Promise<void>) {
     try {
@@ -517,7 +517,7 @@ function RootLayoutContent() {
     };
   }, [router]);
 
-  const handleRetry = () => {
+  const handleRetry = useCallback(() => {
     if (!isAuthLoaded || !isSessionLoaded || !isSignedIn || !userId || !hasActiveSession || ownerContextUserId !== userId) return;
     const ownerContext = captureAuthenticatedOwnerContext();
     if (ownerContext.ownerUserId !== userId) return;
@@ -526,7 +526,7 @@ function RootLayoutContent() {
     setBootedOwnerId(null);
     setBootStage(BootStage.Initializing);
     void runBootstrap(ownerContext);
-  };
+  }, [isAuthLoaded, isSessionLoaded, isSignedIn, userId, hasActiveSession, ownerContextUserId, runBootstrap]);
 
   const bootContextValue = useMemo<BootContextValue>(() => ({
     stage: bootStage,
@@ -534,7 +534,7 @@ function RootLayoutContent() {
     retryCount,
     onRetry: handleRetry,
     onOpenSupport: openSupport,
-  }), [bootStage, bootError, retryCount, runBootstrap, userId, ownerContextUserId]);
+  }), [bootStage, bootError, retryCount, handleRetry, openSupport]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

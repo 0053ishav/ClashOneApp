@@ -31,8 +31,8 @@ function getErrorMessage(error: unknown): string {
 
 export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
   const { signIn } = useSignIn();
-  const { isSignedIn } = useAuth();
-  const { user } = useUser();
+  const { isLoaded: isAuthLoaded, isSignedIn } = useAuth();
+  const { isLoaded: isUserLoaded, user } = useUser();
   const { signOut } = useClerk();
   const router = useRouter();
   const params = useLocalSearchParams<{ email?: string }>();
@@ -46,10 +46,26 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
   const [passwordResetCompleted, setPasswordResetCompleted] = useState(false);
 
   useEffect(() => {
-    if (!passwordResetCompleted || !isSignedIn || !user?.id) return;
+    if (
+      !passwordResetCompleted ||
+      !isAuthLoaded ||
+      !isUserLoaded ||
+      !isSignedIn ||
+      !user?.id
+    ) {
+      return;
+    }
+
     recordAuthProvider(user.id, "email_password");
     router.replace("/(tabs)");
-  }, [isSignedIn, passwordResetCompleted, router, user?.id]);
+  }, [
+    isAuthLoaded,
+    isUserLoaded,
+    isSignedIn,
+    passwordResetCompleted,
+    router,
+    user?.id,
+  ]);
 
   const submit = async () => {
     if (!signIn || isSubmitting) return;

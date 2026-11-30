@@ -1,18 +1,13 @@
-import {
-  useAuth,
-  useClerk,
-  useSignIn,
-  useSignUp,
-  useSSO,
-  useUser,
-} from "@clerk/expo";
+import { useSignIn, useSignUp, useSSO } from "@clerk/expo";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as AuthSession from "expo-auth-session";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
-import { recordAuthProvider, type AuthProvider } from "@/services/auth/authProviderStorage";
-import { isOnboardingComplete } from "@/storage/appConfig";
+import {
+  clearPendingAuthProvider,
+  setPendingAuthProvider,
+} from "@/services/auth/authProviderStorage";
 import {
   ActivityIndicator,
   ImageBackground,
@@ -66,9 +61,6 @@ function isOAuthCancellation(error: unknown): boolean {
 }
 
 export default function SignInScreen() {
-  const { isLoaded: isAuthLoaded, isSignedIn } = useAuth();
-  const { isLoaded: isUserLoaded, user } = useUser();
-  const { signOut } = useClerk();
   const { signIn } = useSignIn();
   const { signUp } = useSignUp();
   const { startSSOFlow } = useSSO();
@@ -89,33 +81,6 @@ export default function SignInScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
-  const [pendingAuthProvider, setPendingAuthProvider] = useState<AuthProvider | null>(null);
-
-  useEffect(() => {
-    // finalize() activates the Clerk session asynchronously. Wait until both
-    // auth and user resources have settled before persisting the provider and
-    // leaving the auth flow; otherwise the first render can still be signed out.
-    if (
-      !isAuthLoaded ||
-      !isUserLoaded ||
-      !isSignedIn ||
-      !user?.id ||
-      !pendingAuthProvider
-    ) {
-      return;
-    }
-
-    recordAuthProvider(user.id, pendingAuthProvider);
-    setPendingAuthProvider(null);
-    router.replace(isOnboardingComplete() ? "/(tabs)" : "/onboarding");
-  }, [
-    isAuthLoaded,
-    isUserLoaded,
-    isSignedIn,
-    pendingAuthProvider,
-    router,
-    user?.id,
-  ]);
 
   useEffect(() => {
     if (mode === "sign-in" || mode === "sign-up") {
@@ -126,19 +91,6 @@ export default function SignInScreen() {
     }
   }, [mode]);
 
-  const finishAuthentication = (provider: AuthProvider) => {
-    setPendingAuthProvider(provider);
-  };
-
-  // Clerk single-session instances reject a second sign-in while a session is
-  // active. Explicitly end that session first, then start the new login flow.
-  // This is account replacement, not simultaneous multi-session support.
-  const prepareForDifferentAccount = async () => {
-    if (isSignedIn) {
-      await signOut();
-    }
-  };
-
   const handleCreateAccount = async () => {
     if (!signUp || isSubmitting) return;
 
@@ -147,7 +99,6 @@ export default function SignInScreen() {
     setIsSubmitting(true);
 
     try {
-      await prepareForDifferentAccount();
       const { error } = await signUp.password({
         emailAddress: emailAddress.trim(),
         password,
@@ -169,6 +120,7 @@ export default function SignInScreen() {
       setStep("verification");
       setNoticeMessage("Check your inbox for the verification code.");
     } catch (error) {
+      clearPendingAuthProvider();
       setErrorMessage(getErrorMessage(error));
     } finally {
       setIsSubmitting(false);
@@ -203,13 +155,14 @@ export default function SignInScreen() {
         return;
       }
 
+      setPendingAuthProvider("email_password");
       const { error: finalizeError } = await signIn.finalize();
       if (finalizeError) {
+        clearPendingAuthProvider();
         setErrorMessage(finalizeError.message);
         return;
       }
 
-      finishAuthentication("email_password");
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
     } finally {
@@ -241,8 +194,10 @@ export default function SignInScreen() {
         return;
       }
 
+      setPendingAuthProvider("email_password");
       const { error: finalizeError } = await signUp.finalize();
       if (finalizeError) {
+        clearPendingAuthProvider();
         setErrorMessage(finalizeError.message);
         return;
       }
@@ -333,8 +288,10 @@ export default function SignInScreen() {
         return;
       }
 
+      setPendingAuthProvider("email_password");
       const { error: finalizeError } = await signIn.finalize();
       if (finalizeError) {
+        clearPendingAuthProvider();
         setErrorMessage(finalizeError.message);
         return;
       }
@@ -371,9 +328,10 @@ export default function SignInScreen() {
         return;
       }
 
+      setPendingAuthProvider(strategy === "oauth_google" ? "google" : "discord");
       await setActive({ session: createdSessionId });
-      finishAuthentication(strategy === "oauth_google" ? "google" : "discord");
     } catch (error) {
+      clearPendingAuthProvider();
       if (!isOAuthCancellation(error)) {
         setErrorMessage(getErrorMessage(error));
       }
@@ -433,14 +391,6 @@ export default function SignInScreen() {
     return void handleCreateAccount();
   };
 
-  if (!isAuthLoaded || !isUserLoaded) {
-    return (
-      <SafeAreaView style={styles.loadingContainer}>
-        <ActivityIndicator color={colors.gold} size="large" />
-      </SafeAreaView>
-    );
-  }
-
   const isRecoveryFlow = step === "reset-code" || step === "reset-password";
 
   return (
@@ -480,28 +430,6 @@ export default function SignInScreen() {
 
             <View style={styles.authCard}>
               <View style={styles.cardTopLine} />
-              {isSignedIn && step === "credentials" && (
-                <View style={styles.accountNotice}>
-                  <Ionicons
-                    name="swap-horizontal"
-                    size={18}
-                    color={colors.gold}
-                  />
-                  <View style={styles.accountNoticeCopy}>
-                    <Text style={styles.accountNoticeTitle}>
-                      Switching login account
-                    </Text>
-                    <Text style={styles.accountNoticeText}>
-                      Currently signed in as{" "}
-                      {user?.primaryEmailAddress?.emailAddress ??
-                        "your existing account"}
-                      . Signing in below will replace this session on this
-                      device.
-                    </Text>
-                  </View>
-                </View>
-              )}
-
               <Text style={styles.eyebrow}>
                 {step === "verification"
                   ? "SECURE YOUR ACCOUNT"
@@ -870,17 +798,7 @@ export default function SignInScreen() {
                 By continuing, you agree to keep your account credentials
                 secure.
               </Text>
-              {isSignedIn && (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => router.replace("/(tabs)")}
-                  style={styles.returnButton}
-                >
-                  <Text style={styles.returnButtonText}>
-                    Return to your current account
-                  </Text>
-                </Pressable>
-              )}
+}
             </View>
           </ScrollView>
         </KeyboardAvoidingView>

@@ -176,13 +176,14 @@ export default function PrivacyScreen() {
             </View>
             <Text style={styles.sectionText}>
               Village tracking works locally on your device. If you sign in and
-              enable cloud sync, the account and village information selected
-              for sync may be stored by our cloud-storage provider and linked to
-              your account. Authentication is handled by our identity provider;
-              Clash One does not need or request your Clash of Clans password.
-              Your local village data remains on this device when you sign out.
-              Cloud availability and deletion controls will be described in the
-              Account &amp; sync screen when those services are enabled.
+              enable cloud sync, the village information selected for sync may
+              be stored by Supabase and linked to your account. Clerk handles
+              account authentication and profile identifiers. These services
+              process data under their own privacy terms. Clash One does not
+              need or request your Clash of Clans password. Your local village
+              data remains on this device when you sign out. Cloud sync and its
+              deletion controls will be available only when those services are
+              enabled and connected.
             </Text>
           </View>
 

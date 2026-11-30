@@ -47,6 +47,7 @@ describe("auth provider storage", () => {
       expect.any(String),
       JSON.stringify({ user_123: "email_password" }),
     );
+    (storage.getString as jest.Mock).mockReturnValue(JSON.stringify({ user_123: "email_password" }));
     expect(getAuthProvider("user_123")).toBe("email_password");
   });
 });

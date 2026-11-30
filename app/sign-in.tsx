@@ -414,8 +414,8 @@ export default function SignInScreen() {
     setIsSubmitting(true);
 
     try {
-      if (!legalAccepted) {
-        setErrorMessage("Please accept the Terms of Service and Privacy Policy before continuing with Google or Discord.");
+      if (authMode === "sign-up" && !legalAccepted) {
+        setErrorMessage("Please accept the Terms of Service and Privacy Policy before creating an account with Google or Discord.");
         return;
       }
 
@@ -428,6 +428,10 @@ export default function SignInScreen() {
       });
 
       if (oauthSignUp?.status === "missing_requirements" && oauthSignUp.missingFields.includes("legal_accepted")) {
+        if (authMode !== "sign-up" || !legalAccepted) {
+          setErrorMessage("This looks like a new account. Switch to Create account and accept the Terms of Service and Privacy Policy to continue.");
+          return;
+        }
         const updatedOAuthSignUp = await oauthSignUp.update({ legalAccepted: true });
         if (
           updatedOAuthSignUp.status === "complete" &&
@@ -600,21 +604,6 @@ export default function SignInScreen() {
                     </View>
                   )}
 
-                  <View style={styles.legalConsentRow}>
-                    <Pressable
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: legalAccepted }}
-                      accessibilityLabel="Accept Terms of Service and Privacy Policy"
-                      onPress={() => setLegalAccepted((accepted) => !accepted)}
-                      hitSlop={8}
-                    >
-                      <Ionicons name={legalAccepted ? "checkbox" : "square-outline"} size={20} color={legalAccepted ? colors.gold : colors.muted} />
-                    </Pressable>
-                    <Text style={styles.legalConsentText}>
-                      I agree to the <Text onPress={() => void Linking.openURL(TERMS_URL).catch(() => router.push("/terms"))} style={styles.legalConsentLink}>Terms of Service</Text> and <Text onPress={() => void Linking.openURL(PRIVACY_URL).catch(() => router.push("/privacy"))} style={styles.legalConsentLink}>Privacy Policy</Text>.
-                    </Text>
-                  </View>
-
                   <Text style={styles.label}>Email address</Text>
                   <View style={styles.inputShell}>
                     <Ionicons
@@ -703,6 +692,23 @@ export default function SignInScreen() {
                     <Text style={styles.helperText}>
                       Use 15–72 characters.
                     </Text>
+                  )}
+
+                  {authMode === "sign-up" && (
+                    <View style={styles.legalConsentRow}>
+                      <Pressable
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: legalAccepted }}
+                        accessibilityLabel="Accept Terms of Service and Privacy Policy"
+                        onPress={() => setLegalAccepted((accepted) => !accepted)}
+                        hitSlop={8}
+                      >
+                        <Ionicons name={legalAccepted ? "checkbox" : "square-outline"} size={20} color={legalAccepted ? colors.gold : colors.muted} />
+                      </Pressable>
+                      <Text style={styles.legalConsentText}>
+                        I agree to the <Text onPress={() => void Linking.openURL(TERMS_URL).catch(() => router.push("/terms"))} style={styles.legalConsentLink}>Terms of Service</Text> and <Text onPress={() => void Linking.openURL(PRIVACY_URL).catch(() => router.push("/privacy"))} style={styles.legalConsentLink}>Privacy Policy</Text>.
+                      </Text>
+                    </View>
                   )}
                 </>
               ) : step === "verification" || step === "second-factor" || step === "compromised-code" ? (

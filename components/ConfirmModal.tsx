@@ -140,7 +140,7 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
   },
 
   cancelText: {
-    color: "#6b7280",
+    color: colors.textMuted,
     fontWeight: "600",
   },
 

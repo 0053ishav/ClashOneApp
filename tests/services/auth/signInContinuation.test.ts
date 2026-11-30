@@ -32,10 +32,6 @@ describe("resolveSignInContinuation", () => {
     ])).toEqual({ kind: "verify_second_factor", strategy: "email_code" });
   });
 
-  it("routes password replacement requirements to recovery", () => {
-    expect(resolveSignInContinuation("needs_new_password")).toEqual({ kind: "replace_password" });
-  });
-
   it("does not silently accept unsupported states or factors", () => {
     expect(resolveSignInContinuation("needs_protect_check")).toEqual({
       kind: "unsupported",

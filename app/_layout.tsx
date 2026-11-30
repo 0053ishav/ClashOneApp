@@ -600,6 +600,14 @@ function RootLayoutContent() {
   );
 }
 
+const publishableKey = ENV.KEYS.CLERK_PUBLISHABLE_KEY;
+
+if (!publishableKey) {
+  throw new Error(
+    "Missing EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY. Add your Clerk Publishable Key to the project environment.",
+  );
+}
+
 function RootLayout() {
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>

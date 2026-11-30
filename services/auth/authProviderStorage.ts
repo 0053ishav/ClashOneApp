@@ -10,6 +10,25 @@ export type AuthProvider = "email_password" | "google" | "discord";
 
 type AuthProviderMap = Record<string, AuthProvider>;
 
+let pendingAuthProvider: AuthProvider | null = null;
+
+/** Retain the provider across route unmounts while Clerk activates a session. */
+export function setPendingAuthProvider(provider: AuthProvider): void {
+  pendingAuthProvider = provider;
+}
+
+/** Read and clear the provider once the authenticated owner is installed. */
+export function consumePendingAuthProvider(): AuthProvider | null {
+  const provider = pendingAuthProvider;
+  pendingAuthProvider = null;
+  return provider;
+}
+
+/** Clear a provider when an authentication attempt is abandoned or signed out. */
+export function clearPendingAuthProvider(): void {
+  pendingAuthProvider = null;
+}
+
 function isAuthProvider(value: unknown): value is AuthProvider {
   return value === "email_password" || value === "google" || value === "discord";
 }

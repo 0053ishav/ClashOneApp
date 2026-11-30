@@ -712,7 +712,7 @@ export default function SignInScreen() {
                     </Text>
                   </Pressable>
                 </>
-              )}
+              ) : null}
 
               {errorMessage ? (
                 <View style={styles.messageError}>

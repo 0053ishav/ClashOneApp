@@ -628,12 +628,24 @@ function RootLayoutContent() {
           <Pressable
             style={styles.retryButton}
             onPress={() => {
-              setRetryCount((v) => v + 1);
+              if (
+                !isAuthLoaded ||
+                !isSessionLoaded ||
+                !isSignedIn ||
+                !userId ||
+                !hasActiveSession
+              ) {
+                return;
+              }
 
+              const ownerContext = captureAuthenticatedOwnerContext();
+              if (ownerContext.ownerUserId !== userId) return;
+
+              setRetryCount((v) => v + 1);
               setBootError(null);
               setBootStage(BootStage.Initializing);
 
-              runBootstrap();
+              void runBootstrap(ownerContext);
             }}
           >
             <Text style={styles.retryText}>Try Again</Text>

@@ -1,7 +1,7 @@
 import { useSignIn } from "@clerk/expo";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getPasswordValidationMessage, validatePassword } from "@/services/auth/passwordPolicy";
 import {
   clearPendingAuthProvider,
@@ -47,6 +47,13 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timeout = setTimeout(() => setResendCooldown((remaining) => Math.max(0, remaining - 1)), 1000);
+    return () => clearTimeout(timeout);
+  }, [resendCooldown]);
 
   const submit = async () => {
     if (!signIn || isSubmitting) return;
@@ -62,14 +69,15 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
         }
         const { error: createError } = await signIn.create({ identifier });
         if (createError) {
-          setError(createError.message);
+          setError("If an account exists for this email, you will receive a reset code. Check the address and try again.");
           return;
         }
         const { error: sendError } = await signIn.resetPasswordEmailCode.sendCode();
         if (sendError) {
-          setError(sendError.message);
+          setError("If an account exists for this email, you will receive a reset code. Check your inbox or try again later.");
           return;
         }
+        setResendCooldown(30);
         router.push({ pathname: "/reset-password-code", params: { email: identifier } });
         return;
       }
@@ -115,14 +123,17 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
   };
 
   const resendCode = async () => {
-    if (!signIn || isSubmitting) return;
+    if (!signIn || isSubmitting || resendCooldown > 0) return;
     setError(null);
     setNotice(null);
     setIsSubmitting(true);
     try {
       const { error: resendError } = await signIn.resetPasswordEmailCode.sendCode();
-      if (resendError) setError(resendError.message);
-      else setNotice("A new password reset code has been sent.");
+      if (resendError) setError("We couldn’t send another code right now. Please wait and try again.");
+      else {
+        setResendCooldown(30);
+        setNotice("If the account can receive a reset code, a new code has been sent.");
+      }
     } catch (caught) {
       setError(getErrorMessage(caught));
     } finally {
@@ -183,8 +194,8 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
                     <Ionicons name="keypad-outline" size={18} color={palette.muted} />
                     <TextInput value={code} onChangeText={setCode} placeholder="Enter your code" placeholderTextColor={palette.muted} keyboardType="number-pad" autoComplete="one-time-code" autoFocus editable={!isSubmitting} style={styles.input} />
                   </View>
-                  <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={() => void resendCode()} style={styles.textAction}>
-                    <Text style={styles.textActionLabel}>Resend code</Text>
+                  <Pressable accessibilityRole="button" disabled={isSubmitting || resendCooldown > 0} onPress={() => void resendCode()} style={styles.textAction}>
+                    <Text style={styles.textActionLabel}>{resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : "Resend code"}</Text>
                   </Pressable>
                 </>
               ) : (

@@ -191,6 +191,7 @@ export default function SignInScreen() {
             setErrorMessage(codeError.message);
             return;
           }
+          setVerificationResendCooldown(30);
           setNoticeMessage("A verification code was sent to your verified email address.");
         } else {
           setNoticeMessage("Enter the code from your authenticator app.");
@@ -241,6 +242,26 @@ export default function SignInScreen() {
     }
   };
 
+  const handleResendSecondFactorCode = async () => {
+    if (!signIn || isSubmitting || verificationResendCooldown > 0) return;
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setIsSubmitting(true);
+    try {
+      const { error } = await signIn.mfa.sendEmailCode();
+      if (error) {
+        setErrorMessage("We couldn’t send another verification code right now. Please wait and try again.");
+        return;
+      }
+      setVerificationResendCooldown(30);
+      setNoticeMessage("A new verification code has been sent.");
+    } catch {
+      setErrorMessage("We couldn’t send another verification code right now. Please wait and try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleVerifyCompromisedCode = async () => {
     if (!signIn || isSubmitting) return;
     setErrorMessage(null);
@@ -263,6 +284,7 @@ export default function SignInScreen() {
             setErrorMessage(factorError.message);
             return;
           }
+          setVerificationResendCooldown(30);
           setNoticeMessage("A verification code was sent to your verified email address.");
         } else {
           setNoticeMessage("Enter the code from your authenticator app.");
@@ -703,11 +725,11 @@ export default function SignInScreen() {
                       value={verificationCode}
                     />
                   </View>
-                  {step === "verification" || step === "compromised-code" ? (
+                  {step === "verification" || step === "compromised-code" || (step === "second-factor" && secondFactorStrategy === "email_code") ? (
                     <Pressable
                       accessibilityRole="button"
                       disabled={isSubmitting || verificationResendCooldown > 0}
-                      onPress={() => void (step === "compromised-code" ? handleResendCompromisedCode() : handleResendVerificationCode())}
+                      onPress={() => void (step === "compromised-code" ? handleResendCompromisedCode() : step === "second-factor" ? handleResendSecondFactorCode() : handleResendVerificationCode())}
                       style={styles.inlineBackButton}
                     >
                       <Text style={styles.inlineBackText}>

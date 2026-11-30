@@ -17,7 +17,7 @@ export default function SignInScreen(){
     <SocialButton onPress={()=>void social()} disabled={isLoading}/>
     <View style={styles.divider}><View style={styles.line}/><Text style={styles.or}>OR</Text><View style={styles.line}/></View>
     <AuthTextField label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoComplete="email" textContentType="emailAddress" returnKeyType="next"/>
-    <AuthTextField label="Password" value={password} onChangeText={setPassword} placeholder="Your password" secureTextEntry autoComplete="password" textContentType="password" returnKeyType="done" onSubmitEditing={()=>void submit()}/>
+    <AuthTextField label="Password" value={password} onChangeText={setPassword} placeholder="Your password" secureTextEntry autoComplete="current-password" textContentType="password" returnKeyType="done" onSubmitEditing={()=>void submit()}/>
     <Pressable accessibilityRole="link" accessibilityLabel="Forgot password" onPress={()=>router.push({pathname:"/auth/forgot-password",params:email.trim()?{email:email.trim()}:undefined})} style={styles.forgot}><Text style={styles.link}>Forgot password?</Text></Pressable>
     {error?<StatusBanner message={error}/>:null}
     <PrimaryButton label="Sign in" loading={isLoading} disabled={!email.trim()||!password} onPress={()=>void submit()}/>

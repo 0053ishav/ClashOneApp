@@ -2,12 +2,14 @@ import { useSignIn } from "@clerk/expo";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
+import { AUTH_BACKGROUND_IMAGE } from "@/constants/auth";
 import {
   clearPendingAuthProvider,
   setPendingAuthProvider,
 } from "@/services/auth/authProviderStorage";
 import {
   ActivityIndicator,
+  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -133,10 +135,13 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
 
   return (
     <View style={styles.screen}>
-      <View pointerEvents="none" style={styles.background}>
-        <View style={styles.glowTop} />
-        <View style={styles.glowBottom} />
-      </View>
+      <ImageBackground
+        source={AUTH_BACKGROUND_IMAGE}
+        resizeMode="cover"
+        style={StyleSheet.absoluteFillObject}
+      >
+        <View pointerEvents="none" style={styles.imageScrim} />
+      </ImageBackground>
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.flex}>
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
@@ -214,9 +219,7 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
 const palette = { navy: "#071326", surface: "#101f37", surfaceRaised: "#152742", border: "rgba(148,163,184,0.18)", gold: "#f6c453", text: "#f8fafc", muted: "#91a2b9", danger: "#fb7185", success: "#6ee7b7" };
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.navy },
-  background: { ...StyleSheet.absoluteFillObject, overflow: "hidden" },
-  glowTop: { position: "absolute", top: -170, right: -90, width: 330, height: 330, borderRadius: 165, backgroundColor: "rgba(246,196,83,0.09)" },
-  glowBottom: { position: "absolute", bottom: -210, left: -120, width: 360, height: 360, borderRadius: 180, backgroundColor: "rgba(59,130,246,0.08)" },
+  imageScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(4, 12, 26, 0.78)" },
   safeArea: { flex: 1 },
   flex: { flex: 1 },
   content: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 22, paddingVertical: 28 },

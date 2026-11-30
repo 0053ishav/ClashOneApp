@@ -95,6 +95,7 @@ export default function ResetPasswordSessionTaskScreen() {
           autoComplete="new-password"
           editable={!isSubmitting}
           onChangeText={setConfirmPassword}
+          maxLength={72}
           placeholder="Enter the new password again"
           placeholderTextColor={colors.textMuted}
           secureTextEntry

@@ -556,17 +556,20 @@ export default function SignInScreen() {
                     </View>
                   )}
 
-                  <Pressable
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: legalAccepted }}
-                    onPress={() => setLegalAccepted((accepted) => !accepted)}
-                    style={styles.legalConsentRow}
-                  >
-                    <Ionicons name={legalAccepted ? "checkbox" : "square-outline"} size={20} color={legalAccepted ? colors.gold : colors.muted} />
+                  <View style={styles.legalConsentRow}>
+                    <Pressable
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: legalAccepted }}
+                      accessibilityLabel="Accept Terms of Service and Privacy Policy"
+                      onPress={() => setLegalAccepted((accepted) => !accepted)}
+                      hitSlop={8}
+                    >
+                      <Ionicons name={legalAccepted ? "checkbox" : "square-outline"} size={20} color={legalAccepted ? colors.gold : colors.muted} />
+                    </Pressable>
                     <Text style={styles.legalConsentText}>
                       I agree to the <Text onPress={() => router.push("/terms")} style={styles.legalConsentLink}>Terms of Service</Text> and <Text onPress={() => router.push("/privacy")} style={styles.legalConsentLink}>Privacy Policy</Text>.
                     </Text>
-                  </Pressable>
+                  </View>
 
                   <Text style={styles.label}>Email address</Text>
                   <View style={styles.inputShell}>

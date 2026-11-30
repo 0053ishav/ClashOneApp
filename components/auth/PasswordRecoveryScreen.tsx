@@ -46,8 +46,8 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [resendCooldown, setResendCooldown] = useState(0);
+  const [notice, setNotice] = useState<string | null>(step === "code" ? "If an account exists for this email, a reset code will be sent. Check your inbox." : null);
+  const [resendCooldown, setResendCooldown] = useState(step === "code" ? 30 : 0);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;

@@ -114,6 +114,7 @@ export function BootScreen() {
               style={styles.villagerImage}
               resizeMode="contain"
             />
+            <View pointerEvents="none" style={styles.fadeOverlay} />
           </View>
         </View>
         <Text style={styles.title}>Village Couldn&apos;t Open</Text>
@@ -153,7 +154,8 @@ const createStyles = (colors: ReturnType<typeof useHomeColors>) => StyleSheet.cr
   imageWrapper: { width: 90, height: 90, justifyContent: "center", alignItems: "center", marginBottom: 16 },
   builderImage: { width: 100, height: 100 },
   villagerImageWrapper: { alignItems: "center", justifyContent: "center", marginBottom: 24 },
-  villagerCrop: { width: 180, height: 120, overflow: "hidden" },
+  villagerCrop: { width: 180, height: 120, overflow: "hidden", position: "relative" },
+  fadeOverlay: { position: "absolute", bottom: 0, left: 0, right: 0, height: 50, backgroundColor: colors.background, opacity: 0.8 },
   villagerImage: { width: 180, height: 240 },
   title: { fontSize: 22, fontWeight: "800", color: colors.gold, letterSpacing: 0.5 },
   message: { fontSize: 13, color: colors.textSecondary, fontWeight: "500", textAlign: "center" },

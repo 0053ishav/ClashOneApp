@@ -196,7 +196,7 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
                   <Text style={styles.label}>New password</Text>
                   <View style={styles.inputShell}>
                     <Ionicons name="lock-closed-outline" size={18} color={palette.muted} />
-                    <TextInput value={password} onChangeText={setPassword} placeholder="15–72 characters" placeholderTextColor={palette.muted} secureTextEntry={!showPassword} autoComplete="new-password" autoCapitalize="none" editable={!isSubmitting} style={styles.input} />
+                    <TextInput maxLength={72} value={password} onChangeText={setPassword} placeholder="15–72 characters" placeholderTextColor={palette.muted} secureTextEntry={!showPassword} autoComplete="new-password" autoCapitalize="none" editable={!isSubmitting} style={styles.input} />
                     <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword((visible) => !visible)} hitSlop={10}>
                       <Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={19} color={palette.muted} />
                     </Pressable>

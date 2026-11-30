@@ -432,7 +432,7 @@ export default function SignInScreen() {
     return void handleCreateAccount();
   };
 
-  if (!isLoaded) {
+  if (!isAuthLoaded || !isUserLoaded) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
         <ActivityIndicator color={colors.gold} size="large" />

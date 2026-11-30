@@ -16,8 +16,10 @@ export interface AuthStoreState {
   clearError: () => void;
 }
 
-const unavailable = async (set: (partial: Partial<AuthStoreState>) => void) => {
-  set({ isLoading: false, error: "Account services aren't connected yet. Please try again later." });
+const unavailable = async (set: (partial: Partial<AuthStoreState>) => void): Promise<never> => {
+  const message = "Account services aren't connected yet. Please try again later.";
+  set({ isLoading: false, error: message });
+  throw new Error(message);
 };
 
 /** UI contract. Replace these mock actions with the auth provider adapter in a separate integration. */
@@ -26,12 +28,12 @@ export const useAuthStore = create<AuthStoreState>((set) => ({
   user: null,
   isLoading: false,
   error: null,
-  signInWithGoogle: () => unavailable(set),
-  signInWithEmail: async () => unavailable(set),
-  createAccount: async () => unavailable(set),
-  sendPasswordReset: async () => unavailable(set),
-  resendVerification: async () => unavailable(set),
-  signOut: async () => unavailable(set),
-  deleteAccount: async () => unavailable(set),
+  signInWithGoogle: async () => { set({ isLoading: true, error: null }); await unavailable(set); },
+  signInWithEmail: async () => { set({ isLoading: true, error: null }); await unavailable(set); },
+  createAccount: async () => { set({ isLoading: true, error: null }); await unavailable(set); },
+  sendPasswordReset: async () => { set({ isLoading: true, error: null }); await unavailable(set); },
+  resendVerification: async () => { set({ isLoading: true, error: null }); await unavailable(set); },
+  signOut: async () => { await unavailable(set); },
+  deleteAccount: async () => { await unavailable(set); },
   clearError: () => set({ error: null }),
 }));

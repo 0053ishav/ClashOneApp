@@ -11,6 +11,7 @@ import * as AuthSession from "expo-auth-session";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
+import { recordAuthProvider, type AuthProvider } from "@/services/auth/authProviderStorage";
 import {
   ActivityIndicator,
   ImageBackground,
@@ -87,6 +88,13 @@ export default function SignInScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  const [pendingAuthProvider, setPendingAuthProvider] = useState<AuthProvider | null>(null);
+
+  useEffect(() => {
+    if (!isSignedIn || !user?.id || !pendingAuthProvider) return;
+    recordAuthProvider(user.id, pendingAuthProvider);
+    setPendingAuthProvider(null);
+  }, [isSignedIn, pendingAuthProvider, user?.id]);
 
   useEffect(() => {
     if (mode === "sign-in" || mode === "sign-up") {
@@ -174,6 +182,7 @@ export default function SignInScreen() {
         return;
       }
 
+      setPendingAuthProvider("email_password");
       const { error: finalizeError } = await signIn.finalize();
       if (finalizeError) {
         setErrorMessage(finalizeError.message);
@@ -212,6 +221,7 @@ export default function SignInScreen() {
         return;
       }
 
+      setPendingAuthProvider("email_password");
       const { error: finalizeError } = await signUp.finalize();
       if (finalizeError) {
         setErrorMessage(finalizeError.message);
@@ -342,6 +352,7 @@ export default function SignInScreen() {
         return;
       }
 
+      setPendingAuthProvider(strategy === "oauth_google" ? "google" : "discord");
       await setActive({ session: createdSessionId });
       finishAuthentication();
     } catch (error) {

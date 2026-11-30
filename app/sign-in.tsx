@@ -32,7 +32,8 @@ type AuthMode = "sign-in" | "sign-up";
 type AuthStep =
   | "credentials"
   | "verification"
-  | "second-factor";
+  | "second-factor"
+  | "compromised-code";
 
 type SocialStrategy = "oauth_google" | "oauth_discord";
 
@@ -163,8 +164,14 @@ export default function SignInScreen() {
 
       if (error) {
         if (isCompromisedPasswordError(error.code)) {
-          router.push({ pathname: "/forgot-password", params: { email: emailAddress.trim() } });
-          setNoticeMessage("This password has been identified as compromised. Reset it before signing in again.");
+          const { error: codeError } = await signIn.emailCode.sendCode();
+          if (codeError) {
+            setErrorMessage("Your password is compromised. We could not send an email sign-in code. Try again later or contact support.");
+            return;
+          }
+          setVerificationCode("");
+          setStep("compromised-code");
+          setNoticeMessage("Your password is compromised. Verify your email to continue, then Clerk will require you to set a new password.");
           return;
         }
         setErrorMessage(error.message);
@@ -211,6 +218,36 @@ export default function SignInScreen() {
         return;
       }
 
+    } catch (error) {
+      clearPendingAuthProvider();
+      setErrorMessage(getErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleVerifyCompromisedCode = async () => {
+    if (!signIn || isSubmitting) return;
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setIsSubmitting(true);
+    try {
+      const { error } = await signIn.emailCode.verifyCode({ code: verificationCode.trim() });
+      if (error) {
+        setErrorMessage("That code could not be verified. Check it and try again.");
+        return;
+      }
+      if (signIn.status !== "complete") {
+        setErrorMessage("Email verification is not complete yet. Check the code and try again.");
+        return;
+      }
+      setPendingAuthProvider("email_password");
+      const { error: finalizeError } = await signIn.finalize();
+      if (finalizeError) {
+        clearPendingAuthProvider();
+        setErrorMessage(finalizeError.message);
+      }
+      // Clerk's reset-password session task is routed by ClerkProvider.taskUrls.
     } catch (error) {
       clearPendingAuthProvider();
       setErrorMessage(getErrorMessage(error));
@@ -384,7 +421,9 @@ export default function SignInScreen() {
   };
 
   const submitLabel =
-    step === "second-factor"
+    step === "compromised-code"
+      ? "Verify and continue"
+      : step === "second-factor"
       ? "Verify sign-in"
       : step === "verification"
       ? "Verify email"
@@ -403,6 +442,7 @@ export default function SignInScreen() {
         : !verificationCode.trim());
 
   const handleSubmit = () => {
+    if (step === "compromised-code") return void handleVerifyCompromisedCode();
     if (step === "second-factor") return void handleVerifySecondFactor();
     if (step === "verification") return void handleVerifyEmail();
     if (authMode === "sign-in") return void handleSignIn();
@@ -447,7 +487,9 @@ export default function SignInScreen() {
             <View style={styles.authCard}>
               <View style={styles.cardTopLine} />
               <Text style={styles.eyebrow}>
-                {step === "second-factor"
+                {step === "compromised-code"
+                  ? "PASSWORD SECURITY CHECK"
+                  : step === "second-factor"
                   ? "VERIFY YOUR IDENTITY"
                   : step === "verification"
                   ? "SECURE YOUR ACCOUNT"
@@ -456,7 +498,9 @@ export default function SignInScreen() {
                       : "WELCOME BACK"}
               </Text>
               <Text style={styles.title}>
-                {step === "second-factor"
+                {step === "compromised-code"
+                  ? "Verify your email"
+                  : step === "second-factor"
                   ? "Verify it’s you"
                   : step === "verification"
                   ? "Verify your email"
@@ -465,7 +509,9 @@ export default function SignInScreen() {
                         : "Good to see you"}
               </Text>
               <Text style={styles.subtitle}>
-                {step === "second-factor"
+                {step === "compromised-code"
+                  ? `Enter the sign-in code sent to ${emailAddress.trim()}.`
+                  : step === "second-factor"
                   ? secondFactorStrategy === "totp" ? "Enter the six-digit code from your authenticator app." : `Enter the verification code sent to ${emailAddress.trim()}.`
                   : step === "verification"
                   ? `Enter the verification code sent to ${emailAddress.trim()}.`
@@ -598,7 +644,7 @@ export default function SignInScreen() {
                     </Text>
                   )}
                 </>
-              ) : step === "verification" || step === "second-factor" ? (
+              ) : step === "verification" || step === "second-factor" || step === "compromised-code" ? (
                 <>
                   <Text style={styles.label}>{step === "second-factor" && secondFactorStrategy === "totp" ? "Authenticator code" : "Verification code"}</Text>
                   <View style={styles.inputShell}>
@@ -621,7 +667,7 @@ export default function SignInScreen() {
                       value={verificationCode}
                     />
                   </View>
-                  {step === "verification" ? (
+                  {step === "verification" || step === "compromised-code" ? (
                     <Pressable
                       accessibilityRole="button"
                       disabled={isSubmitting || verificationResendCooldown > 0}

@@ -67,7 +67,7 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
 
     padding: 16,
 
-    shadowColor: "#000",
+    shadowColor: colors.black,
     shadowOpacity: 0.15,
     shadowRadius: 12,
     shadowOffset: {
@@ -134,7 +134,7 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
     backgroundColor: `${colors.gold}1F`,
 
     borderWidth: 1,
-    borderColor: "#fbbf24",
+    borderColor: colors.gold,
 
     borderRadius: 10,
 
@@ -144,7 +144,7 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
   },
 
   activeBadgeText: {
-    color: "#fbbf24",
+    color: colors.gold,
     fontWeight: "700",
     fontSize: 14,
   },

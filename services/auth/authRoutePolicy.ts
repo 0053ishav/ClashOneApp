@@ -1,40 +1,55 @@
-export interface AuthRouteAccessState {
+export type AuthRouteState =
+  | "restoring"
+  | "signed_out"
+  | "needs_onboarding"
+  | "bootstrapping"
+  | "ready";
+
+export interface AuthRouteInput {
   isLoaded: boolean;
   isSignedIn: boolean;
   onboardingComplete: boolean;
+  bootReady: boolean;
 }
 
 export interface AuthRouteAccess {
-  isReady: boolean;
+  state: AuthRouteState;
+  canAccessLoading: boolean;
   canAccessSignIn: boolean;
   canAccessOnboarding: boolean;
   canAccessApp: boolean;
 }
 
 /**
- * Derives the only three valid navigation states for Clash One.
- *
- * Expo Router's Stack.Protected consumes these guards and enforces them when
- * users navigate directly to a route or when their auth state changes.
+ * Derives the only route group that may be active from Clerk, onboarding,
+ * and owner-scoped bootstrap readiness. Exactly one route group is available
+ * for every possible input combination.
  */
 export function resolveAuthRouteAccess({
   isLoaded,
   isSignedIn,
   onboardingComplete,
-}: AuthRouteAccessState): AuthRouteAccess {
+  bootReady,
+}: AuthRouteInput): AuthRouteAccess {
+  let state: AuthRouteState;
+
   if (!isLoaded) {
-    return {
-      isReady: false,
-      canAccessSignIn: false,
-      canAccessOnboarding: false,
-      canAccessApp: false,
-    };
+    state = "restoring";
+  } else if (!isSignedIn) {
+    state = "signed_out";
+  } else if (!onboardingComplete) {
+    state = "needs_onboarding";
+  } else if (!bootReady) {
+    state = "bootstrapping";
+  } else {
+    state = "ready";
   }
 
   return {
-    isReady: true,
-    canAccessSignIn: !isSignedIn,
-    canAccessOnboarding: isSignedIn && !onboardingComplete,
-    canAccessApp: isSignedIn && onboardingComplete,
+    state,
+    canAccessLoading: state === "restoring" || state === "bootstrapping",
+    canAccessSignIn: state === "signed_out",
+    canAccessOnboarding: state === "needs_onboarding",
+    canAccessApp: state === "ready",
   };
 }

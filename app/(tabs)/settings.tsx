@@ -1357,9 +1357,9 @@ export default function SettingsScreen() {
       {/* Sign Out Modal */}
       <ConfirmModal
         visible={showSignOutModal}
-        title="Sign out of all accounts?"
-        message="This signs out every Clash One login saved on this device. Your locally saved village data will remain on this device."
-        confirmText="Sign out all"
+        title="Sign out of Clash One?"
+        message="This signs out your current Clash One login on this device. Your locally saved village data will remain on this device."
+        confirmText="Sign out"
         destructive
         onCancel={() => setShowSignOutModal(false)}
         onConfirm={async () => {

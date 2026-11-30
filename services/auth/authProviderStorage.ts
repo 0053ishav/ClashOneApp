@@ -10,6 +10,10 @@ export type AuthProvider = "email_password" | "google" | "discord";
 
 type AuthProviderMap = Record<string, AuthProvider>;
 
+function isAuthProvider(value: unknown): value is AuthProvider {
+  return value === "email_password" || value === "google" || value === "discord";
+}
+
 function readProviderMap(): AuthProviderMap {
   const raw = storage.getString(STORAGE_KEYS.AUTH_PROVIDERS_BY_USER);
   if (!raw) return {};
@@ -17,7 +21,11 @@ function readProviderMap(): AuthProviderMap {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    return parsed as AuthProviderMap;
+
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>)
+        .filter(([userId, provider]) => userId.trim().length > 0 && isAuthProvider(provider)),
+    );
   } catch {
     return {};
   }

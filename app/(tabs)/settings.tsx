@@ -1389,7 +1389,6 @@ export default function SettingsScreen() {
             }
             await signOut();
             setShowSignOutModal(false);
-            router.replace("/sign-in");
           } catch {
             if (ownerUserId) {
               // Restore local access if Clerk rejected the sign-out request.

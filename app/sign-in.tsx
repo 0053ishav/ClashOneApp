@@ -65,8 +65,8 @@ function isOAuthCancellation(error: unknown): boolean {
 }
 
 export default function SignInScreen() {
-  const { isLoaded, isSignedIn } = useAuth();
-  const { user } = useUser();
+  const { isLoaded: isAuthLoaded, isSignedIn } = useAuth();
+  const { isLoaded: isUserLoaded, user } = useUser();
   const { signOut } = useClerk();
   const { signIn } = useSignIn();
   const { signUp } = useSignUp();
@@ -91,11 +91,30 @@ export default function SignInScreen() {
   const [pendingAuthProvider, setPendingAuthProvider] = useState<AuthProvider | null>(null);
 
   useEffect(() => {
-    if (!isSignedIn || !user?.id || !pendingAuthProvider) return;
+    // finalize() activates the Clerk session asynchronously. Wait until both
+    // auth and user resources have settled before persisting the provider and
+    // leaving the auth flow; otherwise the first render can still be signed out.
+    if (
+      !isAuthLoaded ||
+      !isUserLoaded ||
+      !isSignedIn ||
+      !user?.id ||
+      !pendingAuthProvider
+    ) {
+      return;
+    }
+
     recordAuthProvider(user.id, pendingAuthProvider);
     setPendingAuthProvider(null);
     router.replace("/(tabs)");
-  }, [isSignedIn, pendingAuthProvider, router, user?.id]);
+  }, [
+    isAuthLoaded,
+    isUserLoaded,
+    isSignedIn,
+    pendingAuthProvider,
+    router,
+    user?.id,
+  ]);
 
   useEffect(() => {
     if (mode === "sign-in" || mode === "sign-up") {

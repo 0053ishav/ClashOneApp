@@ -252,7 +252,26 @@ export default function SignInScreen() {
         setErrorMessage("That code could not be verified. Check it and try again.");
         return;
       }
-      if (signIn.status !== "complete") {
+      const continuation = resolveSignInContinuation(
+        signIn.status,
+        signIn.supportedSecondFactors ?? [],
+      );
+      if (continuation.kind === "verify_second_factor") {
+        if (continuation.strategy === "email_code") {
+          const { error: factorError } = await signIn.mfa.sendEmailCode();
+          if (factorError) {
+            setErrorMessage(factorError.message);
+            return;
+          }
+          setNoticeMessage("A verification code was sent to your verified email address.");
+        } else {
+          setNoticeMessage("Enter the code from your authenticator app.");
+        }
+        setSecondFactorStrategy(continuation.strategy);
+        setStep("second-factor");
+        return;
+      }
+      if (continuation.kind !== "complete") {
         setErrorMessage("Email verification is not complete yet. Check the code and try again.");
         return;
       }

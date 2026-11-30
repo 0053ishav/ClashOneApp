@@ -290,6 +290,7 @@ export default function SettingsScreen() {
   const activeTag = useAccountStore((s) => s.activeTag);
   const authStatus = useAuthStore((s) => s.status);
   const authUser = useAuthStore((s) => s.user);
+  const authError = useAuthStore((s) => s.error);
   const deleteAccount = useAuthStore((s) => s.deleteAccount);
   const syncStatus = useSyncStore((s) => s.status);
   const syncNow = useSyncStore((s) => s.syncNow);
@@ -1422,6 +1423,7 @@ export default function SettingsScreen() {
 
       <DeleteAccountSheet
         visible={showDeleteAccountSheet}
+        errorMessage={authError ?? undefined}
         onClose={() => setShowDeleteAccountSheet(false)}
         onConfirm={() => {
           void deleteAccount().then(() => setShowDeleteAccountSheet(false)).catch(() => undefined);

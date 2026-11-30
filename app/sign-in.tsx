@@ -200,12 +200,6 @@ export default function SignInScreen() {
         return;
       }
 
-      if (continuation.kind === "replace_password") {
-        router.push({ pathname: "/forgot-password", params: { email: emailAddress.trim() } });
-        setNoticeMessage("Your password must be replaced. Follow the recovery steps to set a new password.");
-        return;
-      }
-
       if (continuation.kind === "unsupported") {
         setErrorMessage("Clerk requires another authentication step (" + continuation.status + ") that this version of Clash One does not support. Please contact support.");
         return;

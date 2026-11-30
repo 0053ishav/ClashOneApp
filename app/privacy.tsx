@@ -132,12 +132,6 @@ export default function PrivacyScreen() {
               <View style={styles.bulletItem}>
                 <View style={styles.bullet} />
                 <Text style={styles.bulletText}>
-                  Notification preferences and reminder settings
-                </Text>
-              </View>
-              <View style={styles.bulletItem}>
-                <View style={styles.bullet} />
-                <Text style={styles.bulletText}>
                   Anonymous analytics and app performance information (if
                   enabled)
                 </Text>
@@ -163,12 +157,6 @@ export default function PrivacyScreen() {
                 <View style={styles.bullet} />
                 <Text style={styles.bulletText}>
                   We do not request your Clash of Clans login credentials
-                </Text>
-              </View>
-              <View style={styles.bulletItem}>
-                <View style={styles.bullet} />
-                <Text style={styles.bulletText}>
-                  We do not sell your personal information
                 </Text>
               </View>
               <View style={styles.bulletItem}>

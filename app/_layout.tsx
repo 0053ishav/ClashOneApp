@@ -106,6 +106,7 @@ function RootLayoutContent() {
   const { isLoaded: isAuthLoaded, isSignedIn, userId } = useAuth();
   const { isLoaded: isSessionLoaded, session } = useSession();
   const hasActiveSession = Boolean(session);
+  const hasPendingPasswordReset = session?.currentTask?.key === "reset-password";
   const colorScheme = useThemeStore((state) => state.colorScheme);
   const loadActiveAccount = useAccountStore((s) => s.loadActiveAccount);
   const [bootStage, setBootStage] = useState(BootStage.Initializing);
@@ -137,7 +138,7 @@ function RootLayoutContent() {
       setBootedOwnerId(null);
       setBootStage(BootStage.Initializing);
       setBootError(null);
-      clearPendingAuthProvider();
+      if (!hasPendingPasswordReset) clearPendingAuthProvider();
       void Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
       emitWidgetUpdate();
       return;
@@ -168,6 +169,7 @@ function RootLayoutContent() {
     isSignedIn,
     userId,
     hasActiveSession,
+    hasPendingPasswordReset,
   ]);
 
   // Keep onboarding completion reactive because it is stored synchronously in MMKV.

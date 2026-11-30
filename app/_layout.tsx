@@ -166,7 +166,6 @@ function RootLayoutContent() {
     isSignedIn,
     userId,
     hasActiveSession,
-    ownerContextUserId,
   ]);
 
   // Subscribe to route changes so synchronous MMKV onboarding state is re-read

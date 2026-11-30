@@ -654,6 +654,7 @@ export default function SignInScreen() {
                       placeholderTextColor={colors.muted}
                       returnKeyType="done"
                       secureTextEntry={!showPassword}
+                      maxLength={72}
                       style={styles.input}
                       value={password}
                     />

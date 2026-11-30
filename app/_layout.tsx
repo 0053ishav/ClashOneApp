@@ -107,6 +107,7 @@ function RootLayoutContent() {
   const { isLoaded: isSessionLoaded, session } = useSession();
   const hasActiveSession = Boolean(session);
   const hasPendingPasswordReset = session?.currentTask?.key === "reset-password";
+  const router = useRouter();
   const colorScheme = useThemeStore((state) => state.colorScheme);
   const loadActiveAccount = useAccountStore((s) => s.loadActiveAccount);
   const [bootStage, setBootStage] = useState(BootStage.Initializing);
@@ -208,7 +209,6 @@ function RootLayoutContent() {
     bootReady,
   });
 
-  const router = useRouter();
 
   useEffect(() => {
     if (routeAccess.state === "needs_onboarding") {

@@ -1123,6 +1123,12 @@ export default function SettingsScreen() {
         {__DEV__ && (
           <Section title="Developer">
             <Row
+              icon="cloud-outline"
+              title="Account & sync preview"
+              subtitle="Preview account and sync states in dark and light themes"
+              onPress={() => router.push("/dev/account-sync-preview")}
+            />
+            <Row
               icon="hammer"
               iconColor="#0ea5e9"
               title="Test builder alert"

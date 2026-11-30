@@ -134,11 +134,11 @@ export function BootScreen() {
             <Text style={styles.errorValue}>{error?.message ?? "Unknown error"}</Text>
           </View>
         </View>
-        <Pressable accessibilityRole="button" onPress={onRetry} style={styles.retryButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Retry village startup" onPress={onRetry} style={styles.retryButton}>
           <Text style={styles.retryText}>Try Again</Text>
         </Pressable>
         {retryCount >= 2 && (
-          <Pressable accessibilityRole="button" onPress={() => void openSupport()} style={styles.supportAction}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Contact support" onPress={() => void openSupport()} style={styles.supportAction}>
             <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.textMuted} />
             <Text style={styles.supportActionText}>Contact Support</Text>
           </Pressable>

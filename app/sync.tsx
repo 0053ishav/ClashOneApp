@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -18,6 +18,7 @@ export default function SyncScreen(){
  const router=useRouter();const colors=useHomeColors();const styles=useMemo(()=>createStyles(colors),[colors]);
  const user=useAuthStore(s=>s.user);const authStatus=useAuthStore(s=>s.status);const signOut=useAuthStore(s=>s.signOut);const deleteAccount=useAuthStore(s=>s.deleteAccount);
  const sync=useSyncStore(s=>s);const [showDelete,setShowDelete]=useState(false);const [showConflict,setShowConflict]=useState(Boolean(sync.conflict));const [showSignOut,setShowSignOut]=useState(false);
+ useEffect(()=>{if(sync.conflict)setShowConflict(true);},[sync.conflict]);
  const syncedLabel=sync.lastSyncedAt?formatTimeAgo(sync.lastSyncedAt)+" ago":"Not synced yet";
  const doSignOut=async()=>{try{await signOut();setShowSignOut(false);}catch{}};
  return <SafeAreaView style={styles.screen} edges={["top"]}><ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>

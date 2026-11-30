@@ -12,6 +12,7 @@ export default function ResetPasswordSessionTaskScreen() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCompleted, setIsCompleted] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const user = session?.user;
@@ -34,8 +35,8 @@ export default function ResetPasswordSessionTaskScreen() {
         newPassword: password,
         signOutOfOtherSessions: true,
       });
-      // Clerk clears the pending reset-password task after the password update.
-      // Root auth routing then resumes the normal owner-scoped bootstrap.
+      setIsCompleted(true);
+      // Root auth routing resumes the normal owner-scoped bootstrap when the task clears.
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -51,6 +52,16 @@ export default function ResetPasswordSessionTaskScreen() {
     return (
       <View style={styles.root}>
         <Text style={styles.subtitle}>Checking your secure session…</Text>
+      </View>
+    );
+  }
+
+  if (isCompleted) {
+    return (
+      <View style={styles.root}>
+        <Ionicons name="checkmark-circle-outline" size={42} color={colors.gold} />
+        <Text style={styles.title}>Password updated</Text>
+        <Text style={styles.subtitle}>Finishing your secure sign-in…</Text>
       </View>
     );
   }

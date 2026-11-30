@@ -559,6 +559,7 @@ function RootLayoutContent() {
                   <Stack.Screen name="forgot-password" />
                   <Stack.Screen name="reset-password-code" />
                   <Stack.Screen name="reset-password" />
+                  <Stack.Screen name="session-tasks/reset-password" />
                 </Stack.Protected>
                 <Stack.Protected guard={routeAccess.canAccessOnboarding}>
                   <Stack.Screen name="onboarding" />
@@ -610,7 +611,7 @@ if (!publishableKey) {
 
 function RootLayout() {
   return (
-    <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+    <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache} taskUrls={{ "reset-password": "/session-tasks/reset-password" }}>
       <SupabaseProvider>
         <RootLayoutContent />
       </SupabaseProvider>

@@ -94,7 +94,8 @@ export default function SignInScreen() {
     if (!isSignedIn || !user?.id || !pendingAuthProvider) return;
     recordAuthProvider(user.id, pendingAuthProvider);
     setPendingAuthProvider(null);
-  }, [isSignedIn, pendingAuthProvider, user?.id]);
+    router.replace("/(tabs)");
+  }, [isSignedIn, pendingAuthProvider, router, user?.id]);
 
   useEffect(() => {
     if (mode === "sign-in" || mode === "sign-up") {
@@ -105,8 +106,8 @@ export default function SignInScreen() {
     }
   }, [mode]);
 
-  const finishAuthentication = () => {
-    router.replace("/(tabs)");
+  const finishAuthentication = (provider: AuthProvider) => {
+    setPendingAuthProvider(provider);
   };
 
   // Clerk single-session instances reject a second sign-in while a session is
@@ -182,14 +183,13 @@ export default function SignInScreen() {
         return;
       }
 
-      setPendingAuthProvider("email_password");
       const { error: finalizeError } = await signIn.finalize();
       if (finalizeError) {
         setErrorMessage(finalizeError.message);
         return;
       }
 
-      finishAuthentication();
+      finishAuthentication("email_password");
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
     } finally {
@@ -221,14 +221,13 @@ export default function SignInScreen() {
         return;
       }
 
-      setPendingAuthProvider("email_password");
       const { error: finalizeError } = await signUp.finalize();
       if (finalizeError) {
         setErrorMessage(finalizeError.message);
         return;
       }
 
-      finishAuthentication();
+      finishAuthentication("email_password");
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
     } finally {
@@ -320,7 +319,7 @@ export default function SignInScreen() {
         return;
       }
 
-      finishAuthentication();
+      finishAuthentication("email_password");
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
     } finally {
@@ -352,9 +351,8 @@ export default function SignInScreen() {
         return;
       }
 
-      setPendingAuthProvider(strategy === "oauth_google" ? "google" : "discord");
       await setActive({ session: createdSessionId });
-      finishAuthentication();
+      finishAuthentication(strategy === "oauth_google" ? "google" : "discord");
     } catch (error) {
       if (!isOAuthCancellation(error)) {
         setErrorMessage(getErrorMessage(error));

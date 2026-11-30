@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
 import { getPasswordValidationMessage, validatePassword } from "@/services/auth/passwordPolicy";
+import { isCompromisedPasswordError, resolveSignInContinuation } from "@/services/auth/signInContinuation";
 import {
   clearPendingAuthProvider,
   setPendingAuthProvider,
@@ -161,7 +162,7 @@ export default function SignInScreen() {
       });
 
       if (error) {
-        if (error.code === "form_password_compromised") {
+        if (isCompromisedPasswordError(error.code)) {
           router.push({ pathname: "/forgot-password", params: { email: emailAddress.trim() } });
           setNoticeMessage("This password has been identified as compromised. Reset it before signing in again.");
           return;
@@ -170,37 +171,35 @@ export default function SignInScreen() {
         return;
       }
 
-      if (signIn.status === "needs_client_trust" || signIn.status === "needs_second_factor") {
-        const factors = signIn.supportedSecondFactors ?? [];
-        const emailCodeFactor = factors.find((factor) => factor.strategy === "email_code");
-        const totpFactor = factors.find((factor) => factor.strategy === "totp");
-        if (emailCodeFactor) {
+      const continuation = resolveSignInContinuation(
+        signIn.status,
+        signIn.supportedSecondFactors ?? [],
+      );
+
+      if (continuation.kind === "verify_second_factor") {
+        if (continuation.strategy === "email_code") {
           const { error: codeError } = await signIn.mfa.sendEmailCode();
           if (codeError) {
             setErrorMessage(codeError.message);
             return;
           }
-          setSecondFactorStrategy("email_code");
-          setStep("second-factor");
           setNoticeMessage("A verification code was sent to your verified email address.");
-          return;
-        }
-        if (totpFactor) {
-          setSecondFactorStrategy("totp");
-          setStep("second-factor");
+        } else {
           setNoticeMessage("Enter the code from your authenticator app.");
-          return;
         }
-        setErrorMessage("Your account requires a verification method that this version of Clash One does not support. Please contact support.");
+        setSecondFactorStrategy(continuation.strategy);
+        setStep("second-factor");
         return;
       }
-      if (signIn.status === "needs_new_password") {
+
+      if (continuation.kind === "replace_password") {
         router.push({ pathname: "/forgot-password", params: { email: emailAddress.trim() } });
         setNoticeMessage("Your password must be replaced. Follow the recovery steps to set a new password.");
         return;
       }
-      if (signIn.status !== "complete") {
-        setErrorMessage("Clerk requires another authentication step. Please restart sign-in or contact support.");
+
+      if (continuation.kind === "unsupported") {
+        setErrorMessage("Clerk requires another authentication step (" + continuation.status + ") that this version of Clash One does not support. Please contact support.");
         return;
       }
 

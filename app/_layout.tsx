@@ -641,6 +641,9 @@ function RootLayoutContent() {
             >
               <Stack.Protected guard={routeAccess.canAccessSignIn || Boolean(isSignedIn)}>
                 <Stack.Screen name="sign-in" />
+                <Stack.Screen name="forgot-password" />
+                <Stack.Screen name="reset-password-code" />
+                <Stack.Screen name="reset-password" />
               </Stack.Protected>
 
               <Stack.Protected guard={routeAccess.canAccessOnboarding}>

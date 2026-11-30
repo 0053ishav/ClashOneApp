@@ -69,7 +69,7 @@ export default function PrivacyScreen() {
               <Ionicons name="calendar" size={20} color={colors.gold} />
               <View style={styles.infoText}>
                 <Text style={styles.infoLabel}>Last Updated</Text>
-                <Text style={styles.infoValue}>May 2026</Text>
+                <Text style={styles.infoValue}>30 November 2026</Text>
               </View>
             </View>
           </Animated.View>
@@ -81,11 +81,7 @@ export default function PrivacyScreen() {
               <Text style={styles.sectionTitle}>Your Privacy</Text>
             </View>
             <Text style={styles.sectionText}>
-              Clash One is designed to help players track upgrades and builder
-              activity. The app stores most gameplay data locally on your
-              device. Some third-party services such as advertising providers
-              may collect limited technical information in accordance with their
-              own privacy policies.
+              Clash One is an independent companion app published by Strnge Labs. It helps players track Clash of Clans village progression, upgrades, timers, and related planning information. Some information is stored on your device; account and progression data may also be processed by authentication and cloud services when you use account and sync features.
             </Text>
           </View>
 
@@ -100,26 +96,25 @@ export default function PrivacyScreen() {
               <View style={styles.bulletItem}>
                 <View style={styles.bullet} />
                 <Text style={styles.bulletText}>
-                  Clash of Clans player tags you choose to add
+                  Clash of Clans player tags and public player profile information you choose to add
                 </Text>
               </View>
               <View style={styles.bulletItem}>
                 <View style={styles.bullet} />
                 <Text style={styles.bulletText}>
-                  Upgrade tracking and builder information
+                  Village progression, tracked upgrades, builder/research/pet information, and planner data
                 </Text>
               </View>
               <View style={styles.bulletItem}>
                 <View style={styles.bullet} />
                 <Text style={styles.bulletText}>
-                  Notification preferences and reminder settings
+                  Account details such as email address and Clerk user identifier, plus notification preferences and reminder settings
                 </Text>
               </View>
               <View style={styles.bulletItem}>
                 <View style={styles.bullet} />
                 <Text style={styles.bulletText}>
-                  Anonymous analytics and app performance information (if
-                  enabled)
+                  App interaction events, event timestamps, source, selected event properties, crash reports, and diagnostic information
                 </Text>
               </View>
             </View>
@@ -161,9 +156,21 @@ export default function PrivacyScreen() {
               <Text style={styles.sectionTitle}>Data Storage</Text>
             </View>
             <Text style={styles.sectionText}>
-              All your data is stored locally on your device. We don&apos;t use
-              cloud storage or remote servers to store your information. You
-              have full control over your data and can delete it anytime.
+              Some app data is stored locally on your device using on-device storage and SQLite. If you create an account and use cloud features, authentication is handled by Clerk and account/progression data may be stored in Supabase so it can be synchronized. Deleting the app does not automatically delete a cloud account. Use in-app account deletion or the public account deletion request page to request deletion.
+            </Text>
+          </View>
+
+          {/* Third-party services */}
+          <View style={styles.card}>
+            <View style={styles.sectionHeader}>
+              <Ionicons name="cloud-outline" size={20} color={colors.blue} />
+              <Text style={styles.sectionTitle}>Services That Process Data</Text>
+            </View>
+            <Text style={styles.sectionText}>
+              We use service providers to operate the app. Clerk processes account authentication and identity data. Supabase may store account and progression records for cloud synchronization. PostHog processes app usage events and event properties to help us understand product usage. Sentry processes crash and diagnostic reports to help identify failures. Google AdMob serves and measures advertisements. RevenueCat and the app store process purchase and entitlement information. These providers process information under their own terms and privacy policies.
+            </Text>
+            <Text style={styles.sectionText}>
+              Clash One may retrieve public game and player information from the official Clash of Clans API. We do not ask for or receive your Supercell account password, and we do not modify your Clash of Clans account.
             </Text>
           </View>
 
@@ -220,11 +227,7 @@ export default function PrivacyScreen() {
             </View>
 
             <Text style={styles.sectionText}>
-              Clash one may display advertisements provided by Google AdMob.
-              Advertising partners may collect device identifiers, approximate
-              location, and usage information to provide and measure ads. Please
-              review Google&apos;s privacy policy for more information about how
-              advertising data is handled.
+              Clash One may display advertisements through Google AdMob. Depending on your device, consent choices, and ad configuration, Google may process advertising identifiers, device information, approximate location, and ad interaction information. Purchases and entitlements may be managed by RevenueCat and the relevant app store.
             </Text>
           </View>
 
@@ -286,13 +289,13 @@ export default function PrivacyScreen() {
               style={styles.linkButton}
               onPress={() =>
                 Linking.openURL(
-                  "mailto:legal@clashwidget.online?subject=Clash One Support",
+                  "mailto:strngeapps@gmail.com?subject=Clash One Support",
                 )
               }
             >
               <Ionicons name="mail-outline" size={18} color={colors.gold} />
               <Text style={styles.linkButtonText}>
-                legal@clashwidget.online
+                strngeapps@gmail.com
               </Text>
             </Pressable>
           </View>

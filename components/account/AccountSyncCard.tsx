@@ -40,17 +40,18 @@ export function AccountSyncCard({ state, user, syncStatus = "offline", pendingCh
   const isError = syncStatus === "error";
   const name = user?.displayName?.trim() || "Clash One player";
   const initials = name.split(/\s+/).slice(0,2).map((part) => part[0]?.toUpperCase() ?? "").join("");
-  return <Pressable accessibilityRole="button" accessibilityLabel="Open account and sync details" onPress={() => router.push("/sync")} style={({pressed}) => [styles.card, pressed && styles.pressed]}>
-    <View style={styles.identityRow}>
+  return <View style={styles.card}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Open account and sync details" onPress={() => router.push("/sync")} style={styles.identityRow}>
       {user?.avatarUrl ? <Image source={{uri:user.avatarUrl}} style={styles.avatar} contentFit="cover" /> : <View style={styles.avatarFallback}><Text style={styles.initials}>{initials || "C"}</Text></View>}
       <View style={styles.copy}><Text style={styles.title} numberOfLines={1}>{name}</Text><Text style={styles.description} numberOfLines={1}>{user?.email ?? "Account connected"}</Text></View>
-    </View>
+      <Ionicons name="chevron-forward" size={17} color={colors.textSecondary}/>
+    </Pressable>
     <View style={styles.statusRow}>
       <SyncStatusPill status={isExpired ? "session_expired" : syncStatus} pendingChanges={pendingChanges} lastSyncedLabel={lastSyncedAt ? formatTimeAgo(lastSyncedAt) + " ago" : undefined} />
-      {isError ? <Pressable accessibilityRole="button" accessibilityLabel="Retry sync" onPress={(event) => { event.stopPropagation(); onRetry?.(); }} style={styles.retry}><Text style={styles.retryText}>Retry</Text></Pressable> : null}
+      {isError ? <Pressable accessibilityRole="button" accessibilityLabel="Retry sync" onPress={onRetry} style={styles.retry}><Text style={styles.retryText}>Retry</Text></Pressable> : null}
     </View>
-    {isExpired ? <PrimaryButton label="Sign in" onPress={() => router.push("/auth/sign-in")} /> : <View style={styles.actions}><View style={styles.action}><SecondaryButton label={isSyncing || isOffline ? (isSyncing ? "Syncing…" : "Sync now") : "Sync now"} disabled={isSyncing || isOffline} onPress={onSyncNow ?? (() => undefined)} /></View><View style={styles.manage}><Text style={styles.manageText}>Manage</Text><Ionicons name="chevron-forward" size={17} color={colors.textSecondary} /></View></View>}
-  </Pressable>;
+    {isExpired ? <PrimaryButton label="Sign in" onPress={() => router.push("/auth/sign-in")} /> : <View style={styles.actions}><View style={styles.action}><SecondaryButton label={isSyncing ? "Syncing…" : "Sync now"} disabled={isSyncing || isOffline} onPress={onSyncNow ?? (() => undefined)} /></View><Pressable accessibilityRole="button" accessibilityLabel="Manage account and sync" onPress={() => router.push("/sync")} style={styles.manage}><Text style={styles.manageText}>Manage</Text><Ionicons name="chevron-forward" size={17} color={colors.textSecondary} /></Pressable></View>}
+  </View>;
 }
 const createStyles = (colors: HomeColors) => StyleSheet.create({
   card:{marginHorizontal:16,marginBottom:12,padding:16,borderRadius:16,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,gap:14},

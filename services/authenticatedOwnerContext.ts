@@ -12,8 +12,16 @@ let authenticatedOwnerContext: AuthenticatedOwnerContext | null = null;
 export function setAuthenticatedOwnerId(
   ownerId: string,
 ): AuthenticatedOwnerContext {
+  const ownerUserId = toClerkUserId(ownerId);
+
+  // Session refreshes and same-user session replacements do not change the
+  // data owner. Preserve the capability identity until the Clerk user changes.
+  if (authenticatedOwnerContext?.ownerUserId === ownerUserId) {
+    return authenticatedOwnerContext;
+  }
+
   authenticatedOwnerContext = Object.freeze({
-    ownerUserId: toClerkUserId(ownerId),
+    ownerUserId,
     [authenticatedOwnerContextBrand]: true,
   });
   return authenticatedOwnerContext;

@@ -29,6 +29,8 @@ import { setSessionSource, track } from "@/utils/analytics/analytics";
 import { log } from "@/utils/logger";
 import { resolveAuthRouteAccess } from "@/services/auth/authRoutePolicy";
 import {
+  assertAuthenticatedOwnerContext,
+  captureAuthenticatedOwnerContext,
   clearAuthenticatedOwnerContext,
   clearAuthenticatedOwnerId,
   setAuthenticatedOwnerId,
@@ -113,7 +115,7 @@ function RootLayoutContent() {
   const colors = useHomeColors();
   const { isLoaded: isAuthLoaded, isSignedIn, userId } = useAuth();
   const { isLoaded: isSessionLoaded, session } = useSession();
-  const sessionId = session?.id ?? null;
+  const hasActiveSession = Boolean(session);
   const colorScheme = useThemeStore((state) => state.colorScheme);
   const styles = useMemo(() => createStyles(colors), [colors]);
   const loadActiveAccount = useAccountStore((s) => s.loadActiveAccount);
@@ -131,7 +133,7 @@ function RootLayoutContent() {
       return;
     }
 
-    if (!isSignedIn || !userId || !sessionId) {
+    if (!isSignedIn || !userId || !hasActiveSession) {
       clearAuthenticatedOwnerId();
       useAccountStore.getState().resetForOwner(null);
       void Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
@@ -149,7 +151,7 @@ function RootLayoutContent() {
     const ownerContext = setAuthenticatedOwnerId(userId);
     useAccountStore.getState().resetForOwner(userId);
     return () => clearAuthenticatedOwnerContext(ownerContext);
-  }, [isAuthLoaded, isSessionLoaded, isSignedIn, userId, sessionId]);
+  }, [isAuthLoaded, isSessionLoaded, isSignedIn, userId, hasActiveSession]);
 
   const [bootStage, setBootStage] = useState(BootStage.Initializing);
   const [bootError, setBootError] = useState<BootError | null>(null);
@@ -250,19 +252,23 @@ function RootLayoutContent() {
     };
   }
 
-  const runCriticalBoot = useCallback(async () => {
+  const runCriticalBoot = useCallback(async (ownerContext: ReturnType<typeof captureAuthenticatedOwnerContext>) => {
     try {
+      assertAuthenticatedOwnerContext(ownerContext);
       setBootStage(BootStage.Database);
 
       await initDatabase();
+      assertAuthenticatedOwnerContext(ownerContext);
     } catch (e) {
       throw createBootError(BootErrorCode.DATABASE_INIT, BootStage.Database, e);
     }
 
     try {
+      assertAuthenticatedOwnerContext(ownerContext);
       setBootStage(BootStage.LoadingAccounts);
 
       await loadAccounts();
+      assertAuthenticatedOwnerContext(ownerContext);
     } catch (e) {
       throw createBootError(
         BootErrorCode.LOAD_ACCOUNTS,
@@ -272,8 +278,10 @@ function RootLayoutContent() {
     }
 
     try {
+      assertAuthenticatedOwnerContext(ownerContext);
       setBootStage(BootStage.LoadingActiveAccount);
       await loadActiveAccount();
+      assertAuthenticatedOwnerContext(ownerContext);
     } catch (e) {
       throw createBootError(
         BootErrorCode.LOAD_ACTIVE_ACCOUNT,
@@ -322,24 +330,37 @@ function RootLayoutContent() {
     ]);
   }, [loadLastSync]);
 
-  const bootstrapInFlightRef = useRef<Promise<void> | null>(null);
+  const bootstrapInFlightRef = useRef<{
+    ownerUserId: string;
+    promise: Promise<void>;
+  } | null>(null);
 
-  const runBootstrap = useCallback((): Promise<void> => {
-    if (bootstrapInFlightRef.current) {
-      return bootstrapInFlightRef.current;
+  const runBootstrap = useCallback((ownerContext: ReturnType<typeof captureAuthenticatedOwnerContext>): Promise<void> => {
+    const inFlight = bootstrapInFlightRef.current;
+    if (inFlight?.ownerUserId === ownerContext.ownerUserId) {
+      return inFlight.promise;
     }
 
     const pending = (async () => {
       try {
         setBootError(null);
 
-        await runCriticalBoot();
+        await runCriticalBoot(ownerContext);
+        assertAuthenticatedOwnerContext(ownerContext);
 
         setBootStage(BootStage.Ready);
 
         // Don't block UI
         void runBackgroundBoot();
       } catch (err) {
+        // A different Clerk owner may have become active while this bootstrap
+        // was awaiting SQLite. Its bootstrap owns the UI now; discard this run.
+        try {
+          assertAuthenticatedOwnerContext(ownerContext);
+        } catch {
+          return;
+        }
+
         const boot =
           err && typeof err === "object" && "code" in err && "stage" in err
             ? (err as BootError)
@@ -365,10 +386,13 @@ function RootLayoutContent() {
       }
     })();
 
-    bootstrapInFlightRef.current = pending;
+    bootstrapInFlightRef.current = {
+      ownerUserId: ownerContext.ownerUserId,
+      promise: pending,
+    };
 
     const clearInFlight = () => {
-      if (bootstrapInFlightRef.current === pending) {
+      if (bootstrapInFlightRef.current?.promise === pending) {
         bootstrapInFlightRef.current = null;
       }
     };
@@ -378,13 +402,16 @@ function RootLayoutContent() {
   }, [runCriticalBoot, runBackgroundBoot]);
 
   useEffect(() => {
-    if (!isAuthLoaded || !isSignedIn || !complete) {
+    if (!isAuthLoaded || !isSessionLoaded || !isSignedIn || !userId || !hasActiveSession || !complete) {
       setBootStage(BootStage.Ready);
       return;
     }
 
-    void runBootstrap();
-  }, [complete, isAuthLoaded, isSignedIn, runBootstrap]);
+    const ownerContext = captureAuthenticatedOwnerContext();
+    if (ownerContext.ownerUserId !== userId) return;
+
+    void runBootstrap(ownerContext);
+  }, [complete, hasActiveSession, isAuthLoaded, isSessionLoaded, isSignedIn, userId, runBootstrap]);
 
   const {
     updateModalVisible,

@@ -41,10 +41,13 @@ function readProviderMap(): AuthProviderMap {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
 
-    return Object.fromEntries(
-      Object.entries(parsed as Record<string, unknown>)
-        .filter(([userId, provider]) => userId.trim().length > 0 && isAuthProvider(provider)),
-    );
+    const providers: AuthProviderMap = {};
+    for (const [userId, provider] of Object.entries(parsed as Record<string, unknown>)) {
+      if (userId.trim().length > 0 && isAuthProvider(provider)) {
+        providers[userId] = provider;
+      }
+    }
+    return providers;
   } catch {
     return {};
   }

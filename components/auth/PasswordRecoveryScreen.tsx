@@ -2,6 +2,7 @@ import { useSignIn } from "@clerk/expo";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
+import { getPasswordValidationMessage, validatePassword } from "@/services/auth/passwordPolicy";
 import {
   clearPendingAuthProvider,
   setPendingAuthProvider,
@@ -83,8 +84,10 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
         return;
       }
 
-      if (password.length < 8) {
-        setError("Your new password must contain at least 8 characters.");
+      const passwordValidation = validatePassword(password);
+      const passwordValidationMessage = getPasswordValidationMessage(passwordValidation);
+      if (passwordValidationMessage) {
+        setError(passwordValidationMessage);
         return;
       }
       const { error: passwordError } = await signIn.resetPasswordEmailCode.submitPassword({ password });
@@ -189,19 +192,19 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
                   <Text style={styles.label}>New password</Text>
                   <View style={styles.inputShell}>
                     <Ionicons name="lock-closed-outline" size={18} color={palette.muted} />
-                    <TextInput value={password} onChangeText={setPassword} placeholder="At least 8 characters" placeholderTextColor={palette.muted} secureTextEntry={!showPassword} autoComplete="new-password" autoCapitalize="none" editable={!isSubmitting} style={styles.input} />
+                    <TextInput value={password} onChangeText={setPassword} placeholder="15–72 characters" placeholderTextColor={palette.muted} secureTextEntry={!showPassword} autoComplete="new-password" autoCapitalize="none" editable={!isSubmitting} style={styles.input} />
                     <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword((visible) => !visible)} hitSlop={10}>
                       <Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={19} color={palette.muted} />
                     </Pressable>
                   </View>
-                  <Text style={styles.helper}>Use at least 8 characters.</Text>
+                  <Text style={styles.helper}>Use 15–72 characters. Avoid passwords you have used elsewhere.</Text>
                 </>
               )}
 
               {error ? <View style={styles.errorBox}><Ionicons name="alert-circle-outline" size={17} color={palette.danger} /><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text></View> : null}
               {notice ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle-outline" size={17} color={palette.success} /><Text style={styles.noticeText}>{notice}</Text></View> : null}
 
-              <Pressable accessibilityRole="button" disabled={isSubmitting || (step === "email" ? !email.trim() : step === "code" ? !code.trim() : password.length < 8)} onPress={() => void submit()} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, (isSubmitting || (step === "email" ? !email.trim() : step === "code" ? !code.trim() : password.length < 8)) && styles.disabled]}>
+              <Pressable accessibilityRole="button" disabled={isSubmitting || (step === "email" ? !email.trim() : step === "code" ? !code.trim() : !validatePassword(password).valid)} onPress={() => void submit()} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, (isSubmitting || (step === "email" ? !email.trim() : step === "code" ? !code.trim() : !validatePassword(password).valid)) && styles.disabled]}>
                 {isSubmitting ? <ActivityIndicator color={palette.navy} /> : <><Text style={styles.primaryText}>{step === "email" ? "Send reset code" : step === "code" ? "Verify code" : "Update password"}</Text><Ionicons name="arrow-forward" size={18} color={palette.navy} /></>}
               </Pressable>
               <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={() => router.replace("/sign-in?mode=sign-in")} style={styles.backButton}>

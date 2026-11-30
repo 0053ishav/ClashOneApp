@@ -23,7 +23,9 @@ export function track(event: string, props?: Record<string, any>) {
     ...props,
   };
 
-  console.log("📊", payload);
+  if (__DEV__) {
+    console.debug("[analytics] event captured:", event);
+  }
 
   // later: send to analytics service
   posthog.capture(event, payload);

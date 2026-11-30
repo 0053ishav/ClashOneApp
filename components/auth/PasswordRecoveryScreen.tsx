@@ -1,7 +1,8 @@
 import { useSignIn } from "@clerk/expo";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getPasswordValidationMessage, validatePassword } from "@/services/auth/passwordPolicy";
 import {
   clearPendingAuthProvider,
   setPendingAuthProvider,
@@ -45,7 +46,14 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(step === "code" ? "If an account exists for this email, a reset code will be sent. Check your inbox." : null);
+  const [resendCooldown, setResendCooldown] = useState(step === "code" ? 30 : 0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timeout = setTimeout(() => setResendCooldown((remaining) => Math.max(0, remaining - 1)), 1000);
+    return () => clearTimeout(timeout);
+  }, [resendCooldown]);
 
   const submit = async () => {
     if (!signIn || isSubmitting) return;
@@ -60,15 +68,12 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
           return;
         }
         const { error: createError } = await signIn.create({ identifier });
-        if (createError) {
-          setError(createError.message);
-          return;
+        if (!createError) {
+          await signIn.resetPasswordEmailCode.sendCode();
         }
-        const { error: sendError } = await signIn.resetPasswordEmailCode.sendCode();
-        if (sendError) {
-          setError(sendError.message);
-          return;
-        }
+        // Keep the response identical whether the address exists or not.
+        setResendCooldown(30);
+        setNotice("If an account exists for this email, a reset code will be sent. Check your inbox.");
         router.push({ pathname: "/reset-password-code", params: { email: identifier } });
         return;
       }
@@ -76,15 +81,17 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
       if (step === "code") {
         const { error: verifyError } = await signIn.resetPasswordEmailCode.verifyCode({ code: code.trim() });
         if (verifyError) {
-          setError(verifyError.message);
+          setError("That code could not be verified. Check it and try again.");
           return;
         }
         router.push({ pathname: "/reset-password", params: { email: email.trim() } });
         return;
       }
 
-      if (password.length < 8) {
-        setError("Your new password must contain at least 8 characters.");
+      const passwordValidation = validatePassword(password);
+      const passwordValidationMessage = getPasswordValidationMessage(passwordValidation);
+      if (passwordValidationMessage) {
+        setError(passwordValidationMessage);
         return;
       }
       const { error: passwordError } = await signIn.resetPasswordEmailCode.submitPassword({ password });
@@ -112,16 +119,16 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
   };
 
   const resendCode = async () => {
-    if (!signIn || isSubmitting) return;
+    if (!signIn || isSubmitting || resendCooldown > 0) return;
     setError(null);
     setNotice(null);
     setIsSubmitting(true);
     try {
-      const { error: resendError } = await signIn.resetPasswordEmailCode.sendCode();
-      if (resendError) setError(resendError.message);
-      else setNotice("A new password reset code has been sent.");
-    } catch (caught) {
-      setError(getErrorMessage(caught));
+      await signIn.resetPasswordEmailCode.sendCode();
+      setResendCooldown(30);
+      setNotice("If the account can receive a reset code, a new code has been sent.");
+    } catch {
+      setError("We couldn’t send another code right now. Please wait and try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -180,8 +187,8 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
                     <Ionicons name="keypad-outline" size={18} color={palette.muted} />
                     <TextInput value={code} onChangeText={setCode} placeholder="Enter your code" placeholderTextColor={palette.muted} keyboardType="number-pad" autoComplete="one-time-code" autoFocus editable={!isSubmitting} style={styles.input} />
                   </View>
-                  <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={() => void resendCode()} style={styles.textAction}>
-                    <Text style={styles.textActionLabel}>Resend code</Text>
+                  <Pressable accessibilityRole="button" disabled={isSubmitting || resendCooldown > 0} onPress={() => void resendCode()} style={styles.textAction}>
+                    <Text style={styles.textActionLabel}>{resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : "Resend code"}</Text>
                   </Pressable>
                 </>
               ) : (
@@ -189,19 +196,19 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
                   <Text style={styles.label}>New password</Text>
                   <View style={styles.inputShell}>
                     <Ionicons name="lock-closed-outline" size={18} color={palette.muted} />
-                    <TextInput value={password} onChangeText={setPassword} placeholder="At least 8 characters" placeholderTextColor={palette.muted} secureTextEntry={!showPassword} autoComplete="new-password" autoCapitalize="none" editable={!isSubmitting} style={styles.input} />
+                    <TextInput maxLength={72} value={password} onChangeText={setPassword} placeholder="15–72 characters" placeholderTextColor={palette.muted} secureTextEntry={!showPassword} autoComplete="new-password" autoCapitalize="none" editable={!isSubmitting} style={styles.input} />
                     <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword((visible) => !visible)} hitSlop={10}>
                       <Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={19} color={palette.muted} />
                     </Pressable>
                   </View>
-                  <Text style={styles.helper}>Use at least 8 characters.</Text>
+                  <Text style={styles.helper}>Use 15–72 characters. Avoid passwords you have used elsewhere.</Text>
                 </>
               )}
 
               {error ? <View style={styles.errorBox}><Ionicons name="alert-circle-outline" size={17} color={palette.danger} /><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text></View> : null}
               {notice ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle-outline" size={17} color={palette.success} /><Text style={styles.noticeText}>{notice}</Text></View> : null}
 
-              <Pressable accessibilityRole="button" disabled={isSubmitting || (step === "email" ? !email.trim() : step === "code" ? !code.trim() : password.length < 8)} onPress={() => void submit()} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, (isSubmitting || (step === "email" ? !email.trim() : step === "code" ? !code.trim() : password.length < 8)) && styles.disabled]}>
+              <Pressable accessibilityRole="button" disabled={isSubmitting || (step === "email" ? !email.trim() : step === "code" ? !code.trim() : !validatePassword(password).valid)} onPress={() => void submit()} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, (isSubmitting || (step === "email" ? !email.trim() : step === "code" ? !code.trim() : !validatePassword(password).valid)) && styles.disabled]}>
                 {isSubmitting ? <ActivityIndicator color={palette.navy} /> : <><Text style={styles.primaryText}>{step === "email" ? "Send reset code" : step === "code" ? "Verify code" : "Update password"}</Text><Ionicons name="arrow-forward" size={18} color={palette.navy} /></>}
               </Pressable>
               <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={() => router.replace("/sign-in?mode=sign-in")} style={styles.backButton}>

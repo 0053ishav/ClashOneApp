@@ -1235,6 +1235,20 @@ export default function SettingsScreen() {
             onPress={() => router.push("/privacy")}
           />
           <Row
+            icon="document-text-outline"
+            iconColor="#94a3b8"
+            title="Terms of Service"
+            chevron
+            onPress={() => router.push("/terms")}
+          />
+          <Row
+            icon="trash-outline"
+            iconColor="#94a3b8"
+            title="Request account deletion"
+            chevron
+            onPress={() => router.push("/delete-account")}
+          />
+          <Row
             icon="open-outline"
             iconColor="#94a3b8"
             title="Supercell fan content policy"

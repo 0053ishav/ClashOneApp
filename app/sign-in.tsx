@@ -4,6 +4,8 @@ import * as AuthSession from "expo-auth-session";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
+import { getPasswordValidationMessage, validatePassword } from "@/services/auth/passwordPolicy";
+import { isCompromisedPasswordError, resolveSignInContinuation } from "@/services/auth/signInContinuation";
 import {
   clearPendingAuthProvider,
   setPendingAuthProvider,
@@ -12,6 +14,7 @@ import {
   ActivityIndicator,
   ImageBackground,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -25,13 +28,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 WebBrowser.maybeCompleteAuthSession();
 
 const AUTH_BACKGROUND_IMAGE = require("@/assets/images/auth-background.png");
+const TERMS_URL = "https://clashwidget.online/terms";
+const PRIVACY_URL = "https://clashwidget.online/privacy";
 
 type AuthMode = "sign-in" | "sign-up";
 type AuthStep =
   | "credentials"
   | "verification"
-  | "reset-code"
-  | "reset-password";
+  | "second-factor"
+  | "compromised-code";
 
 type SocialStrategy = "oauth_google" | "oauth_discord";
 
@@ -74,13 +79,22 @@ export default function SignInScreen() {
   const [emailAddress, setEmailAddress] = useState("");
   const [password, setPassword] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
-  const [resetCode, setResetCode] = useState("");
-  const [newPassword, setNewPassword] = useState("");
+  const [secondFactorStrategy, setSecondFactorStrategy] = useState<"email_code" | "totp" | null>(null);
+  const [legalAccepted, setLegalAccepted] = useState(false);
+  const [verificationResendCooldown, setVerificationResendCooldown] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
-  const [showNewPassword, setShowNewPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (verificationResendCooldown <= 0) return;
+    const timeout = setTimeout(
+      () => setVerificationResendCooldown((remaining) => Math.max(0, remaining - 1)),
+      1000,
+    );
+    return () => clearTimeout(timeout);
+  }, [verificationResendCooldown]);
 
   useEffect(() => {
     if (mode === "sign-in" || mode === "sign-up") {
@@ -96,12 +110,22 @@ export default function SignInScreen() {
 
     setErrorMessage(null);
     setNoticeMessage(null);
+    const validationMessage = getPasswordValidationMessage(validatePassword(password));
+    if (validationMessage) {
+      setErrorMessage(validationMessage);
+      return;
+    }
     setIsSubmitting(true);
 
     try {
+      if (!legalAccepted) {
+        setErrorMessage("Please accept the Terms of Service and Privacy Policy to create an account.");
+        return;
+      }
       const { error } = await signUp.password({
         emailAddress: emailAddress.trim(),
         password,
+        legalAccepted: true,
       });
 
       if (error) {
@@ -111,6 +135,7 @@ export default function SignInScreen() {
 
       const { error: verificationError } =
         await signUp.verifications.sendEmailCode();
+      setVerificationResendCooldown(30);
 
       if (verificationError) {
         setErrorMessage(verificationError.message);
@@ -141,16 +166,46 @@ export default function SignInScreen() {
       });
 
       if (error) {
+        if (isCompromisedPasswordError(error.code)) {
+          const { error: codeError } = await signIn.emailCode.sendCode();
+          if (codeError) {
+            setErrorMessage("Your password is compromised. We could not send an email sign-in code. Try again later or contact support.");
+            return;
+          }
+          setVerificationCode("");
+          setVerificationResendCooldown(30);
+          setStep("compromised-code");
+          setNoticeMessage("Your password is compromised. Verify your email to continue, then Clerk will require you to set a new password.");
+          return;
+        }
         setErrorMessage(error.message);
         return;
       }
 
-      if (signIn.status !== "complete") {
-        setErrorMessage(
-          signIn.status === "needs_second_factor"
-            ? "This account requires an additional verification step. Use the verification option sent by Clerk or contact support."
-            : "Clerk requires another authentication step that is not available in this flow yet.",
-        );
+      const continuation = resolveSignInContinuation(
+        signIn.status,
+        signIn.supportedSecondFactors ?? [],
+      );
+
+      if (continuation.kind === "verify_second_factor") {
+        if (continuation.strategy === "email_code") {
+          const { error: codeError } = await signIn.mfa.sendEmailCode();
+          if (codeError) {
+            setErrorMessage(codeError.message);
+            return;
+          }
+          setVerificationResendCooldown(30);
+          setNoticeMessage("A verification code was sent to your verified email address.");
+        } else {
+          setNoticeMessage("Enter the code from your authenticator app.");
+        }
+        setSecondFactorStrategy(continuation.strategy);
+        setStep("second-factor");
+        return;
+      }
+
+      if (continuation.kind === "unsupported") {
+        setErrorMessage("Clerk requires another authentication step (" + continuation.status + ") that this version of Clash One does not support. Please contact support.");
         return;
       }
 
@@ -165,6 +220,147 @@ export default function SignInScreen() {
     } catch (error) {
       clearPendingAuthProvider();
       setErrorMessage(getErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleResendCompromisedCode = async () => {
+    if (!signIn || isSubmitting || verificationResendCooldown > 0) return;
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setIsSubmitting(true);
+    try {
+      const { error } = await signIn.emailCode.sendCode();
+      if (error) {
+        setErrorMessage("We couldn’t send another sign-in code right now. Please wait and try again.");
+        return;
+      }
+      setVerificationResendCooldown(30);
+      setNoticeMessage("A new sign-in code has been sent.");
+    } catch {
+      setErrorMessage("We couldn’t send another sign-in code right now. Please wait and try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleResendSecondFactorCode = async () => {
+    if (!signIn || isSubmitting || verificationResendCooldown > 0) return;
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setIsSubmitting(true);
+    try {
+      const { error } = await signIn.mfa.sendEmailCode();
+      if (error) {
+        setErrorMessage("We couldn’t send another verification code right now. Please wait and try again.");
+        return;
+      }
+      setVerificationResendCooldown(30);
+      setNoticeMessage("A new verification code has been sent.");
+    } catch {
+      setErrorMessage("We couldn’t send another verification code right now. Please wait and try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleVerifyCompromisedCode = async () => {
+    if (!signIn || isSubmitting) return;
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setIsSubmitting(true);
+    try {
+      const { error } = await signIn.emailCode.verifyCode({ code: verificationCode.trim() });
+      if (error) {
+        setErrorMessage("That code could not be verified. Check it and try again.");
+        return;
+      }
+      const continuation = resolveSignInContinuation(
+        signIn.status,
+        signIn.supportedSecondFactors ?? [],
+      );
+      if (continuation.kind === "verify_second_factor") {
+        if (continuation.strategy === "email_code") {
+          const { error: factorError } = await signIn.mfa.sendEmailCode();
+          if (factorError) {
+            setErrorMessage(factorError.message);
+            return;
+          }
+          setVerificationResendCooldown(30);
+          setNoticeMessage("A verification code was sent to your verified email address.");
+        } else {
+          setNoticeMessage("Enter the code from your authenticator app.");
+        }
+        setSecondFactorStrategy(continuation.strategy);
+        setStep("second-factor");
+        return;
+      }
+      if (continuation.kind !== "complete") {
+        setErrorMessage("Email verification is not complete yet. Check the code and try again.");
+        return;
+      }
+      setPendingAuthProvider("email_password");
+      const { error: finalizeError } = await signIn.finalize();
+      if (finalizeError) {
+        clearPendingAuthProvider();
+        setErrorMessage(finalizeError.message);
+      }
+      // Clerk's reset-password session task is routed by ClerkProvider.taskUrls.
+    } catch (error) {
+      clearPendingAuthProvider();
+      setErrorMessage(getErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleVerifySecondFactor = async () => {
+    if (!signIn || !secondFactorStrategy || isSubmitting) return;
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setIsSubmitting(true);
+    try {
+      const result = secondFactorStrategy === "email_code"
+        ? await signIn.mfa.verifyEmailCode({ code: verificationCode.trim() })
+        : await signIn.mfa.verifyTOTP({ code: verificationCode.trim() });
+      if (result.error) {
+        setErrorMessage(result.error.message);
+        return;
+      }
+      if (signIn.status !== "complete") {
+        setErrorMessage("Verification is not complete yet. Check the code and try again.");
+        return;
+      }
+      setPendingAuthProvider("email_password");
+      const { error: finalizeError } = await signIn.finalize();
+      if (finalizeError) {
+        clearPendingAuthProvider();
+        setErrorMessage(finalizeError.message);
+      }
+    } catch (error) {
+      clearPendingAuthProvider();
+      setErrorMessage(getErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleResendVerificationCode = async () => {
+    if (!signUp || isSubmitting || verificationResendCooldown > 0) return;
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setIsSubmitting(true);
+    try {
+      const { error } = await signUp.verifications.sendEmailCode();
+      if (error) {
+        setErrorMessage("We couldn’t send another code right now. Please wait and try again.");
+        return;
+      }
+      setVerificationResendCooldown(30);
+      setNoticeMessage("A new verification code has been sent.");
+    } catch {
+      setErrorMessage("We couldn’t send another code right now. Please wait and try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -210,99 +406,6 @@ export default function SignInScreen() {
     }
   };
 
-  const handleSendResetCode = async () => {
-    if (!signIn || isSubmitting || !emailAddress.trim()) return;
-
-    setErrorMessage(null);
-    setNoticeMessage(null);
-    setIsSubmitting(true);
-
-    try {
-      const { error: createError } = await signIn.create({
-        identifier: emailAddress.trim(),
-      });
-      if (createError) {
-        setErrorMessage(createError.message);
-        return;
-      }
-
-      const { error } = await signIn.resetPasswordEmailCode.sendCode();
-      if (error) {
-        setErrorMessage(error.message);
-        return;
-      }
-
-      setStep("reset-code");
-      setNoticeMessage("A password reset code has been sent to your email.");
-    } catch (error) {
-      setErrorMessage(getErrorMessage(error));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleVerifyResetCode = async () => {
-    if (!signIn || isSubmitting) return;
-
-    setErrorMessage(null);
-    setNoticeMessage(null);
-    setIsSubmitting(true);
-
-    try {
-      const { error } = await signIn.resetPasswordEmailCode.verifyCode({
-        code: resetCode.trim(),
-      });
-      if (error) {
-        setErrorMessage(error.message);
-        return;
-      }
-
-      setStep("reset-password");
-      setNoticeMessage("Create a new password for your account.");
-    } catch (error) {
-      setErrorMessage(getErrorMessage(error));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleSaveNewPassword = async () => {
-    if (!signIn || isSubmitting) return;
-
-    setErrorMessage(null);
-    setNoticeMessage(null);
-    setIsSubmitting(true);
-
-    try {
-      const { error } = await signIn.resetPasswordEmailCode.submitPassword({
-        password: newPassword,
-      });
-      if (error) {
-        setErrorMessage(error.message);
-        return;
-      }
-
-      if (signIn.status !== "complete") {
-        setErrorMessage("Your password was not updated. Please try again.");
-        return;
-      }
-
-      setPendingAuthProvider("email_password");
-      const { error: finalizeError } = await signIn.finalize();
-      if (finalizeError) {
-        clearPendingAuthProvider();
-        setErrorMessage(finalizeError.message);
-        return;
-      }
-
-    } catch (error) {
-      clearPendingAuthProvider();
-      setErrorMessage(getErrorMessage(error));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
   const handleSocialSignIn = async (strategy: SocialStrategy) => {
     if (isSubmitting) return;
 
@@ -311,13 +414,33 @@ export default function SignInScreen() {
     setIsSubmitting(true);
 
     try {
-      const { createdSessionId, setActive } = await startSSOFlow({
+      if (!legalAccepted) {
+        setErrorMessage("Please accept the Terms of Service and Privacy Policy before continuing with Google or Discord.");
+        return;
+      }
+
+      const { createdSessionId, setActive, signUp: oauthSignUp } = await startSSOFlow({
         strategy,
         redirectUrl: AuthSession.makeRedirectUri({
           scheme: "clashone",
           path: "sign-in",
         }),
       });
+
+      if (oauthSignUp?.status === "missing_requirements" && oauthSignUp.missingFields.includes("legal_accepted")) {
+        const updatedOAuthSignUp = await oauthSignUp.update({ legalAccepted: true });
+        if (
+          updatedOAuthSignUp.status === "complete" &&
+          updatedOAuthSignUp.createdSessionId &&
+          setActive
+        ) {
+          setPendingAuthProvider(strategy === "oauth_google" ? "google" : "discord");
+          await setActive({ session: updatedOAuthSignUp.createdSessionId });
+          return;
+        }
+        setErrorMessage("Your account still has required sign-up information missing. Please contact support.");
+        return;
+      }
 
       if (!createdSessionId || !setActive) {
         setErrorMessage(
@@ -342,16 +465,12 @@ export default function SignInScreen() {
     setAuthMode(nextMode);
     setStep("credentials");
     setVerificationCode("");
-    setResetCode("");
-    setNewPassword("");
     setErrorMessage(null);
     setNoticeMessage(null);
   };
 
   const goBackToCredentials = () => {
     setStep("credentials");
-    setResetCode("");
-    setNewPassword("");
     setVerificationCode("");
     setErrorMessage(null);
     setNoticeMessage(null);
@@ -359,13 +478,13 @@ export default function SignInScreen() {
   };
 
   const submitLabel =
-    step === "verification"
+    step === "compromised-code"
+      ? "Verify and continue"
+      : step === "second-factor"
+      ? "Verify sign-in"
+      : step === "verification"
       ? "Verify email"
-      : step === "reset-code"
-        ? "Verify code"
-        : step === "reset-password"
-          ? "Update password"
-          : authMode === "sign-in"
+      : authMode === "sign-in"
             ? "Sign in"
             : "Create account";
 
@@ -374,22 +493,18 @@ export default function SignInScreen() {
     (step === "credentials"
       ? !emailAddress.trim() ||
         !password ||
-        (authMode === "sign-up" && password.length < 8)
+        (authMode === "sign-up" && (!validatePassword(password).valid || !legalAccepted))
       : step === "verification"
         ? !verificationCode.trim()
-        : step === "reset-code"
-          ? !resetCode.trim()
-          : newPassword.length < 8);
+        : !verificationCode.trim());
 
   const handleSubmit = () => {
+    if (step === "compromised-code") return void handleVerifyCompromisedCode();
+    if (step === "second-factor") return void handleVerifySecondFactor();
     if (step === "verification") return void handleVerifyEmail();
-    if (step === "reset-code") return void handleVerifyResetCode();
-    if (step === "reset-password") return void handleSaveNewPassword();
     if (authMode === "sign-in") return void handleSignIn();
     return void handleCreateAccount();
   };
-
-  const isRecoveryFlow = step === "reset-code" || step === "reset-password";
 
   return (
     <View style={styles.screen}>
@@ -429,33 +544,35 @@ export default function SignInScreen() {
             <View style={styles.authCard}>
               <View style={styles.cardTopLine} />
               <Text style={styles.eyebrow}>
-                {step === "verification"
+                {step === "compromised-code"
+                  ? "PASSWORD SECURITY CHECK"
+                  : step === "second-factor"
+                  ? "VERIFY YOUR IDENTITY"
+                  : step === "verification"
                   ? "SECURE YOUR ACCOUNT"
-                  : isRecoveryFlow
-                    ? "ACCOUNT RECOVERY"
-                    : authMode === "sign-up"
+                  : authMode === "sign-up"
                       ? "JOIN THE CLAN"
                       : "WELCOME BACK"}
               </Text>
               <Text style={styles.title}>
-                {step === "verification"
+                {step === "compromised-code"
                   ? "Verify your email"
-                  : step === "reset-code"
-                    ? "Check your email"
-                    : step === "reset-password"
-                      ? "Create a new password"
-                      : authMode === "sign-up"
+                  : step === "second-factor"
+                  ? "Verify it’s you"
+                  : step === "verification"
+                  ? "Verify your email"
+                  : authMode === "sign-up"
                         ? "Create your account"
                         : "Good to see you"}
               </Text>
               <Text style={styles.subtitle}>
-                {step === "verification"
+                {step === "compromised-code"
+                  ? `Enter the sign-in code sent to ${emailAddress.trim()}.`
+                  : step === "second-factor"
+                  ? secondFactorStrategy === "totp" ? "Enter the six-digit code from your authenticator app." : `Enter the verification code sent to ${emailAddress.trim()}.`
+                  : step === "verification"
                   ? `Enter the verification code sent to ${emailAddress.trim()}.`
-                  : step === "reset-code"
-                    ? `We sent a password reset code to ${emailAddress.trim()}.`
-                    : step === "reset-password"
-                      ? "Choose a strong password you have not used before."
-                      : authMode === "sign-up"
+                  : authMode === "sign-up"
                         ? "Track every upgrade, plan your progression, and keep your villages in sync."
                         : "Sign in to pick up right where your village left off."}
               </Text>
@@ -482,6 +599,21 @@ export default function SignInScreen() {
                       </View>
                     </View>
                   )}
+
+                  <View style={styles.legalConsentRow}>
+                    <Pressable
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: legalAccepted }}
+                      accessibilityLabel="Accept Terms of Service and Privacy Policy"
+                      onPress={() => setLegalAccepted((accepted) => !accepted)}
+                      hitSlop={8}
+                    >
+                      <Ionicons name={legalAccepted ? "checkbox" : "square-outline"} size={20} color={legalAccepted ? colors.gold : colors.muted} />
+                    </Pressable>
+                    <Text style={styles.legalConsentText}>
+                      I agree to the <Text onPress={() => void Linking.openURL(TERMS_URL).catch(() => router.push("/terms"))} style={styles.legalConsentLink}>Terms of Service</Text> and <Text onPress={() => void Linking.openURL(PRIVACY_URL).catch(() => router.push("/privacy"))} style={styles.legalConsentLink}>Privacy Policy</Text>.
+                    </Text>
+                  </View>
 
                   <Text style={styles.label}>Email address</Text>
                   <View style={styles.inputShell}>
@@ -542,11 +674,12 @@ export default function SignInScreen() {
                       placeholder={
                         authMode === "sign-in"
                           ? "Enter your password"
-                          : "At least 8 characters"
+                          : "15–72 characters"
                       }
                       placeholderTextColor={colors.muted}
                       returnKeyType="done"
                       secureTextEntry={!showPassword}
+                      maxLength={72}
                       style={styles.input}
                       value={password}
                     />
@@ -568,13 +701,13 @@ export default function SignInScreen() {
                   </View>
                   {authMode === "sign-up" && (
                     <Text style={styles.helperText}>
-                      Use at least 8 characters.
+                      Use 15–72 characters.
                     </Text>
                   )}
                 </>
-              ) : step === "verification" || step === "reset-code" ? (
+              ) : step === "verification" || step === "second-factor" || step === "compromised-code" ? (
                 <>
-                  <Text style={styles.label}>Email verification code</Text>
+                  <Text style={styles.label}>{step === "second-factor" && secondFactorStrategy === "totp" ? "Authenticator code" : "Verification code"}</Text>
                   <View style={styles.inputShell}>
                     <Ionicons
                       name="keypad-outline"
@@ -587,18 +720,28 @@ export default function SignInScreen() {
                       editable={!isSubmitting}
                       keyboardType="number-pad"
                       onChangeText={
-                        step === "verification"
-                          ? setVerificationCode
-                          : setResetCode
+                        setVerificationCode
                       }
                       placeholder="Enter 6-digit code"
                       placeholderTextColor={colors.muted}
                       style={styles.input}
-                      value={
-                        step === "verification" ? verificationCode : resetCode
-                      }
+                      value={verificationCode}
                     />
                   </View>
+                  {step === "verification" || step === "compromised-code" || (step === "second-factor" && secondFactorStrategy === "email_code") ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={isSubmitting || verificationResendCooldown > 0}
+                      onPress={() => void (step === "compromised-code" ? handleResendCompromisedCode() : step === "second-factor" ? handleResendSecondFactorCode() : handleResendVerificationCode())}
+                      style={styles.inlineBackButton}
+                    >
+                      <Text style={styles.inlineBackText}>
+                        {verificationResendCooldown > 0
+                          ? "Resend code in " + verificationResendCooldown + "s"
+                          : "Resend verification code"}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     accessibilityRole="button"
                     disabled={isSubmitting}
@@ -615,49 +758,7 @@ export default function SignInScreen() {
                     </Text>
                   </Pressable>
                 </>
-              ) : (
-                <>
-                  <Text style={styles.label}>New password</Text>
-                  <View style={styles.inputShell}>
-                    <Ionicons
-                      name="lock-closed-outline"
-                      size={18}
-                      color={colors.muted}
-                    />
-                    <TextInput
-                      autoCapitalize="none"
-                      autoComplete="new-password"
-                      editable={!isSubmitting}
-                      onChangeText={setNewPassword}
-                      placeholder="At least 8 characters"
-                      placeholderTextColor={colors.muted}
-                      secureTextEntry={!showNewPassword}
-                      style={styles.input}
-                      value={newPassword}
-                    />
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        showNewPassword ? "Hide password" : "Show password"
-                      }
-                      onPress={() => setShowNewPassword((visible) => !visible)}
-                      hitSlop={10}
-                      style={styles.eyeButton}
-                    >
-                      <Ionicons
-                        name={
-                          showNewPassword ? "eye-off-outline" : "eye-outline"
-                        }
-                        size={19}
-                        color={colors.muted}
-                      />
-                    </Pressable>
-                  </View>
-                  <Text style={styles.helperText}>
-                    Use at least 8 characters.
-                  </Text>
-                </>
-              )}
+              ) : null}
 
               {errorMessage ? (
                 <View style={styles.messageError}>
@@ -1106,6 +1207,9 @@ const styles = StyleSheet.create({
   footer: { alignItems: "center", gap: 7, marginTop: 21 },
   footerSecurity: { flexDirection: "row", alignItems: "center", gap: 6 },
   footerSecurityText: { color: colors.muted, fontSize: 10, fontWeight: "700" },
+  legalConsentRow: { flexDirection: "row", alignItems: "flex-start", gap: 9, marginBottom: 16 },
+  legalConsentText: { flex: 1, color: colors.muted, fontSize: 11, lineHeight: 17 },
+  legalConsentLink: { color: colors.gold, fontWeight: "700" },
   footerLegal: {
     color: "rgba(145, 162, 185, 0.72)",
     fontSize: 9,

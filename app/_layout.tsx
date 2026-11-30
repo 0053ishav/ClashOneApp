@@ -61,7 +61,7 @@ import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
-import { Stack, useRouter, type ErrorBoundaryProps } from "expo-router";
+import { Stack, usePathname, useRouter, type ErrorBoundaryProps } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -75,7 +75,7 @@ Sentry.init({
 
   // Adds more context data to events (IP address, cookies, user, etc.)
   // For more information, visit: https://docs.sentry.io/platforms/react-native/data-management/data-collected/
-  sendDefaultPii: true,
+  sendDefaultPii: false,
 
   // Enable Logs
   enableLogs: true,
@@ -106,6 +106,9 @@ function RootLayoutContent() {
   const { isLoaded: isAuthLoaded, isSignedIn, userId } = useAuth();
   const { isLoaded: isSessionLoaded, session } = useSession();
   const hasActiveSession = Boolean(session);
+  const hasPendingPasswordReset = session?.currentTask?.key === "reset-password";
+  const router = useRouter();
+  const pathname = usePathname();
   const colorScheme = useThemeStore((state) => state.colorScheme);
   const loadActiveAccount = useAccountStore((s) => s.loadActiveAccount);
   const [bootStage, setBootStage] = useState(BootStage.Initializing);
@@ -137,7 +140,7 @@ function RootLayoutContent() {
       setBootedOwnerId(null);
       setBootStage(BootStage.Initializing);
       setBootError(null);
-      clearPendingAuthProvider();
+      if (!hasPendingPasswordReset) clearPendingAuthProvider();
       void Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
       emitWidgetUpdate();
       return;
@@ -168,7 +171,19 @@ function RootLayoutContent() {
     isSignedIn,
     userId,
     hasActiveSession,
+    hasPendingPasswordReset,
   ]);
+
+  useEffect(() => {
+    if (
+      isAuthLoaded &&
+      isSessionLoaded &&
+      hasPendingPasswordReset &&
+      pathname !== "/session-tasks/reset-password"
+    ) {
+      router.replace("/session-tasks/reset-password");
+    }
+  }, [isAuthLoaded, isSessionLoaded, hasPendingPasswordReset, pathname, router]);
 
   // Keep onboarding completion reactive because it is stored synchronously in MMKV.
   const [complete, setComplete] = useState(isOnboardingComplete());
@@ -200,7 +215,6 @@ function RootLayoutContent() {
     bootReady,
   });
 
-  const router = useRouter();
 
   useEffect(() => {
     if (routeAccess.state === "needs_onboarding") {
@@ -559,6 +573,7 @@ function RootLayoutContent() {
                   <Stack.Screen name="forgot-password" />
                   <Stack.Screen name="reset-password-code" />
                   <Stack.Screen name="reset-password" />
+                  <Stack.Screen name="session-tasks/reset-password" />
                 </Stack.Protected>
                 <Stack.Protected guard={routeAccess.canAccessOnboarding}>
                   <Stack.Screen name="onboarding" />
@@ -568,12 +583,14 @@ function RootLayoutContent() {
                   <Stack.Screen name="achievements" />
                   <Stack.Screen name="add-account" />
                   <Stack.Screen name="magic-items" />
-                  <Stack.Screen name="privacy" />
                   <Stack.Screen name="pro" />
                   <Stack.Screen name="profile/troops" />
                   <Stack.Screen name="upload-json" />
                   <Stack.Screen name="value" />
                 </Stack.Protected>
+                <Stack.Screen name="privacy" />
+                <Stack.Screen name="terms" />
+                <Stack.Screen name="delete-account" />
                 <Stack.Screen name="+not-found" />
               </Stack>
               <ConfirmModal
@@ -610,7 +627,7 @@ if (!publishableKey) {
 
 function RootLayout() {
   return (
-    <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+    <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache} taskUrls={{ "reset-password": "/session-tasks/reset-password" }}>
       <SupabaseProvider>
         <RootLayoutContent />
       </SupabaseProvider>

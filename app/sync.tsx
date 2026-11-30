@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -16,31 +17,31 @@ import { formatTimeAgo } from "@/utils/formatTimeAgo";
 
 export default function SyncScreen(){
  const router=useRouter();const colors=useHomeColors();const styles=useMemo(()=>createStyles(colors),[colors]);
- const user=useAuthStore(s=>s.user);const authStatus=useAuthStore(s=>s.status);const signOut=useAuthStore(s=>s.signOut);const deleteAccount=useAuthStore(s=>s.deleteAccount);
+ const user=useAuthStore(s=>s.user);const authStatus=useAuthStore(s=>s.status);const authError=useAuthStore(s=>s.error);const signOut=useAuthStore(s=>s.signOut);const deleteAccount=useAuthStore(s=>s.deleteAccount);
  const sync=useSyncStore(s=>s);const [showDelete,setShowDelete]=useState(false);const [showConflict,setShowConflict]=useState(Boolean(sync.conflict));const [showSignOut,setShowSignOut]=useState(false);
  useEffect(()=>{if(sync.conflict)setShowConflict(true);},[sync.conflict]);
  const syncedLabel=sync.lastSyncedAt?formatTimeAgo(sync.lastSyncedAt)+" ago":"Not synced yet";
- const doSignOut=async()=>{try{await signOut();setShowSignOut(false);}catch{}};
+ const doSignOut=async()=>{try{await signOut();setShowSignOut(false);}catch { return; }};
  return <SafeAreaView style={styles.screen} edges={["top"]}><ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
   <AccountHeader title="Account & sync" icon="cloud-outline" onBack={()=>router.back()}/>
   <View style={styles.hero}>
-   <View style={styles.profile}><View style={styles.avatar}><Ionicons name="person" size={22} color={colors.gold}/></View><View style={styles.profileCopy}><Text style={styles.name} numberOfLines={1}>{user?.displayName??"Clash One account"}</Text><Text style={styles.email} numberOfLines={1}>{user?.email??"Account details unavailable"}</Text></View></View>
+   <View style={styles.profile}>{user?.avatarUrl?<Image source={{uri:user.avatarUrl}} style={styles.avatar} contentFit="cover"/>:<View style={styles.avatar}><Ionicons name="person" size={22} color={colors.gold}/></View>}<View style={styles.profileCopy}><Text style={styles.name} numberOfLines={1}>{user?.displayName??"Clash One account"}</Text><Text style={styles.email} numberOfLines={1}>{user?.email??"Account details unavailable"}</Text></View></View>
    <SyncStatusPill status={authStatus==="session_expired"?"session_expired":sync.status} pendingChanges={sync.pendingChanges} lastSyncedLabel={sync.lastSyncedAt?formatTimeAgo(sync.lastSyncedAt)+" ago":undefined}/>
    <PrimaryButton label={sync.status==="syncing"?"Syncing…":"Sync now"} loading={sync.status==="syncing"} disabled={sync.status==="offline"||sync.status==="pending"||authStatus!=="signed_in"} onPress={()=>void sync.syncNow()}/>
-   {sync.error?<StatusBanner message={sync.error}/>:null}
+   {sync.error?<StatusBanner message={sync.error}/>:null}{authError?<StatusBanner message={authError}/>:null}
   </View>
   <View style={styles.section}><Text style={styles.sectionTitle}>Sync options</Text><View style={styles.group}>
    <View style={styles.row}><View style={styles.rowCopy}><Text style={styles.rowTitle}>Auto-sync</Text><Text style={styles.rowSub}>Sync changes when they are available</Text></View><Switch value={sync.autoSync} onValueChange={sync.setAutoSync} trackColor={{false:colors.borderStrong,true:colors.gold+"88"}} thumbColor={sync.autoSync?colors.gold:colors.surfaceRaised} accessibilityLabel="Auto-sync"/></View>
    <View style={styles.divider}/><View style={styles.row}><View style={styles.rowCopy}><Text style={styles.rowTitle}>Sync on Wi-Fi only</Text><Text style={styles.rowSub}>Avoid using mobile data</Text></View><Switch value={sync.wifiOnly} onValueChange={sync.setWifiOnly} trackColor={{false:colors.borderStrong,true:colors.gold+"88"}} thumbColor={sync.wifiOnly?colors.gold:colors.surfaceRaised} accessibilityLabel="Sync on Wi-Fi only"/></View>
   </View></View>
-  <View style={styles.section}><Text style={styles.sectionTitle}>Villages</Text><View style={styles.group}>{sync.villages.length?sync.villages.map((v,i)=><View key={v.id}><View style={styles.villageRow}><View style={styles.villageAvatar}><Text style={styles.th}>TH{v.townHallLevel}</Text></View><View style={styles.rowCopy}><Text style={styles.rowTitle} numberOfLines={1}>{v.name}</Text><Text style={styles.rowSub}>{v.lastSyncedAt?formatTimeAgo(v.lastSyncedAt)+" ago": "Waiting for first sync"}</Text></View><Ionicons name={v.status==="synced"?"checkmark-circle":v.status==="error"?"alert-circle":"cloud-outline"} size={19} color={v.status==="synced"?colors.success:v.status==="error"?colors.danger:colors.textSecondary}/></View>{i<sync.villages.length-1?<View style={styles.divider}/>:null}</View>):<View style={styles.empty}><Ionicons name="home-outline" size={22} color={colors.textMuted}/><Text style={styles.rowSub}>Village sync details will appear here.</Text></View>}</View><Text style={styles.footer}>Only village upgrades and settings are synced.</Text></View>
+  <View style={styles.section}><Text style={styles.sectionTitle}>Villages</Text><View style={styles.group}>{sync.villages.length?sync.villages.map((v,i)=><View key={v.id}><View style={styles.villageRow}><View style={styles.villageAvatar}><Text style={styles.th}>TH{v.townHallLevel}</Text></View><View style={styles.rowCopy}><Text style={styles.rowTitle} numberOfLines={1}>{v.name}</Text><Text style={styles.rowSub}>{v.playerTag??"Player tag unavailable"} · {v.lastSyncedAt?formatTimeAgo(v.lastSyncedAt)+" ago": "Waiting for first sync"}</Text></View><Ionicons name={v.status==="synced"?"checkmark-circle":v.status==="error"?"alert-circle":"cloud-outline"} size={19} color={v.status==="synced"?colors.success:v.status==="error"?colors.danger:colors.textSecondary}/></View>{i<sync.villages.length-1?<View style={styles.divider}/>:null}</View>):<View style={styles.empty}><Ionicons name="home-outline" size={22} color={colors.textMuted}/><Text style={styles.rowSub}>Village sync details will appear here.</Text></View>}</View><Text style={styles.footer}>Only village upgrades and settings are synced.</Text></View>
   <View style={styles.section}><Text style={styles.sectionTitle}>Account</Text><View style={styles.group}>
    <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={()=>setShowSignOut(true)} style={styles.dangerRow}><Ionicons name="log-out-outline" size={19} color={colors.danger}/><Text style={styles.dangerText}>Sign out</Text></Pressable>
    <View style={styles.divider}/><Pressable accessibilityRole="button" accessibilityLabel="Delete account" onPress={()=>setShowDelete(true)} style={styles.dangerRow}><Ionicons name="trash-outline" size={19} color={colors.danger}/><Text style={styles.dangerText}>Delete account</Text></Pressable>
   </View></View>
   <Text style={styles.lastSynced}>Last synced: {syncedLabel}</Text>
  </ScrollView>
- <DeleteAccountSheet visible={showDelete} onClose={()=>setShowDelete(false)} onConfirm={()=>void deleteAccount().then(()=>setShowDelete(false)).catch(()=>undefined)}/>
+ <DeleteAccountSheet visible={showDelete} errorMessage={authError??undefined} onClose={()=>setShowDelete(false)} onConfirm={()=>void deleteAccount().then(()=>setShowDelete(false)).catch(()=>undefined)}/>
  <SyncConflictSheet visible={showConflict} conflict={sync.conflict} onClose={()=>setShowConflict(false)} onContinue={(choice)=>{void sync.resolveConflict(choice);setShowConflict(false);}}/>
  <ConfirmModal visible={showSignOut} title="Sign out?" message="Your village data on this device will remain available." confirmText="Sign out" destructive onCancel={()=>setShowSignOut(false)} onConfirm={()=>void doSignOut()}/>
  </SafeAreaView>;

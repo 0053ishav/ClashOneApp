@@ -71,7 +71,12 @@ export function assertProgressionSnapshotStateV1(
 
   for (const field of OPTIONAL_OBJECT_FIELDS) {
     const singleton = candidate[field];
-    if (singleton !== null && !isJsonValue(singleton)) {
+    if (
+      singleton !== null &&
+      (typeof singleton !== "object" ||
+        Array.isArray(singleton) ||
+        !isJsonValue(singleton))
+    ) {
       throw new Error(`INVALID_PROGRESSION_SNAPSHOT_SINGLETON:${field}`);
     }
   }

@@ -24,7 +24,7 @@ describe("progressionSnapshotValidation", () => {
   });
 
   it("rejects a missing collection instead of treating it as unknown", () => {
-    const { upgrades: _upgrades, ...incomplete } = validSnapshot;
+    const incomplete = { ...validSnapshot, upgrades: undefined };
 
     expect(() => assertProgressionSnapshotStateV1(incomplete)).toThrow(
       "INVALID_PROGRESSION_SNAPSHOT_COLLECTION:upgrades",

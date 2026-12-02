@@ -5,6 +5,8 @@ import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
 import type { PlayerTag } from "@/types/identity";
 import type { Json } from "@/types/supabase";
 
+import { assertProgressionSnapshotStateV1 } from "./progressionSnapshotValidation";
+
 import {
   PROGRESSION_SNAPSHOT_FORMAT,
   PROGRESSION_SNAPSHOT_SCHEMA_VERSION,
@@ -202,6 +204,7 @@ export async function exportLocalProgressionSnapshot(
     goldPassSettings,
     reEngagementBoostSettings,
   };
+  assertProgressionSnapshotStateV1(state);
 
   return {
     state,

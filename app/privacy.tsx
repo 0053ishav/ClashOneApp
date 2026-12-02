@@ -121,6 +121,23 @@ export default function PrivacyScreen() {
             </View>
           </View>
 
+          {/* Support requests and optional diagnostics */}
+          <View style={styles.card}>
+            <View style={styles.sectionHeader}>
+              <Ionicons name="chatbox-ellipses-outline" size={20} color={colors.blue} />
+              <Text style={styles.sectionTitle}>Support Requests and Diagnostics</Text>
+            </View>
+            <Text style={styles.sectionText}>
+              When you submit a support request, we process the category you select, your message, and any reply email address and screenshots you choose to provide. The support form also offers an option to attach diagnostic information. You can review the diagnostic information before sending and turn off its inclusion.
+            </Text>
+            <Text style={[styles.sectionText, { marginTop: 10 }]}>
+              If you leave diagnostic information enabled and submit the form with the required consent, the report may include your app version and build, app package, device manufacturer, brand, model and type, operating system version, platform, timezone, language, app installation time, number of player profiles stored in the app, notification settings and permission status, most recent JSON sync time, premium entitlement status, RevenueCat configuration and entitlement status, and the report timestamp. The diagnostic report is designed not to include your player tags, account identifiers, passwords, or authentication tokens.
+            </Text>
+            <Text style={[styles.sectionText, { marginTop: 10 }]}>
+              The support form requires you to actively consent before a request can be sent. You can choose not to attach diagnostics; your message and any screenshots or contact details you submit will still be processed to handle the request. We use submitted information to investigate, respond to, and maintain a record of support requests.
+            </Text>
+          </View>
+
           {/* Data We Don't Collect */}
           <View style={styles.card}>
             <View style={styles.sectionHeader}>

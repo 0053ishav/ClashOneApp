@@ -45,6 +45,19 @@ The export intentionally excludes account display metadata, notification prefere
 
 The exporter relies on typed SQLite result shapes and explicit column selection. It currently does not transform legacy JSON text columns such as planner `lane_json` or crafted-module-level snapshots; those are preserved as stored strings. A future schema version must define any structural conversion rather than silently changing v1 semantics.
 
+## Explicit upload orchestration
+
+`services/sync/progressionSyncService.ts` provides a one-shot, caller-invoked local-to-cloud upload:
+
+1. Capture and retain the authenticated owner capability.
+2. Verify the local account exists and read its display metadata.
+3. Ensure the owner-scoped cloud `player_accounts` parent exists; recover only from a unique-key race by re-reading the account list.
+4. Export and validate the local v1 snapshot.
+5. Save through the revision-aware repository using the caller-supplied `expectedRevision`.
+6. Revalidate the same owner capability before returning the server revision.
+
+The caller must supply an explicit concurrency decision: `null` means create-only; a numeric value means compare-and-swap against that exact revision. The service does not fetch a cloud revision and infer consent to overwrite. A stale revision or create race is surfaced by the repository as a conflict.
+
 ## Not implemented
 
-This task does not upload snapshots, create or update cloud accounts, reconcile cloud/local state, restore cloud data, schedule retries, or wire the exporter into app lifecycle/UI.
+This task does not restore cloud snapshots, merge data, automatically detect local mutations, persist retry/outbox work, schedule retries, or wire upload into app lifecycle/UI.

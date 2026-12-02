@@ -1,6 +1,6 @@
 # Progression Sync Contract (v1)
 
-**Status:** Defined; implementation/export validation is the next task.  
+**Status:** Defined; v1 local export and payload-shape validation implemented.  
 **Branch:** `feature/cloudsync`
 
 ## 1. Aggregate identity and authorization
@@ -61,7 +61,7 @@ The following are intentionally outside the v1 snapshot:
 - Public Clash of Clans API profile/cache data. It can be fetched again and is not user-authored progression.
 - Authentication credentials, Clerk tokens, Supabase session material, owner IDs, sync state, and retry/outbox bookkeeping.
 
-The snapshot payload is a domain contract, not a dump of SQLite tables. The next task must implement explicit mapping and validation; do not stringify the database or leak local-only columns.
+The snapshot payload is a domain contract, not a dump of SQLite tables. `services/sync/progressionSnapshotExporter.ts` explicitly selects and aliases portable columns; it does not serialize whole tables or leak owner/local-only columns. `services/sync/progressionSnapshotValidation.ts` validates the envelope format, required collections, nullable singleton objects, and JSON-safe values. Row-level domain decoding remains intentionally deferred; JSON text fields retain their stored string representation in v1.
 
 ## 4. Revision and write semantics
 
@@ -119,9 +119,10 @@ A local mutation during an in-flight operation must leave the aggregate pending 
 ## 8. Implementation boundaries
 
 - `services/sync/progressionSyncContract.ts`: domain contract types and state model only.
-- Snapshot mapper/validator (next task): converts owner-scoped local records to/from the versioned payload.
+- `services/sync/progressionSnapshotExporter.ts`: read-only owner-scoped SQLite export with deterministic ordering.
+- `services/sync/progressionSnapshotValidation.ts`: runtime validation at the snapshot serialization boundary.
 - Supabase repositories: persistence and revision compare-and-swap only.
 - Sync application service (later task): orchestrates scope capture, local reads/writes, cloud repository calls, and state transitions.
 - UI: observes sync state; it does not serialize data or make direct Supabase calls.
 
-No retry worker, merge engine, bootstrap wiring, or runtime behavior is introduced by this contract definition.
+No retry worker, merge engine, bootstrap wiring, cloud upload, or runtime sync lifecycle is introduced by the contract/export tasks.

@@ -1,4 +1,4 @@
-import type { SQLiteDatabase } from "expo-sqlite";
+import type * as SQLite from "expo-sqlite";
 
 import { assertAuthenticatedOwnerContext } from "@/services/authenticatedOwnerContext";
 import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
@@ -31,7 +31,7 @@ const ACCOUNT_EXISTS_SQL = `
 `;
 
 async function readRows(
-  db: SQLiteDatabase,
+  db: SQLite.SQLiteDatabase,
   sql: string,
   ownerUserId: string,
   playerTag: PlayerTag,

@@ -31,9 +31,7 @@ async function setSchemaVersion(
   );
 }
 
-async function migrateDatabase() {
-  const db = await getDB();
-
+async function migrateDatabase(db: SQLite.SQLiteDatabase) {
   let version = await getSchemaVersion(db);
 
   // log("📦 Current DB Version:", version);
@@ -468,12 +466,26 @@ let initializationPromise: Promise<void> | null = null;
  * Serialize schema initialization within this JavaScript runtime.
  * A failed migration clears the in-flight promise so the caller can retry.
  */
+/**
+ * Runs the production migration chain against an explicitly supplied,
+ * disposable database for the development-only native restore harness.
+ * Never pass the app's normal coc_tracker.db connection here.
+ */
+export async function initializeIsolatedDatabaseForDevTest(
+  db: SQLite.SQLiteDatabase,
+): Promise<void> {
+  if (!__DEV__) {
+    throw new Error("DEV_NATIVE_DATABASE_HARNESS_UNAVAILABLE");
+  }
+  await migrateDatabase(db);
+}
+
 export function initDatabase(): Promise<void> {
   if (initializationPromise) {
     return initializationPromise;
   }
 
-  const pending = migrateDatabase();
+  const pending = getDB().then((db) => migrateDatabase(db));
   initializationPromise = pending;
 
   void pending.catch(() => {

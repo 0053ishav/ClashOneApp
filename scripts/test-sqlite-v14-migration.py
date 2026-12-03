@@ -367,6 +367,7 @@ def main() -> None:
 
     counts_before = row_counts(connection)
     run_migration(connection)
+    test_progression_restore_sql_against_real_schema(connection)
     counts_after = row_counts(connection)
     assert counts_after == counts_before, (counts_before, counts_after)
 
@@ -521,6 +522,260 @@ def main() -> None:
     ).fetchone()[0] == 14
 
     print("SQLite v14 migration: populated preservation, rollback, ownership, cascade, and FK checks passed.")
+
+
+
+def apply_restore_snapshot(
+    connection: sqlite3.Connection,
+    owner_id: str,
+    player_tag: str,
+) -> None:
+    """Mirror the restore executor's ordered DELETE/INSERT SQL against real SQLite."""
+    delete_order = (
+        "planner_plan_items",
+        "planner_plans",
+        "upgrades",
+        "entities",
+        "structure_instances",
+        "building_progress",
+        "active_magic_effects",
+        "magic_item_usage_events",
+        "magic_item_inventory",
+        "imported_boosts",
+        "gold_pass_settings",
+        "re_engagement_boost_settings",
+    )
+    for table in delete_order:
+        connection.execute(
+            f"DELETE FROM {table} WHERE owner_user_id = ? AND account_player_tag = ?",
+            (owner_id, player_tag),
+        )
+
+    # These column lists intentionally match progressionSnapshotRestoreService.ts.
+    groups = (
+        (
+            "structure_instances",
+            ("id", "village", "data_id", "instance_number", "current_level",
+             "supercharge_level", "identity_confidence"),
+            (("structure-new", "home", 100, 1, 12, 2, "stable"),),
+        ),
+        (
+            "planner_plans",
+            ("id", "village", "name", "created_at_ms", "updated_at_ms", "snapshot_at_ms"),
+            (("plan-new", "home", "Restored plan", 1000, 1100, None),),
+        ),
+        (
+            "planner_plan_items",
+            ("id", "plan_id", "candidate_id", "target_level", "lane_json",
+             "user_order", "created_at_ms", "updated_at_ms", "structure_instance_id"),
+            (("item-new", "plan-new", "building-100", 13, '{"builder":1}',
+              0, 1010, 1020, "structure-new"),),
+        ),
+        (
+            "upgrades",
+            ("id", "village", "data_id", "entity", "type", "sub_type",
+             "upgrade_type", "builder_type", "builder_slot", "lab_slot",
+             "current_level", "next_level", "start_time", "duration_minutes",
+             "finish_timestamp", "is_completed", "source", "is_crafted",
+             "module_id", "has_helper", "recurrent_helper", "helper_applied_seconds",
+             "crafted_module_levels", "upgrade_kind", "current_supercharge_level",
+             "next_supercharge_level", "structure_instance_id"),
+            (("upgrade-new", "home", 100, "Archer Tower", "BUILDING", None,
+              "BUILDER", "BUILDER", "1", None, 12, 13, 1000, 60, 4600, 0,
+              "manual", 0, None, 0, 0, 0, None, "NORMAL", None, None,
+              "structure-new"),),
+        ),
+        (
+            "entities",
+            ("id", "data_id", "type", "level", "cooldown", "is_active"),
+            (("entity-new", 200, "pet", 10, 30, 1),),
+        ),
+        (
+            "building_progress",
+            ("id", "village", "data_id", "normal_level", "building_count",
+             "supercharge_level"),
+            (("building-new", "home", 100, 12, 1, 2),),
+        ),
+        (
+            "magic_item_inventory",
+            ("item_id", "quantity"),
+            (("book-of-building", 2),),
+        ),
+        (
+            "active_magic_effects",
+            ("id", "item_id", "started_at", "expires_at", "village"),
+            (("effect-new", "builder-potion", 1000, 2000, "home"),),
+        ),
+        (
+            "magic_item_usage_events",
+            ("event_id", "item_id", "item_type", "quantity", "used_at", "source"),
+            (("event-new", "builder-potion", "potion", 1, 1000, "manual"),),
+        ),
+    )
+
+    for table, fields, rows in groups:
+        columns = ("owner_user_id", "account_player_tag", *fields)
+        placeholders = ", ".join("?" for _ in columns)
+        sql = f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders})"
+        for row in rows:
+            connection.execute(sql, (owner_id, player_tag, *row))
+
+    singletons = (
+        (
+            "imported_boosts",
+            ("builder_boost_seconds", "lab_boost_seconds",
+             "clocktower_boost_seconds", "exported_at"),
+            (3600, 1800, 900, 1200),
+        ),
+        (
+            "gold_pass_settings",
+            ("builder_boost_percent", "research_boost_percent"),
+            (20, 15),
+        ),
+        (
+            "re_engagement_boost_settings",
+            ("builder_boost_percent", "builder_boost_expires_at",
+             "research_boost_percent", "research_boost_expires_at"),
+            (10, 3000, 15, 4000),
+        ),
+    )
+    for table, fields, row in singletons:
+        columns = ("owner_user_id", "account_player_tag", *fields)
+        placeholders = ", ".join("?" for _ in columns)
+        sql = f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders})"
+        connection.execute(sql, (owner_id, player_tag, *row))
+
+
+def test_progression_restore_sql_against_real_schema(
+    connection: sqlite3.Connection,
+) -> None:
+    """Exercise all 12 restore groups, FK order, replacement, isolation and rollback."""
+    owner_id = "restore-user"
+    other_owner_id = "other-user"
+    tag = "#ABC123"
+
+    connection.execute(
+        """INSERT INTO accounts (
+          owner_user_id, player_tag, account_name, display_color
+        ) VALUES (?, ?, 'Restore Target', '#123456')""",
+        (owner_id, tag),
+    )
+    connection.execute(
+        """INSERT INTO accounts (
+          owner_user_id, player_tag, account_name, display_color
+        ) VALUES (?, ?, 'Other Owner', '#654321')""",
+        (other_owner_id, tag),
+    )
+
+    # Existing target data must be replaced; another owner's same-tag data must survive.
+    connection.execute(
+        """INSERT INTO planner_plans (
+          owner_user_id, id, account_player_tag, village, name, created_at_ms, updated_at_ms
+        ) VALUES (?, 'old-plan', ?, 'home', 'Old plan', 1, 2)""",
+        (owner_id, tag),
+    )
+    connection.execute(
+        """INSERT INTO planner_plan_items (
+          owner_user_id, id, plan_id, account_player_tag, candidate_id,
+          target_level, lane_json, user_order, created_at_ms, updated_at_ms
+        ) VALUES (?, 'old-item', 'old-plan', ?, 'old-candidate', 2, '{}', 0, 1, 2)""",
+        (owner_id, tag),
+    )
+    connection.execute(
+        """INSERT INTO upgrades (
+          owner_user_id, id, account_player_tag, entity
+        ) VALUES (?, 'old-upgrade', ?, 'Old upgrade')""",
+        (owner_id, tag),
+    )
+    connection.execute(
+        """INSERT INTO upgrades (
+          owner_user_id, id, account_player_tag, entity
+        ) VALUES (?, 'other-upgrade', ?, 'Other owner data')""",
+        (other_owner_id, tag),
+    )
+    connection.commit()
+
+    # An injected child-insert failure must roll back the preceding deletes and inserts.
+    connection.execute(
+        """CREATE TRIGGER fail_restore_child
+        BEFORE INSERT ON planner_plan_items
+        BEGIN SELECT RAISE(ABORT, 'injected restore failure'); END"""
+    )
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        try:
+            apply_restore_snapshot(connection, owner_id, tag)
+        except sqlite3.IntegrityError as error:
+            assert "injected restore failure" in str(error)
+        else:
+            raise AssertionError("Injected restore failure did not occur")
+        connection.rollback()
+    finally:
+        connection.execute("DROP TRIGGER fail_restore_child")
+
+    assert connection.execute(
+        "SELECT COUNT(*) FROM planner_plans WHERE owner_user_id = ? AND id = 'old-plan'",
+        (owner_id,),
+    ).fetchone()[0] == 1
+    assert connection.execute(
+        "SELECT COUNT(*) FROM upgrades WHERE owner_user_id = ? AND id = 'old-upgrade'",
+        (owner_id,),
+    ).fetchone()[0] == 1
+
+    connection.execute("BEGIN IMMEDIATE")
+    apply_restore_snapshot(connection, owner_id, tag)
+    connection.commit()
+
+    assert connection.execute(
+        "SELECT COUNT(*) FROM planner_plans WHERE owner_user_id = ? AND id = 'old-plan'",
+        (owner_id,),
+    ).fetchone()[0] == 0
+    assert connection.execute(
+        "SELECT COUNT(*) FROM planner_plan_items WHERE owner_user_id = ? AND id = 'old-item'",
+        (owner_id,),
+    ).fetchone()[0] == 0
+    assert connection.execute(
+        "SELECT COUNT(*) FROM upgrades WHERE owner_user_id = ? AND id = 'old-upgrade'",
+        (owner_id,),
+    ).fetchone()[0] == 0
+
+    # Every snapshot group is written, and the planner composite FK is satisfied.
+    expected_counts = {
+        "structure_instances": 1,
+        "planner_plans": 1,
+        "planner_plan_items": 1,
+        "upgrades": 1,
+        "entities": 1,
+        "building_progress": 1,
+        "magic_item_inventory": 1,
+        "active_magic_effects": 1,
+        "magic_item_usage_events": 1,
+        "imported_boosts": 1,
+        "gold_pass_settings": 1,
+        "re_engagement_boost_settings": 1,
+    }
+    for table, expected in expected_counts.items():
+        actual = connection.execute(
+            f"SELECT COUNT(*) FROM {table} WHERE owner_user_id = ? AND account_player_tag = ?",
+            (owner_id, tag),
+        ).fetchone()[0]
+        assert actual == expected, (table, actual, expected)
+
+    # The local account record is deliberately outside the progression replacement.
+    account = connection.execute(
+        "SELECT account_name, display_color FROM accounts WHERE owner_user_id = ? AND player_tag = ?",
+        (owner_id, tag),
+    ).fetchone()
+    assert tuple(account) == ("Restore Target", "#123456")
+
+    # Restore is owner-scoped even when two owners have the same Clash player tag.
+    other_upgrade = connection.execute(
+        "SELECT entity FROM upgrades WHERE owner_user_id = ? AND account_player_tag = ? AND id = 'other-upgrade'",
+        (other_owner_id, tag),
+    ).fetchone()
+    assert other_upgrade[0] == "Other owner data"
+    assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+
 
 
 if __name__ == "__main__":

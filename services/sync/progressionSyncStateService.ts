@@ -1,7 +1,6 @@
 import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
 import {
   assertAuthenticatedOwnerContext,
-  captureAuthenticatedOwnerContext,
 } from "@/services/authenticatedOwnerContext";
 import type { PlayerTag } from "@/types/identity";
 

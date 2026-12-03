@@ -18,6 +18,9 @@ describe("migrateV15ProgressionSync", () => {
     expect(statements[0]).toContain("PRIMARY KEY (owner_user_id, player_tag)");
     expect(statements[0]).toContain("cloud_revision INTEGER");
     expect(triggerStatements).toHaveLength(12);
+    expect(statements.join("\\n")).toContain("INSERT INTO progression_sync_state");
+    expect(statements.join("\\n")).toContain("FROM accounts AS a");
+    expect(statements.join("\\n")).toContain("ON CONFLICT(owner_user_id, player_tag) DO NOTHING");
     expect(triggerStatements.join("\n")).toContain("trg_sync_structure_instances_insert");
     expect(triggerStatements.join("\n")).toContain("trg_sync_planner_plan_items_update");
     expect(triggerStatements.join("\n")).toContain("trg_sync_re_engagement_boost_settings_delete");

@@ -41,7 +41,7 @@ describe("progressionSyncStateService", () => {
 
     expect(runAsync).toHaveBeenCalledWith(
       expect.stringContaining("last_synced_at_ms = CASE WHEN ? IS NULL"),
-      [3, null, 1234, null, ownerContext.ownerUserId, playerTag, 3, 3],
+      [3, 3, null, 1234, null, ownerContext.ownerUserId, playerTag, 3, 3],
     );
     expect(assertAuthenticatedOwnerContext).toHaveBeenCalledWith(ownerContext);
   });
@@ -58,6 +58,7 @@ describe("progressionSyncStateService", () => {
     expect(sql).toContain("generation >= ?");
     expect(sql).toContain("synced_generation < ?");
     expect(params).toEqual([
+      5,
       5,
       9,
       5678,

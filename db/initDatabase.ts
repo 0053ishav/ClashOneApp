@@ -6,6 +6,7 @@ import {
   migrateV14UserOwnership,
 } from "./migrations/v14UserOwnership";
 import { ensureV13PlannerSchema } from "./migrations/v13PlannerSchema";
+import { migrateV15ProgressionSync } from "./migrations/v15ProgressionSync";
 
 async function getSchemaVersion(db: SQLite.SQLiteDatabase) {
   await db.execAsync(`
@@ -449,6 +450,12 @@ async function migrateDatabase(db: SQLite.SQLiteDatabase) {
     await setSchemaVersion(db, 14);
   }
   version = 14;
+
+  // V15 - Persist dirty generations for every v1 progression aggregate write.
+  if (version < 15) {
+    await migrateV15ProgressionSync(db);
+    version = 15;
+  }
 
   // log("✅ Database ready. Version:", version);
 

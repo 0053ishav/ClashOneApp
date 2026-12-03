@@ -124,7 +124,7 @@ describe("initDatabase", () => {
     expect(executedSql).toContain("WHEN item_id LIKE 'book-of-%' THEN 'book'");
     expect(executedSql).toContain("WHEN item_id LIKE 'hammer-of-%' THEN 'hammer'");
 
-    expect(database.runAsync).toHaveBeenCalledTimes(14);
+    expect(database.runAsync).toHaveBeenCalledTimes(15);
     expect(database.getAllAsync).toHaveBeenCalledWith(
       "PRAGMA table_info(upgrades)",
     );
@@ -182,10 +182,14 @@ describe("initDatabase", () => {
     expect(executedSql).toContain("item_type TEXT NOT NULL DEFAULT 'unknown'");
     expect(executedSql).toContain("idx_magic_item_usage_account_source_time");
     expect(executedSql).toContain("idx_magic_item_usage_account_type_time");
-    expect(database.runAsync).toHaveBeenCalledTimes(1);
+    expect(database.runAsync).toHaveBeenCalledTimes(2);
     expect(database.runAsync).toHaveBeenCalledWith(
       "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
       [14],
+    );
+    expect(database.runAsync).toHaveBeenCalledWith(
+      "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
+      [15],
     );
   });
 

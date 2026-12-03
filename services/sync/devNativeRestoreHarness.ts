@@ -158,6 +158,7 @@ async function countForAccount(
 async function applyFixture(
   db: SQLite.SQLiteDatabase,
   mapped: ReturnType<typeof validateAndMapState>,
+  expectedPresence: "empty" | "non_empty" = "non_empty",
 ): Promise<void> {
   await db.withExclusiveTransactionAsync(async (txn) => {
     await applyProgressionSnapshotRestoreInTransaction({
@@ -165,7 +166,7 @@ async function applyFixture(
       ownerUserId: TEST_OWNER_ID,
       playerTag: TEST_PLAYER_TAG,
       mapped,
-      expectedPresence: "non_empty",
+      expectedPresence,
       // The harness uses synthetic owner IDs in its disposable database.
       // The production entry point supplies the real Clerk context assertion.
       assertOwnerContext: () => undefined,
@@ -221,6 +222,28 @@ export async function runNativeProgressionRestoreHarness(): Promise<string[]> {
 
     const mapped = validateAndMapState(RESTORE_FIXTURE);
 
+    // A stale empty-account confirmation must be rejected before any delete.
+    let reconfirmationObserved = false;
+    try {
+      await applyFixture(db, mapped, "empty");
+    } catch (error) {
+      if (!String(error).includes("RESTORE_LOCAL_STATE_CHANGED_RECONFIRMATION_REQUIRED")) {
+        throw error;
+      }
+      reconfirmationObserved = true;
+    }
+    if (!reconfirmationObserved) {
+      throw new Error("NATIVE_RESTORE_CONFIRMATION_RECHECK_NOT_TRIGGERED");
+    }
+    const preConfirmationRow = await db.getFirstAsync<{ id: string }>(
+      "SELECT id FROM upgrades WHERE owner_user_id = ? AND account_player_tag = ?",
+      [TEST_OWNER_ID, TEST_PLAYER_TAG],
+    );
+    if (preConfirmationRow?.id !== "old-owner-a-upgrade") {
+      throw new Error("NATIVE_RESTORE_CONFIRMATION_RECHECK_MUTATED_STATE");
+    }
+    passed.push("confirmation_recheck");
+
     // Fail after deletes and several inserts. The exclusive transaction must
     // roll the entire replacement back to the original local state.
     await db.execAsync(`
@@ -256,6 +279,41 @@ export async function runNativeProgressionRestoreHarness(): Promise<string[]> {
     passed.push("rollback");
 
     await db.execAsync("DROP TRIGGER fail_native_restore_entities;");
+
+    // With exclusive transactions, the adapter's foreign-key PRAGMA may not
+    // be inherited. The production executor's explicit check must reject an
+    // invalid planner reference and roll back every preceding write.
+    const invalidForeignKeyState = JSON.parse(
+      JSON.stringify(RESTORE_FIXTURE),
+    ) as ProgressionSnapshotStateV1;
+    const invalidPlanItems = invalidForeignKeyState.plannerPlanItems as unknown as
+      Array<Record<string, unknown>>;
+    invalidPlanItems[0] = {
+      ...invalidPlanItems[0],
+      planId: "missing-plan",
+    };
+
+    let foreignKeyRejectionObserved = false;
+    try {
+      await applyFixture(db, validateAndMapState(invalidForeignKeyState));
+    } catch (error) {
+      if (!String(error).includes("RESTORE_FOREIGN_KEY_VIOLATION")) {
+        throw error;
+      }
+      foreignKeyRejectionObserved = true;
+    }
+    if (!foreignKeyRejectionObserved) {
+      throw new Error("NATIVE_RESTORE_INVALID_FOREIGN_KEY_WAS_ACCEPTED");
+    }
+    const afterForeignKeyFailure = await db.getFirstAsync<{ id: string }>(
+      "SELECT id FROM upgrades WHERE owner_user_id = ? AND account_player_tag = ?",
+      [TEST_OWNER_ID, TEST_PLAYER_TAG],
+    );
+    if (afterForeignKeyFailure?.id !== "old-owner-a-upgrade") {
+      throw new Error("NATIVE_RESTORE_FOREIGN_KEY_ROLLBACK_FAILED");
+    }
+    passed.push("foreign_key_rejection_and_rollback");
+
     await applyFixture(db, mapped);
 
     for (const table of PROGRESSION_TABLES) {
@@ -265,6 +323,78 @@ export async function runNativeProgressionRestoreHarness(): Promise<string[]> {
       }
     }
     passed.push("all_12_groups");
+
+    const readbackChecks = await Promise.all([
+      db.getFirstAsync<{ current_level: number }>(
+        "SELECT current_level FROM structure_instances WHERE owner_user_id = ? AND account_player_tag = ?",
+        [TEST_OWNER_ID, TEST_PLAYER_TAG],
+      ),
+      db.getFirstAsync<{ name: string }>(
+        "SELECT name FROM planner_plans WHERE owner_user_id = ? AND account_player_tag = ?",
+        [TEST_OWNER_ID, TEST_PLAYER_TAG],
+      ),
+      db.getFirstAsync<{ candidate_id: string }>(
+        "SELECT candidate_id FROM planner_plan_items WHERE owner_user_id = ? AND account_player_tag = ?",
+        [TEST_OWNER_ID, TEST_PLAYER_TAG],
+      ),
+      db.getFirstAsync<{ id: string; current_level: number }>(
+        "SELECT id, current_level FROM upgrades WHERE owner_user_id = ? AND account_player_tag = ?",
+        [TEST_OWNER_ID, TEST_PLAYER_TAG],
+      ),
+      db.getFirstAsync<{ level: number }>(
+        "SELECT level FROM entities WHERE owner_user_id = ? AND account_player_tag = ?",
+        [TEST_OWNER_ID, TEST_PLAYER_TAG],
+      ),
+      db.getFirstAsync<{ normal_level: number }>(
+        "SELECT normal_level FROM building_progress WHERE owner_user_id = ? AND account_player_tag = ?",
+        [TEST_OWNER_ID, TEST_PLAYER_TAG],
+      ),
+      db.getFirstAsync<{ quantity: number }>(
+        "SELECT quantity FROM magic_item_inventory WHERE owner_user_id = ? AND account_player_tag = ?",
+        [TEST_OWNER_ID, TEST_PLAYER_TAG],
+      ),
+      db.getFirstAsync<{ expires_at: number }>(
+        "SELECT expires_at FROM active_magic_effects WHERE owner_user_id = ? AND account_player_tag = ?",
+        [TEST_OWNER_ID, TEST_PLAYER_TAG],
+      ),
+      db.getFirstAsync<{ item_type: string }>(
+        "SELECT item_type FROM magic_item_usage_events WHERE owner_user_id = ? AND account_player_tag = ?",
+        [TEST_OWNER_ID, TEST_PLAYER_TAG],
+      ),
+      db.getFirstAsync<{ builder_boost_seconds: number }>(
+        "SELECT builder_boost_seconds FROM imported_boosts WHERE owner_user_id = ? AND account_player_tag = ?",
+        [TEST_OWNER_ID, TEST_PLAYER_TAG],
+      ),
+      db.getFirstAsync<{ builder_boost_percent: number }>(
+        "SELECT builder_boost_percent FROM gold_pass_settings WHERE owner_user_id = ? AND account_player_tag = ?",
+        [TEST_OWNER_ID, TEST_PLAYER_TAG],
+      ),
+      db.getFirstAsync<{ builder_boost_percent: number }>(
+        "SELECT builder_boost_percent FROM re_engagement_boost_settings WHERE owner_user_id = ? AND account_player_tag = ?",
+        [TEST_OWNER_ID, TEST_PLAYER_TAG],
+      ),
+    ]);
+
+    const expectedValues = [10, "Native restore plan", "100", "restore-upgrade-1", 5, 10, 2, 4600, "potion", 3600, 10, 0];
+    const actualValues = [
+      readbackChecks[0]?.current_level,
+      readbackChecks[1]?.name,
+      readbackChecks[2]?.candidate_id,
+      readbackChecks[3]?.id,
+      readbackChecks[4]?.level,
+      readbackChecks[5]?.normal_level,
+      readbackChecks[6]?.quantity,
+      readbackChecks[7]?.expires_at,
+      readbackChecks[8]?.item_type,
+      readbackChecks[9]?.builder_boost_seconds,
+      readbackChecks[10]?.builder_boost_percent,
+      readbackChecks[11]?.builder_boost_percent,
+    ];
+    if (JSON.stringify(actualValues) !== JSON.stringify(expectedValues)) {
+      throw new Error("NATIVE_RESTORE_SNAPSHOT_READBACK_MISMATCH");
+    }
+    passed.push("snapshot_value_readback");
+    passed.push("replacement");
 
     const plannerItem = await db.getFirstAsync<{ id: string }>(
       "SELECT id FROM planner_plan_items WHERE owner_user_id = ? AND account_player_tag = ?",

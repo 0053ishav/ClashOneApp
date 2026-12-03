@@ -35,6 +35,26 @@ function loadInitDatabase(): () => Promise<void> {
 }
 
 describe("initDatabase", () => {
+  it("runs production migrations against a supplied isolated database", async () => {
+    const database = createDatabase();
+    let initializeIsolatedDatabaseForDevTest!: (
+      db: MockDatabase,
+    ) => Promise<void>;
+
+    jest.isolateModules(() => {
+      ({ initializeIsolatedDatabaseForDevTest } = require("@/db/initDatabase"));
+    });
+
+    await initializeIsolatedDatabaseForDevTest(database);
+
+    expect(mockOpenDatabaseAsync).not.toHaveBeenCalled();
+    const executedSql = database.execAsync.mock.calls
+      .map(([sql]) => String(sql))
+      .join("\\n");
+    expect(executedSql).toContain("CREATE TABLE accounts_v14");
+    expect(executedSql).toContain("CREATE TABLE planner_plan_items_v14");
+  });
+
   beforeEach(() => {
     jest.resetModules();
     mockOpenDatabaseAsync.mockReset();

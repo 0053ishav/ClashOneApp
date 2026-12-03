@@ -96,9 +96,22 @@ const cloudSnapshot = {
 
 describe("progressionSnapshotRestoreService", () => {
   const getFirstAsync = jest.fn();
+  const getAllAsync = jest.fn();
   const runAsync = jest.fn();
-  const execAsync = jest.fn();
-  const db = { getFirstAsync, runAsync, execAsync };
+  const txn = { getFirstAsync, getAllAsync, runAsync };
+  let transactionRolledBack = false;
+  const db = {
+    withExclusiveTransactionAsync: jest.fn(
+      async (task: (transaction: typeof txn) => Promise<void>) => {
+        try {
+          await task(txn);
+        } catch (error) {
+          transactionRolledBack = true;
+          throw error;
+        }
+      },
+    ),
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -114,7 +127,8 @@ describe("progressionSnapshotRestoreService", () => {
       return null;
     });
     runAsync.mockResolvedValue({ changes: 1 });
-    execAsync.mockResolvedValue(undefined);
+    getAllAsync.mockResolvedValue([]);
+    transactionRolledBack = false;
     (getProgressionSnapshot as jest.Mock).mockResolvedValue(cloudSnapshot);
   });
 
@@ -131,8 +145,8 @@ describe("progressionSnapshotRestoreService", () => {
       playerTag,
       restoredRevision: 7,
     });
-    expect(execAsync).toHaveBeenNthCalledWith(1, "BEGIN IMMEDIATE");
-    expect(execAsync).toHaveBeenLastCalledWith("COMMIT");
+    expect(db.withExclusiveTransactionAsync).toHaveBeenCalledTimes(1);
+    expect(getAllAsync).toHaveBeenCalledWith("PRAGMA foreign_key_check");
     expect(runAsync).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO planner_plans"),
       expect.any(Array),
@@ -190,7 +204,7 @@ describe("progressionSnapshotRestoreService", () => {
       currentRevision: 8,
     });
 
-    expect(execAsync).not.toHaveBeenCalled();
+    expect(db.withExclusiveTransactionAsync).not.toHaveBeenCalled();
     expect(runAsync).not.toHaveBeenCalled();
   });
 
@@ -211,8 +225,8 @@ describe("progressionSnapshotRestoreService", () => {
       }),
     ).rejects.toThrow("RESTORE_LOCAL_STATE_CHANGED_RECONFIRMATION_REQUIRED");
 
-    expect(execAsync).toHaveBeenCalledWith("BEGIN IMMEDIATE");
-    expect(execAsync).toHaveBeenLastCalledWith("ROLLBACK");
+    expect(db.withExclusiveTransactionAsync).toHaveBeenCalledTimes(1);
+    expect(transactionRolledBack).toBe(true);
     expect(runAsync).not.toHaveBeenCalled();
   });
 
@@ -234,7 +248,25 @@ describe("progressionSnapshotRestoreService", () => {
       }),
     ).rejects.toThrow("SQLITE_CONSTRAINT");
 
-    expect(execAsync).toHaveBeenLastCalledWith("ROLLBACK");
+    expect(transactionRolledBack).toBe(true);
+  });
+
+  it("rolls back when the final SQLite foreign-key check finds a violation", async () => {
+    getAllAsync.mockResolvedValue([
+      { table: "planner_plan_items", rowid: 1, parent: "planner_plans", fkid: 0 },
+    ]);
+
+    await expect(
+      restoreCloudProgressionSnapshot({
+        client,
+        playerTag,
+        expectedCloudRevision: 7,
+        confirmation: "restore_into_empty_local_account",
+        state,
+      }),
+    ).rejects.toThrow("RESTORE_FOREIGN_KEY_VIOLATION:planner_plan_items:planner_plans:0");
+
+    expect(transactionRolledBack).toBe(true);
   });
 
   it("rejects unknown row fields before touching the database", async () => {
@@ -296,7 +328,7 @@ describe("progressionSnapshotRestoreService", () => {
       }),
     ).rejects.toThrow("RESTORE_CANDIDATE_CHANGED");
 
-    expect(execAsync).not.toHaveBeenCalled();
+    expect(db.withExclusiveTransactionAsync).not.toHaveBeenCalled();
   });
 
   it("rejects a missing local account without starting a transaction", async () => {
@@ -312,6 +344,6 @@ describe("progressionSnapshotRestoreService", () => {
       }),
     ).rejects.toThrow("RESTORE_LOCAL_ACCOUNT_MISSING");
 
-    expect(execAsync).not.toHaveBeenCalled();
+    expect(db.withExclusiveTransactionAsync).not.toHaveBeenCalled();
   });
 });

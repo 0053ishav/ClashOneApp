@@ -565,6 +565,7 @@ function RootLayoutContent() {
             <>
               <StatusBar style={colorScheme === "light" ? "dark" : "light"} backgroundColor={colors.background} />
               <Stack screenOptions={{ headerShown: false }}>
+                {__DEV__ && <Stack.Screen name="dev/native-restore" />}
                 <Stack.Protected guard={routeAccess.canAccessLoading}>
                   <Stack.Screen name="boot" />
                 </Stack.Protected>

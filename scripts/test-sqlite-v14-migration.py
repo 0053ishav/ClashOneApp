@@ -367,9 +367,9 @@ def main() -> None:
 
     counts_before = row_counts(connection)
     run_migration(connection)
-    test_progression_restore_sql_against_real_schema(connection)
     counts_after = row_counts(connection)
     assert counts_after == counts_before, (counts_before, counts_after)
+    test_progression_restore_sql_against_real_schema(connection)
 
     tag = "#ABC123"
     assert connection.execute(

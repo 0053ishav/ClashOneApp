@@ -83,6 +83,17 @@ async function syncOneVillage(
     });
     assertAuthenticatedOwnerContext(ownerContext);
 
+    if (inspection.localPresence === "account_missing") {
+      await pauseForConflict(
+        record.playerTag,
+        record.generation,
+        inspection.status === "available" || inspection.status === "unsupported_schema" || inspection.status === "invalid_snapshot"
+          ? inspection.cloud.revision
+          : null,
+      );
+      return "conflicted";
+    }
+
     if (inspection.status === "unsupported_schema" || inspection.status === "invalid_snapshot") {
       await pauseForConflict(
         record.playerTag,

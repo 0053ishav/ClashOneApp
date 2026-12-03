@@ -92,7 +92,7 @@ export async function ensureV13PlannerSchema(
 
   if (accountColumns.some((column) => column.name === "owner_user_id")) {
     const missing = requiredTables.filter(
-      (_table, index) => tableColumns[index].length === 0,
+      (_table, index) => tableColumns[index]?.length === 0,
     );
     throw new Error(`V14_SCHEMA_MISSING_OWNER_TABLES:${missing.join(",")}`);
   }

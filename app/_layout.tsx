@@ -480,7 +480,11 @@ function RootLayoutContent() {
       debounceTimer = setTimeout(() => {
         debounceTimer = null;
         if (disposed || AppState.currentState !== "active") return;
-        void runAutomaticProgressionSync(supabaseClient).catch((error) => {
+        void runAutomaticProgressionSync(supabaseClient).then((summary) => {
+          if (summary.nextRetryAtMs !== null) {
+            scheduleSync(Math.max(0, summary.nextRetryAtMs - Date.now()));
+          }
+        }).catch((error) => {
           log("Automatic progression sync pass failed", error);
         });
       }, delayMs);

@@ -215,7 +215,7 @@ export function runAutomaticProgressionSync(
   if (inFlightRun) {
     // A SQLite change or lifecycle event may arrive during an upload. Queue one
     // fresh pass after the active one so a newer generation is not stranded.
-    return inFlightRun.then(() => runAutomaticProgressionSync(client));
+    return inFlightRun.catch(() => undefined).then(() => runAutomaticProgressionSync(client));
   }
 
   const pending = (async (): Promise<AutomaticProgressionSyncSummary> => {

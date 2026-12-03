@@ -82,69 +82,30 @@ Record any migration or SQLite error verbatim. A successful launch alone is insu
 - Logcat: user reports all checks passed; raw log excerpt and device/Android build details were not supplied with the result.
 - Status: **user-reported pass**. Retain the missing device metadata/log excerpt as an evidence-quality limitation, not as an assertion of a known runtime failure.
 
-## Gate 2 — Native restore integration (user-reported pass)
+## Gate 2 — Native restore integration (completed; developer screen removed)
 
-A development-only device harness is available at the Expo Router path `/dev/native-restore`. The harness creates a uniquely named disposable database, applies the production migration chain, and invokes the same internal transaction executor used by the authenticated restore service. It does not invoke the public cloud orchestration layer or use a real cloud account; cloud revision and authenticated-owner orchestration remain covered by the service-level Jest tests.
+The native restore integration harness was run on Android and the user reported that every check passed on 2026-12-03. The temporary Expo Router screen used to invoke it has since been removed, along with its route registration, because device validation is complete.
 
-The harness must continue to satisfy these constraints:
+The reusable harness implementation remains at `services/sync/devNativeRestoreHarness.ts`. It creates a uniquely named disposable database, applies the production migration chain, and invokes the same internal transaction executor used by the authenticated restore service. It does not invoke the public cloud orchestration layer or use a real cloud account; cloud revision and authenticated-owner orchestration remain covered by service-level Jest tests.
+
+**Current state:**
+- `app/dev/native-restore.tsx`: removed.
+- `app/_layout.tsx`: no longer registers `dev/native-restore`.
+- `services/sync/devNativeRestoreHarness.ts`: retained as the native harness implementation.
+- The deep link `clashone:///dev/native-restore` is no longer a supported route and must not be used.
+- The production restore UI/lifecycle flow remains a separate, unfinished milestone.
+
+### Native harness safety and coverage
+
+The harness implementation:
 - Creates a uniquely named, isolated SQLite database using the real Expo SQLite module.
-- Applies the production v14 owner-scoped schema/migrations to that isolated database.
+- Applies the production v1-v14 migration chain to that isolated database.
 - Invokes the same internal restore executor used by `restoreCloudProgressionSnapshot`, with synthetic owner identities and a deterministic local snapshot fixture. The public production entry point still owns Clerk authentication and cloud revision checks.
 - Never opens or writes the app's normal `coc_tracker.db`.
-- Is unavailable in production builds and does not expose caller-controlled owner IDs or database injection through the public restore API.
 - Deletes the isolated database in a `finally` cleanup path.
 
-### Running the device harness
-
-1. Install/rebuild the latest development build from this PR.
-2. Start Metro with `npm run start:dev`.
-3. Open the app route using the configured scheme:
-
-```bash
-adb shell am start -a android.intent.action.VIEW -d "clashone:///dev/native-restore"
-```
-
-4. Tap **Run native integration checks**.
-5. Save the displayed PASS list and any failure message with the commit SHA and Android version.
-
-The harness is gated by `__DEV__`, uses synthetic owner IDs, and never imports or opens the app's production database singleton.
-
-### Exiting the Native Restore Integration screen
-
-The developer screen is a separately registered development route. Opening its deep link navigates the current app task to that route; it does not mean the route becomes the app's permanent launcher screen. To leave it and return to the normal app:
-
-**Windows PowerShell or any terminal with ADB:**
-
-1. Force-stop Clash One:
-
-```bash
-adb shell am force-stop com.strngelabs.clashone
-```
-
-2. Relaunch the app through its normal launcher activity (not the deep link):
-
-```bash
-adb shell monkey -p com.strngelabs.clashone 1
-```
-
-3. If you also want to stop the local Metro server, go to the terminal where `npm run start:dev` is running and press **Ctrl+C**. This is optional; stopping Metro is not required to exit the screen.
-
-**Important:** Do not run the `clashone:///dev/native-restore` deep link when you want the normal app. It explicitly opens the developer test route. Do not delete the harness or remove its route registration just to exit the screen; use the force-stop and normal-launch commands above. The route remains available in development builds for future validation and is excluded from production builds by the `__DEV__` guard.
-
-If the normal launcher command still opens the developer screen, inspect the app's initial-route/redirect configuration in `app/_layout.tsx`; do not start deleting route files or changing navigation until that cause is confirmed.
-
-### Current manual result (reported 2026-12-03)
-
-- Harness route: `/dev/native-restore`.
-- Result: user reports that every native integration check passed.
-- This covers the harness assertions below, including production migrations, all 12 snapshot groups, replacement, planner references, owner isolation, metadata preservation, confirmation recheck, rollback, foreign-key rejection/integrity, and cleanup.
-- Raw PASS output, device model, Android version, and exact tested commit were not included in the report.
-- Exit procedure: user confirmed that force-stopping the package and relaunching it through the normal launcher (steps 1–3 in the exit procedure, with Metro stopped) returned the app to its normal screen.
-- Status: **user-reported pass**. The native transaction integration gate is considered passed for this PR, with the evidence metadata limitation recorded.
-
-The device harness currently asserts:
-
-1. **Production migrations:** the production v1-v14 migration chain completes on the isolated database.
+The reported device run covered:
+1. **Production migrations:** production v1-v14 migration chain completes on the isolated database.
 2. **Happy path:** all 12 aggregate groups restore and representative values read back.
 3. **Planner FK ordering:** planner plans and plan items restore with valid references.
 4. **Replacement:** the selected owner's old progression row is replaced.
@@ -155,7 +116,21 @@ The device harness currently asserts:
 9. **Foreign keys:** an invalid planner reference is rejected and rolled back; the successful restore leaves `PRAGMA foreign_key_check` empty.
 10. **Cleanup:** the isolated database is closed and deleted in `finally`.
 
-The existing service-level Jest tests separately cover cloud revision mismatch before local transaction creation and authenticated owner-context checks. Do not mark Gate 2 complete until the device harness has actually run successfully on Android and its result/logs are recorded.
+### Re-running native validation in the future
+
+There is intentionally no in-app screen or route for this harness now. If a future change to the restore executor, SQLite transaction behavior, or migration chain requires another device run, first add a temporary development-only invocation entry point in a dedicated change, register it only under `__DEV__`, run the harness on Android, record the commit/device/result, and remove that temporary entry point again after validation.
+
+Do not restore the old deep link or expose a test route in production. Do not mark a future native validation run as passed based solely on the historical 2026-12-03 report.
+
+### Current manual result (reported 2026-12-03)
+
+- Harness route at time of testing: `/dev/native-restore` (temporary route subsequently removed).
+- Result: user reports that every native integration check passed.
+- Raw PASS output, device model, Android version, and exact tested commit were not included in the report.
+- Exit procedure: user confirmed that force-stopping the package and relaunching it through the normal launcher returned the app to its normal screen.
+- Status: **user-reported pass**. The native transaction integration gate is considered passed for this PR, with the evidence metadata limitation recorded.
+
+The existing service-level Jest tests separately cover cloud revision mismatch before local transaction creation and authenticated owner-context checks. The native harness does not test the complete authenticated cloud orchestration path through the Android adapter.
 
 ## Result template
 

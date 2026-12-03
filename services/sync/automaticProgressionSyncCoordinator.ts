@@ -22,11 +22,11 @@ const DEBOUNCE_MS = 1_500;
 let inFlightRun: Promise<void> | null = null;
 
 export interface AutomaticProgressionSyncSummary {
-  readonly attempted: number;
-  readonly uploaded: number;
-  readonly conflicted: number;
-  readonly deferred: number;
-  readonly failed: number;
+  attempted: number;
+  uploaded: number;
+  conflicted: number;
+  deferred: number;
+  failed: number;
 }
 
 function isConflictPaused(record: LocalProgressionSyncRecord): boolean {

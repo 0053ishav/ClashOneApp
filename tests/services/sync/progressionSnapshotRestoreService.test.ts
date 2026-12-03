@@ -222,7 +222,7 @@ describe("progressionSnapshotRestoreService", () => {
       ...state,
       structureInstances: [
         {
-          ...state.structureInstances[0],
+          ...state.structureInstances[0]!,
           ownerUserId: "attacker-controlled",
         },
       ],

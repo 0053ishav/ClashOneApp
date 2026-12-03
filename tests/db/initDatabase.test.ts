@@ -38,14 +38,14 @@ describe("initDatabase", () => {
   it("runs production migrations against a supplied isolated database", async () => {
     const database = createDatabase();
     let initializeIsolatedDatabaseForDevTest!: (
-      db: MockDatabase,
+      db: never,
     ) => Promise<void>;
 
     jest.isolateModules(() => {
       ({ initializeIsolatedDatabaseForDevTest } = require("@/db/initDatabase"));
     });
 
-    await initializeIsolatedDatabaseForDevTest(database);
+    await initializeIsolatedDatabaseForDevTest(database as never);
 
     expect(mockOpenDatabaseAsync).not.toHaveBeenCalled();
     const executedSql = database.execAsync.mock.calls

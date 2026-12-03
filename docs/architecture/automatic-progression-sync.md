@@ -19,7 +19,7 @@ SQLite migration v15 creates `progression_sync_state`, keyed by `(owner_user_id,
 
 SQLite insert/update/delete triggers cover all twelve collections in `ProgressionSnapshotStateV1`. Trigger writes share the originating transaction, so a rollback cannot leave a dirty marker for a mutation that did not commit. Existing non-empty villages are seeded dirty during migration so upgrading an existing installation schedules its first backup. Empty villages are not seeded, avoiding create-only empty snapshots.
 
-The database change listener observes progression-table writes and schedules a debounced pass. The dirty record is the durable source of truth; the listener is only a wake-up signal. If the process dies before the timer runs, foreground startup finds the pending row again.
+The database change listener observes progression-table writes on the app database connection and schedules a debounced pass. Expo documents these as SQLite update-hook events, not transaction-commit notifications; events can occur before commit and can be emitted for work later rolled back. The coordinator therefore re-queries durable dirty state and the snapshot exporter captures a separate exclusive read transaction. If a write transaction is still active, the separate read may fail with a lock/busy error and is retried. The listener is only a wake-up signal, not the source of truth. If the process dies before the timer runs, foreground startup finds the pending row again. Do not assume this listener observes writes from another connection or process; current local progression mutation paths use the app database connection, while the separate-connection restore path marks its generation clean inside its own transaction.
 
 ## Coordinator behavior
 
@@ -79,5 +79,5 @@ The new migration, coordinator, and restore-generation behavior must be exercise
 ## References
 
 - [Clash of Clans Developer API](https://developer.clashofclans.com/) — official game API reference. It is not used as a source for app-private planner or Magic Item simulation state.
-- [Expo SQLite documentation](https://docs.expo.dev/versions/latest/sdk/sqlite/) — database initialization, transactions, and change listeners.
+- [Expo SDK 54 SQLite documentation](https://docs.expo.dev/versions/v54.0.0/sdk/sqlite/) — database initialization, transactions, and change listeners. The update-hook limitations are important to this design.
 - [PR #56 — progression snapshot backup and restore foundation](https://github.com/0053ishav/ClashOneApp/pull/56)

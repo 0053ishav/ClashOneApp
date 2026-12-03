@@ -369,7 +369,6 @@ def main() -> None:
     run_migration(connection)
     counts_after = row_counts(connection)
     assert counts_after == counts_before, (counts_before, counts_after)
-    test_progression_restore_sql_against_real_schema(connection)
 
     tag = "#ABC123"
     assert connection.execute(
@@ -521,7 +520,8 @@ def main() -> None:
         "SELECT MAX(version) FROM schema_version"
     ).fetchone()[0] == 14
 
-    print("SQLite v14 migration: populated preservation, rollback, ownership, cascade, and FK checks passed.")
+    test_progression_restore_sql_against_real_schema(connection)
+    print("SQLite v14 migration and progression restore: preservation, rollback, owner isolation, and FK checks passed.")
 
 
 

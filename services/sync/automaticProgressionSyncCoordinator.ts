@@ -19,7 +19,7 @@ const RETRY_BASE_MS = 5_000;
 const RETRY_MAX_MS = 6 * 60 * 60 * 1_000;
 const DEBOUNCE_MS = 1_500;
 
-let inFlightRun: Promise<void> | null = null;
+let inFlightRun: Promise<AutomaticProgressionSyncSummary> | null = null;
 
 export interface AutomaticProgressionSyncSummary {
   attempted: number;
@@ -201,13 +201,9 @@ export function runAutomaticProgressionSync(
   client: ClashOneSupabaseClient,
 ): Promise<AutomaticProgressionSyncSummary> {
   if (inFlightRun) {
-    return inFlightRun.then(() => ({
-      attempted: 0,
-      uploaded: 0,
-      conflicted: 0,
-      deferred: 0,
-      failed: 0,
-    }));
+    // A SQLite change or lifecycle event may arrive during an upload. Queue one
+    // fresh pass after the active one so a newer generation is not stranded.
+    return inFlightRun.then(() => runAutomaticProgressionSync(client));
   }
 
   const pending = (async (): Promise<AutomaticProgressionSyncSummary> => {
@@ -236,14 +232,11 @@ export function runAutomaticProgressionSync(
     return summary;
   })();
 
-  inFlightRun = pending.then(
-    () => undefined,
-    () => undefined,
-  );
-
-  return pending.finally(() => {
-    if (inFlightRun) inFlightRun = null;
+  const tracked = pending.finally(() => {
+    if (inFlightRun === tracked) inFlightRun = null;
   });
+  inFlightRun = tracked;
+  return tracked;
 }
 
 export function getProgressionSyncDebounceMs(): number {

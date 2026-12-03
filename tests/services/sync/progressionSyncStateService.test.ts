@@ -1,0 +1,99 @@
+import type { PlayerTag } from "@/types/identity";
+import { assertAuthenticatedOwnerContext } from "@/services/authenticatedOwnerContext";
+import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
+import {
+  listPendingProgressionSyncRecords,
+  markProgressionGenerationSynced,
+} from "@/services/sync/progressionSyncStateService";
+
+jest.mock("@/services/authenticatedOwnerContext", () => ({
+  assertAuthenticatedOwnerContext: jest.fn(),
+}));
+jest.mock("@/services/ownerScopedDatabase", () => ({
+  openAuthenticatedOwnerDatabase: jest.fn(),
+}));
+
+const playerTag = "#ABC123" as PlayerTag;
+const ownerContext = { ownerUserId: "user_123" };
+const runAsync = jest.fn();
+const getAllAsync = jest.fn();
+const db = { runAsync, getAllAsync };
+
+describe("progressionSyncStateService", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    runAsync.mockResolvedValue({ changes: 1 });
+    getAllAsync.mockResolvedValue([]);
+    (openAuthenticatedOwnerDatabase as jest.Mock).mockResolvedValue({
+      ownerContext,
+      ownerUserId: ownerContext.ownerUserId,
+      db,
+    });
+  });
+
+  it("consumes an empty generation without recording a false cloud backup timestamp", async () => {
+    await expect(markProgressionGenerationSynced({
+      playerTag,
+      generation: 3,
+      cloudRevision: null,
+      syncedAtMs: 1234,
+    })).resolves.toBe(true);
+
+    expect(runAsync).toHaveBeenCalledWith(
+      expect.stringContaining("last_synced_at_ms = CASE WHEN ? IS NULL"),
+      [3, null, 1234, null, ownerContext.ownerUserId, playerTag, 3, 3],
+    );
+    expect(assertAuthenticatedOwnerContext).toHaveBeenCalledWith(ownerContext);
+  });
+
+  it("only acknowledges the captured generation, preserving newer local writes", async () => {
+    await markProgressionGenerationSynced({
+      playerTag,
+      generation: 5,
+      cloudRevision: 9,
+      syncedAtMs: 5678,
+    });
+
+    const [sql, params] = runAsync.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain("generation >= ?");
+    expect(sql).toContain("synced_generation < ?");
+    expect(params).toEqual([
+      5,
+      9,
+      5678,
+      9,
+      ownerContext.ownerUserId,
+      playerTag,
+      5,
+      5,
+    ]);
+  });
+
+  it("maps pending database rows into explicit domain records", async () => {
+    getAllAsync.mockResolvedValue([{
+      player_tag: playerTag,
+      generation: 4,
+      synced_generation: 2,
+      dirty_at_ms: 100,
+      last_synced_at_ms: null,
+      cloud_revision: 7,
+      retry_count: 1,
+      retry_at_ms: 200,
+      error_code: null,
+      conflict_revision: null,
+    }]);
+
+    await expect(listPendingProgressionSyncRecords()).resolves.toEqual([{
+      playerTag,
+      generation: 4,
+      syncedGeneration: 2,
+      dirtyAtMs: 100,
+      lastSyncedAtMs: null,
+      cloudRevision: 7,
+      retryCount: 1,
+      retryAtMs: 200,
+      errorCode: null,
+      conflictRevision: null,
+    }]);
+  });
+});

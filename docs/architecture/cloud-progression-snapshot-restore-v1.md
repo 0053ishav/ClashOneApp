@@ -24,7 +24,7 @@ Before opening a local transaction, the service:
 4. Fetches the cloud snapshot again through the owner-scoped Supabase repository.
 5. Rejects a missing or changed cloud revision with `ProgressionSnapshotConflictError`.
 6. Rejects unsupported schema versions and candidate contents that differ from the original canonical candidate fingerprint.
-6. Verifies that the local account still exists.
+7. Verifies that the local account still exists.
 
 The revision check is an optimistic concurrency boundary. A restore always applies the exact candidate revision the user confirmed; it never silently substitutes a newer revision.
 

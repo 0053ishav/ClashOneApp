@@ -35,7 +35,7 @@ The mapper converts only the explicit field names to their SQLite column names t
 
 ## Transaction behavior
 
-The service starts `BEGIN IMMEDIATE`, rechecks local progression presence inside the transaction, and requires it to match the confirmation:
+The service uses Expo SQLite's `withExclusiveTransactionAsync` and routes every transactional query through its `txn` connection. This prevents unrelated app queries on the shared connection from joining the restore transaction. Because Expo opens a separate connection and does not inherit `PRAGMA foreign_keys` from the app connection, the service runs `PRAGMA foreign_key_check` before commit and rejects any violation. The SDK commits on callback success and rolls back on rejection. Inside that transaction, the service rechecks local progression presence and requires it to match the confirmation:
 - Empty local progression requires `restore_into_empty_local_account`.
 - Non-empty local progression requires `replace_existing_local_progression`.
 
@@ -51,4 +51,4 @@ It deletes only rows matching both `owner_user_id` and `account_player_tag`. Pla
 
 ## Verification boundary
 
-Jest unit tests cover revision conflicts, stale local-presence confirmation, strict row validation, planner insert ordering, account preservation, and transaction rollback. The CI Python SQLite integration fixture executes the production v14 schema and mirrors the restore executor's ordered DELETE/INSERT statements against a real SQLite engine, covering all 12 groups, planner foreign-key ordering, rollback, metadata preservation, and owner isolation. This validates the schema and SQL contract but does not invoke the TypeScript restore executor through the native Expo SQLite adapter. A device/native integration test remains required before enabling restore in production UI.
+Jest unit tests cover revision conflicts, stale local-presence confirmation, strict row validation, planner insert ordering, account preservation, exclusive transaction use, foreign-key-check rejection, and callback rollback. The CI Python SQLite integration fixture executes the production v14 schema and mirrors the restore executor's ordered DELETE/INSERT statements against a real SQLite engine, covering all 12 groups, planner foreign-key ordering, rollback, metadata preservation, and owner isolation. This validates the schema and SQL contract but does not invoke the TypeScript restore executor through the native Expo SQLite adapter. A device/native integration test remains required before enabling restore in production UI.

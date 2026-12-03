@@ -32,8 +32,6 @@ function dirtyUpsert(ownerExpression: string, tagExpression: string): string {
       dirty_at_ms = excluded.dirty_at_ms,
       retry_count = 0,
       retry_at_ms = NULL,
-      error_code = NULL,
-      conflict_revision = NULL;
   `;
 }
 
@@ -129,8 +127,6 @@ export async function migrateV15ProgressionSync(
           dirty_at_ms = excluded.dirty_at_ms,
           retry_count = 0,
           retry_at_ms = NULL,
-          error_code = NULL,
-          conflict_revision = NULL;
       END;
     `);
   }

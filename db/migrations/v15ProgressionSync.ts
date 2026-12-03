@@ -70,6 +70,34 @@ export async function migrateV15ProgressionSync(
       WHERE generation > synced_generation;
   `);
 
+
+  // Existing installs predate dirty tracking. Seed only villages that already
+  // contain progression data so first-run backup can protect their local state.
+  // Empty accounts are intentionally not queued for a create-only empty backup.
+  await db.execAsync(`
+    INSERT INTO progression_sync_state (
+      owner_user_id, player_tag, generation, synced_generation,
+      dirty_at_ms, retry_count
+    )
+    SELECT a.owner_user_id, a.player_tag, 1, 0,
+           CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER), 0
+    FROM accounts AS a
+    WHERE
+      EXISTS (SELECT 1 FROM structure_instances t WHERE t.owner_user_id = a.owner_user_id AND t.account_player_tag = a.player_tag)
+      OR EXISTS (SELECT 1 FROM planner_plans t WHERE t.owner_user_id = a.owner_user_id AND t.account_player_tag = a.player_tag)
+      OR EXISTS (SELECT 1 FROM planner_plan_items t WHERE t.owner_user_id = a.owner_user_id AND t.account_player_tag = a.player_tag)
+      OR EXISTS (SELECT 1 FROM upgrades t WHERE t.owner_user_id = a.owner_user_id AND t.account_player_tag = a.player_tag)
+      OR EXISTS (SELECT 1 FROM entities t WHERE t.owner_user_id = a.owner_user_id AND t.account_player_tag = a.player_tag)
+      OR EXISTS (SELECT 1 FROM building_progress t WHERE t.owner_user_id = a.owner_user_id AND t.account_player_tag = a.player_tag)
+      OR EXISTS (SELECT 1 FROM magic_item_inventory t WHERE t.owner_user_id = a.owner_user_id AND t.account_player_tag = a.player_tag)
+      OR EXISTS (SELECT 1 FROM active_magic_effects t WHERE t.owner_user_id = a.owner_user_id AND t.account_player_tag = a.player_tag)
+      OR EXISTS (SELECT 1 FROM magic_item_usage_events t WHERE t.owner_user_id = a.owner_user_id AND t.account_player_tag = a.player_tag)
+      OR EXISTS (SELECT 1 FROM imported_boosts t WHERE t.owner_user_id = a.owner_user_id AND t.account_player_tag = a.player_tag)
+      OR EXISTS (SELECT 1 FROM gold_pass_settings t WHERE t.owner_user_id = a.owner_user_id AND t.account_player_tag = a.player_tag)
+      OR EXISTS (SELECT 1 FROM re_engagement_boost_settings t WHERE t.owner_user_id = a.owner_user_id AND t.account_player_tag = a.player_tag)
+    ON CONFLICT(owner_user_id, player_tag) DO NOTHING;
+  `);
+
   for (const table of PROGRESSION_TABLES) {
     await db.execAsync(`
       CREATE TRIGGER IF NOT EXISTS trg_sync_${table}_insert

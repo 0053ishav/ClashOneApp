@@ -30,7 +30,7 @@ The coordinator is serialized within the JS runtime and processes pending villag
 3. If a cloud snapshot exists but this device has no recorded cloud revision, automatic upload pauses as a conflict. This is the new-device/unknown-baseline case; restore must be an explicit user action.
 4. If a local cloud revision exists, it must exactly match the inspected cloud revision before the existing CAS writer is called.
 5. A cloud revision race is a conflict, never last-write-wins.
-6. Failures use persisted exponential backoff from 5 seconds up to 6 hours. Foreground re-entry retries due work.
+6. Failures use persisted exponential backoff from 5 seconds up to 6 hours. The coordinator returns the earliest retry deadline and the app schedules a wake-up for that time; foreground re-entry also retries due work.
 7. Only the generation captured before export is marked synced. A newer generation written during upload remains pending and gets another pass.
 
 ## Destructive-state protection

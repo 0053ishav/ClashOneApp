@@ -73,7 +73,9 @@ describe("initDatabase", () => {
     ]);
 
     expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
-    expect(mockOpenDatabaseAsync).toHaveBeenCalledWith("coc_tracker.db");
+    expect(mockOpenDatabaseAsync).toHaveBeenCalledWith("coc_tracker.db", {
+      enableChangeListener: true,
+    });
 
     const executedSql = database.execAsync.mock.calls
       .map(([sql]) => String(sql))

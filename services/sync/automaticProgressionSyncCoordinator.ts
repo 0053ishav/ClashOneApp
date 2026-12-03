@@ -49,7 +49,7 @@ function errorCode(error: unknown): string {
 }
 
 function retryAt(retryCount: number, now: number): number {
-  const exponent = Math.min(Math.max(retryCount - 1, 0), 10);
+  const exponent = Math.min(Math.max(retryCount - 1, 0), 13);
   return now + Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** exponent);
 }
 

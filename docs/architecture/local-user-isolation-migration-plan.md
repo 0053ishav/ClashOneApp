@@ -28,6 +28,28 @@ Current private account-scoped tables:
 
 MMKV currently stores active account, player profiles, widget preferences, and JSON sync timestamps under installation-global keys. These values can leak across Clerk sessions unless their private keys are namespaced by Clerk user ID. Shared CDN/reference-data keys should remain global.
 
+## v13 planner/structure schema reconciliation
+
+The v14 ownership migration requires three v13 tables: `structure_instances`,
+`planner_plans`, and `planner_plan_items`. Historical production bootstrap
+code did not consistently create these tables, while the v14 migration and its
+original SQLite fixture assumed they were present.
+
+Before checking or applying v14 ownership migration, `initDatabase` now calls
+`ensureV13PlannerSchema`:
+
+- If all three tables exist, it leaves them and their rows untouched.
+- If one or more are missing and `accounts` is still a legacy schema, it
+  creates the missing tables idempotently with the v13 columns, checks, and
+  foreign-key relationships.
+- If `accounts` is already owner-scoped but one or more required tables are
+  missing, initialization fails closed. It does not create empty owner tables
+  that could mask lost v14 progression data.
+
+The real-SQLite migration fixture now uses the production bootstrap DDL instead
+of maintaining separate test-only definitions. This exercises the bootstrap
+and ownership migration against the same schema contract.
+
 ## Implemented v14 local schema
 
 1. Add non-null `owner_user_id TEXT` to every private account-scoped table.

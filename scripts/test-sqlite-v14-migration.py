@@ -42,7 +42,7 @@ def sql_constant(name: str) -> str:
 
 def v13_planner_sql_constant(name: str) -> str:
     match = re.search(
-        rf"export const {name} = `([\\s\\S]*?)`;",
+        rf'export const {name} = `([\s\S]*?)`;',
         V13_PLANNER_SOURCE,
     )
     if match is None:

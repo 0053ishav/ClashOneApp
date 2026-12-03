@@ -27,6 +27,7 @@ export interface AutomaticProgressionSyncSummary {
   conflicted: number;
   deferred: number;
   failed: number;
+  nextRetryAtMs: number | null;
 }
 
 function isConflictPaused(record: LocalProgressionSyncRecord): boolean {
@@ -228,6 +229,7 @@ export function runAutomaticProgressionSync(
       conflicted: 0,
       deferred: 0,
       failed: 0,
+      nextRetryAtMs: null,
     };
 
     for (const record of records) {
@@ -239,6 +241,14 @@ export function runAutomaticProgressionSync(
       else if (result === "deferred") summary.deferred += 1;
       else summary.failed += 1;
     }
+
+    const remaining = await listPendingProgressionSyncRecords();
+    assertAuthenticatedOwnerContext(ownerContext);
+    summary.nextRetryAtMs = remaining
+      .filter((record) => !isConflictPaused(record) && record.retryAtMs !== null)
+      .reduce<number | null>((earliest, record) =>
+        earliest === null || record.retryAtMs! < earliest ? record.retryAtMs : earliest,
+      null);
 
     return summary;
   })();

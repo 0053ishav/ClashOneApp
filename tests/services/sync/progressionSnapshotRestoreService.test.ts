@@ -101,6 +101,7 @@ describe("progressionSnapshotRestoreService", () => {
   const txn = { getFirstAsync, getAllAsync, runAsync };
   let transactionRolledBack = false;
   const db = {
+    getFirstAsync,
     withExclusiveTransactionAsync: jest.fn(
       async (task: (transaction: typeof txn) => Promise<void>) => {
         try {

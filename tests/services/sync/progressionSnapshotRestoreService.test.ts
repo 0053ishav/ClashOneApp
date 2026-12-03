@@ -166,7 +166,7 @@ describe("progressionSnapshotRestoreService", () => {
     expect(sql).toContain(
       "INSERT INTO magic_item_inventory (owner_user_id, account_player_tag, item_id, quantity) VALUES (?, ?, ?, ?)",
     );
-    expect(sql.join("\\n")).not.toMatch(/\\b(dataId|createdAtMs|planId|itemId|targetLevel)\\b/);
+    expect(sql.join("\\n")).not.toMatch(/\b(dataId|createdAtMs|planId|itemId|targetLevel)\b/);
     expect(sql.every((statement) => !statement.includes("DELETE FROM accounts"))).toBe(true);
     expect(assertAuthenticatedOwnerContext).toHaveBeenCalled();
   });

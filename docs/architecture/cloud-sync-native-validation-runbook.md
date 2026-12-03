@@ -73,6 +73,14 @@ adb logcat | Select-String -Pattern 'SQLite|expo-sqlite|migration|ClashOne|FATAL
 
 Record any migration or SQLite error verbatim. A successful launch alone is insufficient if the app did not load the local account/progression data.
 
+### Current manual result (reported 2026-12-03)
+
+- Development build: installed and launched successfully.
+- Builder interaction: worked successfully.
+- Existing local player data: visible and intact.
+- Force-close/relaunch persistence and captured Logcat output: not yet reported.
+- Status: **partial pass**. The core runtime/data smoke check is positive; close the remaining Gate 1 checklist items before recording a full pass.
+
 ## Gate 2 — Native restore integration (still required)
 
 The current PR does not yet provide a device-callable restore test harness. The existing Jest tests mock the database boundary, while the Python SQLite fixture exercises a mirrored SQL contract. Neither executes `restoreCloudProgressionSnapshot` through the native Expo SQLite adapter.

@@ -5,6 +5,7 @@ import {
   getV14OwnershipSchemaState,
   migrateV14UserOwnership,
 } from "./migrations/v14UserOwnership";
+import { ensureV13PlannerSchema } from "./migrations/v13PlannerSchema";
 
 async function getSchemaVersion(db: SQLite.SQLiteDatabase) {
   await db.execAsync(`
@@ -435,6 +436,11 @@ async function migrateDatabase() {
     CREATE INDEX IF NOT EXISTS idx_magic_item_usage_account_type_time
     ON magic_item_usage_events(account_player_tag, item_type, used_at);
   `);
+
+  // Reconcile v13 planner/structure tables before the v14 ownership migration.
+  // Historical bootstrap paths omitted their CREATE TABLE statements even
+  // though the v14 migration and its test fixture assumed these tables existed.
+  await ensureV13PlannerSchema(db);
 
   // V14 - The recorded version is not proof that every private table was
   // rebuilt. Inspect the physical schema so stale v14 markers can recover.

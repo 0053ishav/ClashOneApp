@@ -109,12 +109,37 @@ adb shell am start -a android.intent.action.VIEW -d "clashone:///dev/native-rest
 
 The harness is gated by `__DEV__`, uses synthetic owner IDs, and never imports or opens the app's production database singleton.
 
+### Exiting the Native Restore Integration screen
+
+The developer screen is a separately registered development route. Opening its deep link navigates the current app task to that route; it does not mean the route becomes the app's permanent launcher screen. To leave it and return to the normal app:
+
+**Windows PowerShell or any terminal with ADB:**
+
+1. Force-stop Clash One:
+
+```bash
+adb shell am force-stop com.strngelabs.clashone
+```
+
+2. Relaunch the app through its normal launcher activity (not the deep link):
+
+```bash
+adb shell monkey -p com.strngelabs.clashone 1
+```
+
+3. If you also want to stop the local Metro server, go to the terminal where `npm run start:dev` is running and press **Ctrl+C**. This is optional; stopping Metro is not required to exit the screen.
+
+**Important:** Do not run the `clashone:///dev/native-restore` deep link when you want the normal app. It explicitly opens the developer test route. Do not delete the harness or remove its route registration just to exit the screen; use the force-stop and normal-launch commands above. The route remains available in development builds for future validation and is excluded from production builds by the `__DEV__` guard.
+
+If the normal launcher command still opens the developer screen, inspect the app's initial-route/redirect configuration in `app/_layout.tsx`; do not start deleting route files or changing navigation until that cause is confirmed.
+
 ### Current manual result (reported 2026-12-03)
 
 - Harness route: `/dev/native-restore`.
 - Result: user reports that every native integration check passed.
 - This covers the harness assertions below, including production migrations, all 12 snapshot groups, replacement, planner references, owner isolation, metadata preservation, confirmation recheck, rollback, foreign-key rejection/integrity, and cleanup.
 - Raw PASS output, device model, Android version, and exact tested commit were not included in the report.
+- Exit procedure: user confirmed that force-stopping the package and relaunching it through the normal launcher (steps 1–3 in the exit procedure, with Metro stopped) returned the app to its normal screen.
 - Status: **user-reported pass**. The native transaction integration gate is considered passed for this PR, with the evidence metadata limitation recorded.
 
 The device harness currently asserts:

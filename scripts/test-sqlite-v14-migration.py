@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / "db/migrations/v14UserOwnership.ts").read_text(encoding="utf-8")
+V13_PLANNER_SOURCE = (ROOT / "db/migrations/v13PlannerSchema.ts").read_text(encoding="utf-8")
 LEGACY_OWNER = "__legacy_unclaimed__"
 PRIVATE_TABLES = (
     "accounts",
@@ -37,6 +38,16 @@ def sql_constant(name: str) -> str:
     return (match.group(1)
             .replace("${LEGACY_UNCLAIMED_OWNER_ID}", LEGACY_OWNER)
             .replace("__UPGRADE_STRUCTURE_INSTANCE_ID__", "structure_instance_id"))
+
+
+def v13_planner_sql_constant(name: str) -> str:
+    match = re.search(
+        rf"export const {name} = `([\\s\\S]*?)`;",
+        V13_PLANNER_SOURCE,
+    )
+    if match is None:
+        raise AssertionError(f"Could not find v13 planner SQL constant: {name}")
+    return match.group(1)
 
 
 def execute_statements(connection: sqlite3.Connection, sql: str) -> None:
@@ -70,47 +81,6 @@ def create_v13_fixture() -> sqlite3.Connection:
           last_updated INTEGER,
           notifications_enabled INTEGER DEFAULT 1,
           builder_base_builder_count INTEGER DEFAULT 1
-        );
-
-        CREATE TABLE planner_plans (
-          id TEXT PRIMARY KEY,
-          account_player_tag TEXT NOT NULL,
-          village TEXT NOT NULL DEFAULT 'home' CHECK (village = 'home'),
-          name TEXT NOT NULL DEFAULT 'Upgrade Plan',
-          created_at_ms INTEGER NOT NULL,
-          updated_at_ms INTEGER NOT NULL,
-          snapshot_at_ms INTEGER,
-          FOREIGN KEY(account_player_tag) REFERENCES accounts(player_tag) ON DELETE CASCADE,
-          UNIQUE(id, account_player_tag)
-        );
-
-        CREATE TABLE planner_plan_items (
-          id TEXT NOT NULL,
-          plan_id TEXT NOT NULL,
-          account_player_tag TEXT NOT NULL,
-          candidate_id TEXT NOT NULL,
-          target_level INTEGER NOT NULL CHECK (target_level > 0),
-          lane_json TEXT NOT NULL,
-          user_order INTEGER NOT NULL,
-          created_at_ms INTEGER NOT NULL,
-          updated_at_ms INTEGER NOT NULL,
-          structure_instance_id TEXT,
-          PRIMARY KEY(plan_id, id),
-          FOREIGN KEY(plan_id, account_player_tag)
-            REFERENCES planner_plans(id, account_player_tag) ON DELETE CASCADE
-        );
-
-        CREATE TABLE structure_instances (
-          id TEXT PRIMARY KEY,
-          account_player_tag TEXT NOT NULL,
-          village TEXT NOT NULL DEFAULT 'home' CHECK (village = 'home'),
-          data_id INTEGER NOT NULL,
-          instance_number INTEGER NOT NULL,
-          current_level INTEGER NOT NULL,
-          supercharge_level INTEGER NOT NULL DEFAULT 0,
-          identity_confidence TEXT NOT NULL DEFAULT 'stable'
-            CHECK (identity_confidence IN ('stable', 'ambiguous')),
-          FOREIGN KEY(account_player_tag) REFERENCES accounts(player_tag) ON DELETE CASCADE
         );
 
         CREATE TABLE upgrades (
@@ -221,6 +191,12 @@ def create_v13_fixture() -> sqlite3.Connection:
         CREATE INDEX idx_magic_item_usage_account_type_time
           ON magic_item_usage_events(account_player_tag, item_type, used_at);
         """,
+    )
+
+    # Use production bootstrap DDL rather than a test-only planner schema.
+    execute_statements(
+        connection,
+        v13_planner_sql_constant("CREATE_MISSING_V13_PLANNER_TABLES"),
     )
 
     tag = "#ABC123"
@@ -363,7 +339,33 @@ def test_failed_migration_rolls_back(connection: sqlite3.Connection) -> None:
     ).fetchone()[0] == 0
 
 
+def test_v13_planner_bootstrap_is_idempotent() -> None:
+    connection = sqlite3.connect(":memory:")
+    connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("CREATE TABLE accounts (player_tag TEXT PRIMARY KEY)")
+    bootstrap_sql = v13_planner_sql_constant("CREATE_MISSING_V13_PLANNER_TABLES")
+    execute_statements(connection, bootstrap_sql)
+    execute_statements(connection, bootstrap_sql)
+
+    tables = {
+        row[0]
+        for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        )
+    }
+    assert {"structure_instances", "planner_plans", "planner_plan_items"} <= tables
+
+    planner_item_fk = connection.execute(
+        "PRAGMA foreign_key_list(planner_plan_items)"
+    ).fetchall()
+    assert {(row["from"], row["to"], row["table"]) for row in planner_item_fk} == {
+        ("plan_id", "id", "planner_plans"),
+        ("account_player_tag", "account_player_tag", "planner_plans"),
+    }
+
+
 def main() -> None:
+    test_v13_planner_bootstrap_is_idempotent()
     connection = create_v13_fixture()
     test_failed_migration_rolls_back(connection)
 

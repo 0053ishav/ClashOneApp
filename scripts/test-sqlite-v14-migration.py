@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+import runpy
 import sqlite3
 from pathlib import Path
 
@@ -780,3 +781,4 @@ def test_progression_restore_sql_against_real_schema(
 
 if __name__ == "__main__":
     main()
+    runpy.run_path(str(ROOT / "scripts/test-sqlite-v15-sync.py"), run_name="__main__")

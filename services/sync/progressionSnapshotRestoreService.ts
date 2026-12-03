@@ -549,11 +549,23 @@ export async function restoreCloudProgressionSnapshot(
     throw new Error("RESTORE_LOCAL_ACCOUNT_MISSING");
   }
 
-  await db.execAsync("BEGIN IMMEDIATE");
-  try {
+  // Expo's exclusive transaction uses a separate connection. Every query
+  // inside the callback must use txn; the SDK owns COMMIT/ROLLBACK. That
+  // connection does not inherit PRAGMA foreign_keys from getDB(), so perform
+  // an explicit foreign_key_check before the SDK commits the replacement.
+  await db.withExclusiveTransactionAsync(async (txn) => {
     assertAuthenticatedOwnerContext(ownerContext);
+
+    const currentAccount = await txn.getFirstAsync<{ player_tag: string }>(
+      LOCAL_ACCOUNT_SQL,
+      [ownerUserId, input.playerTag],
+    );
+    if (!currentAccount) {
+      throw new Error("RESTORE_LOCAL_ACCOUNT_MISSING");
+    }
+
     const currentPresence = await readLocalPresence(
-      db,
+      txn,
       ownerUserId,
       input.playerTag,
     );
@@ -566,21 +578,24 @@ export async function restoreCloudProgressionSnapshot(
       throw new Error("RESTORE_LOCAL_STATE_CHANGED_RECONFIRMATION_REQUIRED");
     }
 
-    const currentAccount = await db.getFirstAsync<{ player_tag: string }>(
-      LOCAL_ACCOUNT_SQL,
-      [ownerUserId, input.playerTag],
-    );
-    if (!currentAccount) {
-      throw new Error("RESTORE_LOCAL_ACCOUNT_MISSING");
+    await replaceSnapshotRows(txn, ownerUserId, input.playerTag, mapped);
+
+    const foreignKeyViolations = await txn.getAllAsync<{
+      table: string;
+      rowid: number | null;
+      parent: string;
+      fkid: number;
+    }>("PRAGMA foreign_key_check");
+    if (foreignKeyViolations.length > 0) {
+      throw new Error(
+        `RESTORE_FOREIGN_KEY_VIOLATION:${foreignKeyViolations
+          .map((violation) => `${violation.table}:${violation.parent}:${violation.fkid}`)
+          .join(",")}`,
+      );
     }
 
-    await replaceSnapshotRows(db, ownerUserId, input.playerTag, mapped);
     assertAuthenticatedOwnerContext(ownerContext);
-    await db.execAsync("COMMIT");
-  } catch (error) {
-    await db.execAsync("ROLLBACK");
-    throw error;
-  }
+  });
 
   assertAuthenticatedOwnerContext(ownerContext);
   return {

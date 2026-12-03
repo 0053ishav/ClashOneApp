@@ -341,6 +341,7 @@ def test_failed_migration_rolls_back(connection: sqlite3.Connection) -> None:
 
 def test_v13_planner_bootstrap_is_idempotent() -> None:
     connection = sqlite3.connect(":memory:")
+    connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
     connection.execute("CREATE TABLE accounts (player_tag TEXT PRIMARY KEY)")
     bootstrap_sql = v13_planner_sql_constant("CREATE_MISSING_V13_PLANNER_TABLES")

@@ -111,8 +111,8 @@ export async function markProgressionGenerationSynced(input: {
          error_code = NULL,
          conflict_revision = NULL
      WHERE owner_user_id = ? AND player_tag = ?
-       AND generation = ? AND generation > synced_generation`,
-    [input.syncedAtMs ?? Date.now(), input.cloudRevision, ownerUserId, input.playerTag, input.generation],
+       AND generation >= ? AND synced_generation < ?`,
+    [input.generation, input.syncedAtMs ?? Date.now(), input.cloudRevision, ownerUserId, input.playerTag, input.generation, input.generation],
   );
   assertAuthenticatedOwnerContext(ownerContext);
   return result.changes === 1;

@@ -78,10 +78,11 @@ Record any migration or SQLite error verbatim. A successful launch alone is insu
 - Development build: installed and launched successfully.
 - Builder interaction: worked successfully.
 - Existing local player data: visible and intact.
-- Force-close/relaunch persistence and captured Logcat output: not yet reported.
-- Status: **partial pass**. The core runtime/data smoke check is positive; close the remaining Gate 1 checklist items before recording a full pass.
+- Follow-up: user reports that all remaining Gate 1 checks passed, including persistence after relaunch.
+- Logcat: user reports all checks passed; raw log excerpt and device/Android build details were not supplied with the result.
+- Status: **user-reported pass**. Retain the missing device metadata/log excerpt as an evidence-quality limitation, not as an assertion of a known runtime failure.
 
-## Gate 2 — Native restore integration (still required)
+## Gate 2 — Native restore integration (user-reported pass)
 
 A development-only device harness is available at the Expo Router path `/dev/native-restore`. The harness creates a uniquely named disposable database, applies the production migration chain, and invokes the same internal transaction executor used by the authenticated restore service. It does not invoke the public cloud orchestration layer or use a real cloud account; cloud revision and authenticated-owner orchestration remain covered by the service-level Jest tests.
 
@@ -107,6 +108,14 @@ adb shell am start -a android.intent.action.VIEW -d "clashone:///dev/native-rest
 5. Save the displayed PASS list and any failure message with the commit SHA and Android version.
 
 The harness is gated by `__DEV__`, uses synthetic owner IDs, and never imports or opens the app's production database singleton.
+
+### Current manual result (reported 2026-12-03)
+
+- Harness route: `/dev/native-restore`.
+- Result: user reports that every native integration check passed.
+- This covers the harness assertions below, including production migrations, all 12 snapshot groups, replacement, planner references, owner isolation, metadata preservation, confirmation recheck, rollback, foreign-key rejection/integrity, and cleanup.
+- Raw PASS output, device model, Android version, and exact tested commit were not included in the report.
+- Status: **user-reported pass**. The native transaction integration gate is considered passed for this PR, with the evidence metadata limitation recorded.
 
 The device harness currently asserts:
 

@@ -170,11 +170,6 @@ def create_v13_fixture() -> sqlite3.Connection:
           player_tag TEXT PRIMARY KEY, profile_json TEXT NOT NULL, updated_at INTEGER NOT NULL
         );
 
-        CREATE INDEX idx_structure_instances_account_entity
-          ON structure_instances(account_player_tag, data_id);
-        CREATE UNIQUE INDEX idx_structure_instances_account_number
-          ON structure_instances(account_player_tag, data_id, instance_number);
-
         CREATE INDEX idx_upgrades_account_finish
           ON upgrades(account_player_tag, finish_timestamp);
         CREATE INDEX idx_upgrades_finish ON upgrades(finish_timestamp);

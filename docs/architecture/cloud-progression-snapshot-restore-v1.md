@@ -19,10 +19,11 @@ A missing local account is rejected. Account metadata setup remains a separate w
 
 Before opening a local transaction, the service:
 1. Validates the candidate's aggregate format and every row's exact field set and SQLite scalar types.
-2. Captures the current authenticated owner capability and opens the owner-scoped SQLite connection.
-3. Fetches the cloud snapshot again through the owner-scoped Supabase repository.
-4. Rejects a missing or changed cloud revision with `ProgressionSnapshotConflictError`.
-5. Rejects unsupported schema versions and candidate contents that differ from the freshly fetched cloud state.
+2. Validates the confirmation discriminator at runtime, maps the snapshot into detached SQLite scalar rows, and captures a canonical candidate fingerprint before the first asynchronous boundary.
+3. Captures the current authenticated owner capability and opens the owner-scoped SQLite connection.
+4. Fetches the cloud snapshot again through the owner-scoped Supabase repository.
+5. Rejects a missing or changed cloud revision with `ProgressionSnapshotConflictError`.
+6. Rejects unsupported schema versions and candidate contents that differ from the original canonical candidate fingerprint.
 6. Verifies that the local account still exists.
 
 The revision check is an optimistic concurrency boundary. A restore always applies the exact candidate revision the user confirmed; it never silently substitutes a newer revision.
@@ -51,4 +52,4 @@ It deletes only rows matching both `owner_user_id` and `account_player_tag`. Pla
 
 ## Verification boundary
 
-Jest unit tests cover revision conflicts, stale local-presence confirmation, strict row validation, planner insert ordering, account preservation, exclusive transaction use, foreign-key-check rejection, and callback rollback. The CI Python SQLite integration fixture executes the production v14 schema and mirrors the restore executor's ordered DELETE/INSERT statements against a real SQLite engine, covering all 12 groups, planner foreign-key ordering, rollback, metadata preservation, and owner isolation. This validates the schema and SQL contract but does not invoke the TypeScript restore executor through the native Expo SQLite adapter. A device/native integration test remains required before enabling restore in production UI.
+Jest unit tests cover revision conflicts, invalid confirmation values, caller mutation during cloud revalidation, stale local-presence confirmation, strict row validation, planner insert ordering, account preservation, exclusive transaction use, foreign-key-check rejection, and callback rollback. The CI Python SQLite integration fixture executes the production v14 schema and mirrors the restore executor's ordered DELETE/INSERT statements against a real SQLite engine, covering all 12 groups, planner foreign-key ordering, rollback, metadata preservation, and owner isolation. This validates the schema and SQL contract but does not invoke the TypeScript restore executor through the native Expo SQLite adapter. A device/native integration test remains required before enabling restore in production UI.

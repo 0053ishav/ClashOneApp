@@ -151,6 +151,22 @@ describe("progressionSnapshotRestoreService", () => {
     );
     expect(planInsertIndex).toBeGreaterThanOrEqual(0);
     expect(planItemInsertIndex).toBeGreaterThan(planInsertIndex);
+
+    // The snapshot contract is camelCase; INSERT statements must target the
+    // real snake_case SQLite schema rather than wire-format property names.
+    expect(sql).toContain(
+      "INSERT INTO structure_instances (owner_user_id, account_player_tag, id, village, data_id, instance_number, current_level, supercharge_level, identity_confidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    );
+    expect(sql).toContain(
+      "INSERT INTO planner_plans (owner_user_id, account_player_tag, id, village, name, created_at_ms, updated_at_ms, snapshot_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    );
+    expect(sql).toContain(
+      "INSERT INTO planner_plan_items (owner_user_id, account_player_tag, id, plan_id, candidate_id, target_level, lane_json, user_order, created_at_ms, updated_at_ms, structure_instance_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    );
+    expect(sql).toContain(
+      "INSERT INTO magic_item_inventory (owner_user_id, account_player_tag, item_id, quantity) VALUES (?, ?, ?, ?)",
+    );
+    expect(sql.join("\\n")).not.toMatch(/\\b(dataId|createdAtMs|planId|itemId|targetLevel)\\b/);
     expect(sql.every((statement) => !statement.includes("DELETE FROM accounts"))).toBe(true);
     expect(assertAuthenticatedOwnerContext).toHaveBeenCalled();
   });

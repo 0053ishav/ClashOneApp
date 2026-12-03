@@ -1,0 +1,159 @@
+import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
+import {
+  assertAuthenticatedOwnerContext,
+  captureAuthenticatedOwnerContext,
+} from "@/services/authenticatedOwnerContext";
+import type { PlayerTag } from "@/types/identity";
+
+export interface LocalProgressionSyncRecord {
+  readonly playerTag: PlayerTag;
+  readonly generation: number;
+  readonly syncedGeneration: number;
+  readonly dirtyAtMs: number | null;
+  readonly lastSyncedAtMs: number | null;
+  readonly cloudRevision: number | null;
+  readonly retryCount: number;
+  readonly retryAtMs: number | null;
+  readonly errorCode: string | null;
+  readonly conflictRevision: number | null;
+}
+
+interface ProgressionSyncRow {
+  player_tag: string;
+  generation: number;
+  synced_generation: number;
+  dirty_at_ms: number | null;
+  last_synced_at_ms: number | null;
+  cloud_revision: number | null;
+  retry_count: number;
+  retry_at_ms: number | null;
+  error_code: string | null;
+  conflict_revision: number | null;
+}
+
+function mapRow(row: ProgressionSyncRow): LocalProgressionSyncRecord {
+  return {
+    playerTag: row.player_tag as PlayerTag,
+    generation: Number(row.generation),
+    syncedGeneration: Number(row.synced_generation),
+    dirtyAtMs: row.dirty_at_ms == null ? null : Number(row.dirty_at_ms),
+    lastSyncedAtMs: row.last_synced_at_ms == null ? null : Number(row.last_synced_at_ms),
+    cloudRevision: row.cloud_revision == null ? null : Number(row.cloud_revision),
+    retryCount: Number(row.retry_count),
+    retryAtMs: row.retry_at_ms == null ? null : Number(row.retry_at_ms),
+    errorCode: row.error_code,
+    conflictRevision: row.conflict_revision == null ? null : Number(row.conflict_revision),
+  };
+}
+
+const SELECT_COLUMNS = `
+  player_tag, generation, synced_generation, dirty_at_ms,
+  last_synced_at_ms, cloud_revision, retry_count, retry_at_ms,
+  error_code, conflict_revision
+`;
+
+/** Read durable dirty state for the current Clerk owner and one village. */
+export async function getLocalProgressionSyncRecord(
+  playerTag: PlayerTag,
+): Promise<LocalProgressionSyncRecord | null> {
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const row = await db.getFirstAsync<ProgressionSyncRow>(
+    `SELECT ${SELECT_COLUMNS}
+     FROM progression_sync_state
+     WHERE owner_user_id = ? AND player_tag = ?`,
+    [ownerUserId, playerTag],
+  );
+  assertAuthenticatedOwnerContext(ownerContext);
+  return row ? mapRow(row) : null;
+}
+
+/** List pending villages for the current owner, oldest dirty aggregate first. */
+export async function listPendingProgressionSyncRecords(): Promise<LocalProgressionSyncRecord[]> {
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const rows = await db.getAllAsync<ProgressionSyncRow>(
+    `SELECT ${SELECT_COLUMNS}
+     FROM progression_sync_state
+     WHERE owner_user_id = ? AND generation > synced_generation
+     ORDER BY dirty_at_ms ASC, player_tag ASC`,
+    [ownerUserId],
+  );
+  assertAuthenticatedOwnerContext(ownerContext);
+  return rows.map(mapRow);
+}
+
+/**
+ * Mark a generation clean only if no newer local mutation has happened since
+ * the snapshot was captured. A zero-row update means the aggregate stays dirty.
+ */
+export async function markProgressionGenerationSynced(input: {
+  readonly playerTag: PlayerTag;
+  readonly generation: number;
+  readonly cloudRevision: number;
+  readonly syncedAtMs?: number;
+}): Promise<boolean> {
+  if (!Number.isSafeInteger(input.generation) || input.generation < 0) {
+    throw new Error("INVALID_SYNC_GENERATION");
+  }
+  if (!Number.isSafeInteger(input.cloudRevision) || input.cloudRevision < 1) {
+    throw new Error("INVALID_CLOUD_REVISION");
+  }
+
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const result = await db.runAsync(
+    `UPDATE progression_sync_state
+     SET synced_generation = generation,
+         last_synced_at_ms = ?,
+         cloud_revision = ?,
+         retry_count = 0,
+         retry_at_ms = NULL,
+         error_code = NULL,
+         conflict_revision = NULL
+     WHERE owner_user_id = ? AND player_tag = ?
+       AND generation = ? AND generation > synced_generation`,
+    [input.syncedAtMs ?? Date.now(), input.cloudRevision, ownerUserId, input.playerTag, input.generation],
+  );
+  assertAuthenticatedOwnerContext(ownerContext);
+  return result.changes === 1;
+}
+
+/** Persist retry metadata only for the generation that actually failed. */
+export async function recordProgressionSyncFailure(input: {
+  readonly playerTag: PlayerTag;
+  readonly generation: number;
+  readonly errorCode: string;
+  readonly retryAtMs: number | null;
+}): Promise<boolean> {
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const result = await db.runAsync(
+    `UPDATE progression_sync_state
+     SET retry_count = retry_count + 1,
+         retry_at_ms = ?,
+         error_code = ?,
+         conflict_revision = NULL
+     WHERE owner_user_id = ? AND player_tag = ? AND generation = ?
+       AND generation > synced_generation`,
+    [input.retryAtMs, input.errorCode, ownerUserId, input.playerTag, input.generation],
+  );
+  assertAuthenticatedOwnerContext(ownerContext);
+  return result.changes === 1;
+}
+
+/** Conflicts pause automatic uploads until an explicit user decision. */
+export async function recordProgressionSyncConflict(input: {
+  readonly playerTag: PlayerTag;
+  readonly generation: number;
+  readonly currentCloudRevision: number | null;
+}): Promise<boolean> {
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const result = await db.runAsync(
+    `UPDATE progression_sync_state
+     SET retry_at_ms = NULL,
+         error_code = 'PROGRESSION_SNAPSHOT_CONFLICT',
+         conflict_revision = ?
+     WHERE owner_user_id = ? AND player_tag = ? AND generation = ?
+       AND generation > synced_generation`,
+    [input.currentCloudRevision, ownerUserId, input.playerTag, input.generation],
+  );
+  assertAuthenticatedOwnerContext(ownerContext);
+  return result.changes === 1;
+}

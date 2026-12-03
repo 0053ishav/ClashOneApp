@@ -44,7 +44,7 @@ async function readRows(
 }
 
 async function readOptionalRow(
-  db: SQLite.SQLiteDatabase,
+  db: SnapshotReadDatabase,
   sql: string,
   ownerUserId: string,
   playerTag: PlayerTag,

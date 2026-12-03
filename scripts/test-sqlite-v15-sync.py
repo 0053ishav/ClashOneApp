@@ -162,6 +162,7 @@ def main() -> None:
     assert tuple(conflict) == (5, "PROGRESSION_SNAPSHOT_CONFLICT", 12), tuple(conflict)
 
     # Trigger writes are part of the caller's transaction and roll back with it.
+    connection.commit()
     connection.execute("BEGIN")
     connection.execute(
         "INSERT INTO upgrades(id, owner_user_id, account_player_tag, payload) VALUES (?, ?, ?, ?)",

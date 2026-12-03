@@ -104,6 +104,7 @@ export async function markProgressionGenerationSynced(input: {
   const result = await db.runAsync(
     `UPDATE progression_sync_state
      SET synced_generation = ?,
+         dirty_at_ms = CASE WHEN generation = ? THEN NULL ELSE dirty_at_ms END,
          last_synced_at_ms = CASE WHEN ? IS NULL THEN last_synced_at_ms ELSE ? END,
          cloud_revision = ?,
          retry_count = 0,
@@ -112,7 +113,7 @@ export async function markProgressionGenerationSynced(input: {
          conflict_revision = NULL
      WHERE owner_user_id = ? AND player_tag = ?
        AND generation >= ? AND synced_generation < ?`,
-    [input.generation, input.cloudRevision, input.syncedAtMs ?? Date.now(), input.cloudRevision, ownerUserId, input.playerTag, input.generation, input.generation],
+    [input.generation, input.generation, input.cloudRevision, input.syncedAtMs ?? Date.now(), input.cloudRevision, ownerUserId, input.playerTag, input.generation, input.generation],
   );
   assertAuthenticatedOwnerContext(ownerContext);
   return result.changes === 1;

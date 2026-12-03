@@ -13,7 +13,7 @@ export function getDB(): Promise<SQLite.SQLiteDatabase> {
   }
 
   const pending = (async (): Promise<SQLite.SQLiteDatabase> => {
-    const database = await SQLite.openDatabaseAsync("coc_tracker.db");
+    const database = await SQLite.openDatabaseAsync("coc_tracker.db", { enableChangeListener: true });
 
     await database.execAsync(`
       PRAGMA journal_mode=WAL;

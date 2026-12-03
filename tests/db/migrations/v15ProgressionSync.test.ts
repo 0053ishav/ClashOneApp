@@ -26,6 +26,8 @@ describe("migrateV15ProgressionSync", () => {
     expect(triggerStatements.join("\n")).toContain("trg_sync_re_engagement_boost_settings_delete");
     expect(triggerStatements.join("\n")).toContain("generation = progression_sync_state.generation + 1");
     expect(triggerStatements.join("\n")).toContain("julianday('now')");
+    expect(triggerStatements.join("\n")).not.toContain("error_code = NULL");
+    expect(triggerStatements.join("\n")).not.toContain("conflict_revision = NULL");
     expect(runAsync).toHaveBeenCalledWith(
       "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
       [15],

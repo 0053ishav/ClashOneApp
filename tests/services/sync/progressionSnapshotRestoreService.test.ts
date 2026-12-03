@@ -21,10 +21,14 @@ jest.mock("@/services/supabase/progressionSnapshotRepository", () => ({
   getProgressionSnapshot: jest.fn(),
   ProgressionSnapshotConflictError: class ProgressionSnapshotConflictError extends Error {
     constructor(
-      readonly expectedRevision: number | null,
-      readonly currentRevision: number | null,
+      mockExpectedRevision: number | null,
+      mockCurrentRevision: number | null,
     ) {
       super("The cloud progression changed since this device last read it.");
+      Object.assign(this, {
+        expectedRevision: mockExpectedRevision,
+        currentRevision: mockCurrentRevision,
+      });
     }
   },
 }));

@@ -1,0 +1,292 @@
+import type { PlayerTag } from "@/types/identity";
+import type { ClashOneSupabaseClient } from "@/services/supabase/supabaseClient";
+import {
+  captureAuthenticatedOwnerContext,
+  assertAuthenticatedOwnerContext,
+} from "@/services/authenticatedOwnerContext";
+import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
+import { getProgressionSnapshot } from "@/services/supabase/progressionSnapshotRepository";
+import { restoreCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotRestoreService";
+
+jest.mock("@/services/authenticatedOwnerContext", () => ({
+  captureAuthenticatedOwnerContext: jest.fn(),
+  assertAuthenticatedOwnerContext: jest.fn(),
+}));
+
+jest.mock("@/services/ownerScopedDatabase", () => ({
+  openAuthenticatedOwnerDatabase: jest.fn(),
+}));
+
+jest.mock("@/services/supabase/progressionSnapshotRepository", () => ({
+  getProgressionSnapshot: jest.fn(),
+  ProgressionSnapshotConflictError: class ProgressionSnapshotConflictError extends Error {
+    constructor(
+      readonly expectedRevision: number | null,
+      readonly currentRevision: number | null,
+    ) {
+      super("The cloud progression changed since this device last read it.");
+    }
+  },
+}));
+
+const playerTag = "#ABC123" as PlayerTag;
+const ownerContext = { ownerUserId: "user_123" };
+const client = {} as ClashOneSupabaseClient;
+
+const state = {
+  format: "clash-one.progression" as const,
+  structureInstances: [
+    {
+      id: "structure-1",
+      village: "home",
+      dataId: 100,
+      instanceNumber: 1,
+      currentLevel: 8,
+      superchargeLevel: 0,
+      identityConfidence: "stable",
+    },
+  ],
+  plannerPlans: [
+    {
+      id: "plan-1",
+      village: "home",
+      name: "Upgrade plan",
+      createdAtMs: 100,
+      updatedAtMs: 200,
+      snapshotAtMs: null,
+    },
+  ],
+  plannerPlanItems: [
+    {
+      id: "item-1",
+      planId: "plan-1",
+      candidateId: "building-100",
+      targetLevel: 9,
+      laneJson: '{"builder":1}',
+      userOrder: 0,
+      createdAtMs: 110,
+      updatedAtMs: 120,
+      structureInstanceId: "structure-1",
+    },
+  ],
+  upgrades: [],
+  entities: [],
+  buildingProgress: [],
+  magicItemInventory: [{ itemId: "book-of-building", quantity: 1 }],
+  activeMagicEffects: [],
+  magicItemUsageEvents: [],
+  importedBoosts: null,
+  goldPassSettings: null,
+  reEngagementBoostSettings: null,
+};
+
+const cloudSnapshot = {
+  player_tag: playerTag,
+  revision: 7,
+  state_schema_version: 1,
+  state,
+  created_at: "2026-12-01T10:00:00.000Z",
+  updated_at: "2026-12-02T10:00:00.000Z",
+  client_updated_at: "2026-12-02T09:59:00.000Z",
+};
+
+describe("progressionSnapshotRestoreService", () => {
+  const getFirstAsync = jest.fn();
+  const runAsync = jest.fn();
+  const execAsync = jest.fn();
+  const db = { getFirstAsync, runAsync, execAsync };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (captureAuthenticatedOwnerContext as jest.Mock).mockReturnValue(ownerContext);
+    (openAuthenticatedOwnerDatabase as jest.Mock).mockResolvedValue({
+      ownerContext,
+      ownerUserId: ownerContext.ownerUserId,
+      db,
+    });
+    getFirstAsync.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM accounts")) return { player_tag: playerTag };
+      if (sql.includes("SELECT CASE WHEN")) return { has_progression: 0 };
+      return null;
+    });
+    runAsync.mockResolvedValue({ changes: 1 });
+    execAsync.mockResolvedValue(undefined);
+    (getProgressionSnapshot as jest.Mock).mockResolvedValue(cloudSnapshot);
+  });
+
+  it("restores all aggregate groups transactionally and preserves account metadata", async () => {
+    const result = await restoreCloudProgressionSnapshot({
+      client,
+      playerTag,
+      expectedCloudRevision: 7,
+      confirmation: "restore_into_empty_local_account",
+      state,
+    });
+
+    expect(result).toMatchObject({
+      playerTag,
+      restoredRevision: 7,
+    });
+    expect(execAsync).toHaveBeenNthCalledWith(1, "BEGIN IMMEDIATE");
+    expect(execAsync).toHaveBeenLastCalledWith("COMMIT");
+    expect(runAsync).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO planner_plans"),
+      expect.any(Array),
+    );
+    expect(runAsync).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO planner_plan_items"),
+      expect.any(Array),
+    );
+
+    const sql = runAsync.mock.calls.map(([statement]) => statement as string);
+    expect(sql.indexOf(expect.stringContaining("INSERT INTO planner_plans"))).toBeLessThan(
+      sql.indexOf(expect.stringContaining("INSERT INTO planner_plan_items")),
+    );
+    expect(sql.every((statement) => !statement.includes("DELETE FROM accounts"))).toBe(true);
+    expect(assertAuthenticatedOwnerContext).toHaveBeenCalled();
+  });
+
+  it("rejects a stale cloud revision before opening a local transaction", async () => {
+    (getProgressionSnapshot as jest.Mock).mockResolvedValue({
+      ...cloudSnapshot,
+      revision: 8,
+    });
+
+    await expect(
+      restoreCloudProgressionSnapshot({
+        client,
+        playerTag,
+        expectedCloudRevision: 7,
+        confirmation: "restore_into_empty_local_account",
+        state,
+      }),
+    ).rejects.toMatchObject({
+      expectedRevision: 7,
+      currentRevision: 8,
+    });
+
+    expect(execAsync).not.toHaveBeenCalled();
+    expect(runAsync).not.toHaveBeenCalled();
+  });
+
+  it("requires renewed confirmation if local progression is no longer empty", async () => {
+    getFirstAsync.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM accounts")) return { player_tag: playerTag };
+      if (sql.includes("SELECT CASE WHEN")) return { has_progression: 1 };
+      return null;
+    });
+
+    await expect(
+      restoreCloudProgressionSnapshot({
+        client,
+        playerTag,
+        expectedCloudRevision: 7,
+        confirmation: "restore_into_empty_local_account",
+        state,
+      }),
+    ).rejects.toThrow("RESTORE_LOCAL_STATE_CHANGED_RECONFIRMATION_REQUIRED");
+
+    expect(execAsync).toHaveBeenCalledWith("BEGIN IMMEDIATE");
+    expect(execAsync).toHaveBeenLastCalledWith("ROLLBACK");
+    expect(runAsync).not.toHaveBeenCalled();
+  });
+
+  it("rolls back every local write if an insert fails", async () => {
+    runAsync.mockImplementation(async (sql: string) => {
+      if (sql.includes("INSERT INTO planner_plan_items")) {
+        throw new Error("SQLITE_CONSTRAINT");
+      }
+      return { changes: 1 };
+    });
+
+    await expect(
+      restoreCloudProgressionSnapshot({
+        client,
+        playerTag,
+        expectedCloudRevision: 7,
+        confirmation: "restore_into_empty_local_account",
+        state,
+      }),
+    ).rejects.toThrow("SQLITE_CONSTRAINT");
+
+    expect(execAsync).toHaveBeenLastCalledWith("ROLLBACK");
+  });
+
+  it("rejects unknown row fields before touching the database", async () => {
+    const invalidState = {
+      ...state,
+      structureInstances: [
+        {
+          ...state.structureInstances[0],
+          ownerUserId: "attacker-controlled",
+        },
+      ],
+    };
+
+    await expect(
+      restoreCloudProgressionSnapshot({
+        client,
+        playerTag,
+        expectedCloudRevision: 7,
+        confirmation: "restore_into_empty_local_account",
+        state: invalidState,
+      }),
+    ).rejects.toThrow("INVALID_RESTORE_ROW_FIELDS:structureInstances");
+
+    expect(openAuthenticatedOwnerDatabase).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-integer SQLite values before touching the database", async () => {
+    const invalidState = {
+      ...state,
+      magicItemInventory: [{ itemId: "book-of-building", quantity: 1.5 }],
+    };
+
+    await expect(
+      restoreCloudProgressionSnapshot({
+        client,
+        playerTag,
+        expectedCloudRevision: 7,
+        confirmation: "restore_into_empty_local_account",
+        state: invalidState,
+      }),
+    ).rejects.toThrow("INVALID_RESTORE_ROW_VALUE:magicItemInventory:quantity");
+
+    expect(openAuthenticatedOwnerDatabase).not.toHaveBeenCalled();
+  });
+
+  it("rejects a candidate whose contents no longer match the cloud revision", async () => {
+    const alteredState = {
+      ...state,
+      plannerPlans: [],
+    };
+
+    await expect(
+      restoreCloudProgressionSnapshot({
+        client,
+        playerTag,
+        expectedCloudRevision: 7,
+        confirmation: "restore_into_empty_local_account",
+        state: alteredState,
+      }),
+    ).rejects.toThrow("RESTORE_CANDIDATE_CHANGED");
+
+    expect(execAsync).not.toHaveBeenCalled();
+  });
+
+  it("rejects a missing local account without starting a transaction", async () => {
+    getFirstAsync.mockResolvedValue(null);
+
+    await expect(
+      restoreCloudProgressionSnapshot({
+        client,
+        playerTag,
+        expectedCloudRevision: 7,
+        confirmation: "restore_into_empty_local_account",
+        state,
+      }),
+    ).rejects.toThrow("RESTORE_LOCAL_ACCOUNT_MISSING");
+
+    expect(execAsync).not.toHaveBeenCalled();
+  });
+});

@@ -501,6 +501,69 @@ async function replaceSnapshotRows(
 }
 
 /**
+ * Internal transaction boundary shared by the authenticated restore service
+ * and the development-only native SQLite integration harness.
+ *
+ * Keep this out of public barrels. Production callers must use
+ * restoreCloudProgressionSnapshot so owner identity, cloud revision, and
+ * confirmation are revalidated before this transaction is reached.
+ */
+export interface InternalProgressionRestoreTransactionInput {
+  readonly db: SQLite.SQLiteDatabase;
+  readonly ownerUserId: string;
+  readonly playerTag: PlayerTag;
+  readonly mapped: ReturnType<typeof validateAndMapState>;
+  readonly expectedPresence: "empty" | "non_empty";
+  readonly assertOwnerContext: () => void;
+}
+
+export async function applyProgressionSnapshotRestoreInTransaction(
+  input: InternalProgressionRestoreTransactionInput,
+): Promise<void> {
+  input.assertOwnerContext();
+
+  const currentAccount = await input.db.getFirstAsync<{ player_tag: string }>(
+    LOCAL_ACCOUNT_SQL,
+    [input.ownerUserId, input.playerTag],
+  );
+  if (!currentAccount) {
+    throw new Error("RESTORE_LOCAL_ACCOUNT_MISSING");
+  }
+
+  const currentPresence = await readLocalPresence(
+    input.db,
+    input.ownerUserId,
+    input.playerTag,
+  );
+  if (currentPresence !== input.expectedPresence) {
+    throw new Error("RESTORE_LOCAL_STATE_CHANGED_RECONFIRMATION_REQUIRED");
+  }
+
+  await replaceSnapshotRows(
+    input.db,
+    input.ownerUserId,
+    input.playerTag,
+    input.mapped,
+  );
+
+  const foreignKeyViolations = await input.db.getAllAsync<{
+    table: string;
+    rowid: number | null;
+    parent: string;
+    fkid: number;
+  }>("PRAGMA foreign_key_check");
+  if (foreignKeyViolations.length > 0) {
+    throw new Error(
+      `RESTORE_FOREIGN_KEY_VIOLATION:${foreignKeyViolations
+        .map((violation) => `${violation.table}:${violation.parent}:${violation.fkid}`)
+        .join(",")}`,
+    );
+  }
+
+  input.assertOwnerContext();
+}
+
+/**
  * Applies a previously inspected and explicitly confirmed cloud snapshot.
  * The caller must pass the revision and confirmation shown to the user.
  * This service rechecks both before replacing any local progression rows.
@@ -564,48 +627,21 @@ export async function restoreCloudProgressionSnapshot(
   // inside the callback must use txn; the SDK owns COMMIT/ROLLBACK. That
   // connection does not inherit PRAGMA foreign_keys from getDB(), so perform
   // an explicit foreign_key_check before the SDK commits the replacement.
+  const expectedPresence =
+    input.confirmation === "restore_into_empty_local_account"
+      ? "empty"
+      : "non_empty";
+
   await db.withExclusiveTransactionAsync(async (txn) => {
-    assertAuthenticatedOwnerContext(ownerContext);
-
-    const currentAccount = await txn.getFirstAsync<{ player_tag: string }>(
-      LOCAL_ACCOUNT_SQL,
-      [ownerUserId, input.playerTag],
-    );
-    if (!currentAccount) {
-      throw new Error("RESTORE_LOCAL_ACCOUNT_MISSING");
-    }
-
-    const currentPresence = await readLocalPresence(
-      txn,
+    await applyProgressionSnapshotRestoreInTransaction({
+      db: txn,
       ownerUserId,
-      input.playerTag,
-    );
-    const expectedPresence =
-      input.confirmation === "restore_into_empty_local_account"
-        ? "empty"
-        : "non_empty";
-
-    if (currentPresence !== expectedPresence) {
-      throw new Error("RESTORE_LOCAL_STATE_CHANGED_RECONFIRMATION_REQUIRED");
-    }
-
-    await replaceSnapshotRows(txn, ownerUserId, input.playerTag, mapped);
-
-    const foreignKeyViolations = await txn.getAllAsync<{
-      table: string;
-      rowid: number | null;
-      parent: string;
-      fkid: number;
-    }>("PRAGMA foreign_key_check");
-    if (foreignKeyViolations.length > 0) {
-      throw new Error(
-        `RESTORE_FOREIGN_KEY_VIOLATION:${foreignKeyViolations
-          .map((violation) => `${violation.table}:${violation.parent}:${violation.fkid}`)
-          .join(",")}`,
-      );
-    }
-
-    assertAuthenticatedOwnerContext(ownerContext);
+      playerTag: input.playerTag,
+      mapped,
+      expectedPresence,
+      assertOwnerContext: () =>
+        assertAuthenticatedOwnerContext(ownerContext),
+    });
   });
 
   assertAuthenticatedOwnerContext(ownerContext);

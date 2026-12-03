@@ -175,6 +175,77 @@ const SINGLETON_SCHEMAS = {
   },
 } satisfies Record<string, RowSchema>;
 
+// Snapshot fields are intentionally camelCase; SQLite columns are snake_case.
+// Keep this mapping explicit so restore never assumes the wire format matches SQL.
+const ROW_COLUMNS: Record<keyof typeof ROW_SCHEMAS, Readonly<Record<string, string>>> = {
+  structureInstances: {
+    id: "id", village: "village", dataId: "data_id",
+    instanceNumber: "instance_number", currentLevel: "current_level",
+    superchargeLevel: "supercharge_level", identityConfidence: "identity_confidence",
+  },
+  plannerPlans: {
+    id: "id", village: "village", name: "name", createdAtMs: "created_at_ms",
+    updatedAtMs: "updated_at_ms", snapshotAtMs: "snapshot_at_ms",
+  },
+  plannerPlanItems: {
+    id: "id", planId: "plan_id", candidateId: "candidate_id",
+    targetLevel: "target_level", laneJson: "lane_json", userOrder: "user_order",
+    createdAtMs: "created_at_ms", updatedAtMs: "updated_at_ms",
+    structureInstanceId: "structure_instance_id",
+  },
+  upgrades: {
+    id: "id", village: "village", dataId: "data_id", entity: "entity", type: "type",
+    subType: "sub_type", upgradeType: "upgrade_type", builderType: "builder_type",
+    builderSlot: "builder_slot", labSlot: "lab_slot", currentLevel: "current_level",
+    nextLevel: "next_level", startTime: "start_time",
+    durationMinutes: "duration_minutes", finishTimestamp: "finish_timestamp",
+    isCompleted: "is_completed", source: "source", isCrafted: "is_crafted",
+    moduleId: "module_id", hasHelper: "has_helper",
+    recurrentHelper: "recurrent_helper", helperAppliedSeconds: "helper_applied_seconds",
+    craftedModuleLevels: "crafted_module_levels", upgradeKind: "upgrade_kind",
+    currentSuperchargeLevel: "current_supercharge_level",
+    nextSuperchargeLevel: "next_supercharge_level",
+    structureInstanceId: "structure_instance_id",
+  },
+  entities: {
+    id: "id", dataId: "data_id", type: "type", level: "level",
+    cooldown: "cooldown", isActive: "is_active",
+  },
+  buildingProgress: {
+    id: "id", village: "village", dataId: "data_id",
+    normalLevel: "normal_level", buildingCount: "building_count",
+    superchargeLevel: "supercharge_level",
+  },
+  magicItemInventory: { itemId: "item_id", quantity: "quantity" },
+  activeMagicEffects: {
+    id: "id", itemId: "item_id", startedAt: "started_at",
+    expiresAt: "expires_at", village: "village",
+  },
+  magicItemUsageEvents: {
+    eventId: "event_id", itemId: "item_id", itemType: "item_type",
+    quantity: "quantity", usedAt: "used_at", source: "source",
+  },
+};
+
+const SINGLETON_COLUMNS: Record<keyof typeof SINGLETON_SCHEMAS, Readonly<Record<string, string>>> = {
+  importedBoosts: {
+    builderBoostSeconds: "builder_boost_seconds",
+    labBoostSeconds: "lab_boost_seconds",
+    clocktowerBoostSeconds: "clocktower_boost_seconds",
+    exportedAt: "exported_at",
+  },
+  goldPassSettings: {
+    builderBoostPercent: "builder_boost_percent",
+    researchBoostPercent: "research_boost_percent",
+  },
+  reEngagementBoostSettings: {
+    builderBoostPercent: "builder_boost_percent",
+    builderBoostExpiresAt: "builder_boost_expires_at",
+    researchBoostPercent: "research_boost_percent",
+    researchBoostExpiresAt: "research_boost_expires_at",
+  },
+};
+
 const COLLECTION_KEYS = Object.keys(ROW_SCHEMAS) as Array<
   keyof typeof ROW_SCHEMAS
 >;
@@ -345,12 +416,21 @@ async function insertRows(
   db: SQLite.SQLiteDatabase,
   schema: RowSchema,
   rows: readonly Record<string, SqliteScalar>[],
+  columnNames: Readonly<Record<string, string>>,
   ownerUserId: string,
   playerTag: PlayerTag,
 ): Promise<void> {
   const fields = Object.keys(schema.fields);
   if (rows.length === 0) return;
-  const columns = ["owner_user_id", "account_player_tag", ...fields];
+  const columns = [
+    "owner_user_id",
+    "account_player_tag",
+    ...fields.map((field) => {
+      const column = columnNames[field];
+      if (!column) throw new Error(`RESTORE_SQLITE_COLUMN_MAPPING_MISSING:${schema.table}:${field}`);
+      return column;
+    }),
+  ];
   const placeholders = columns.map(() => "?").join(", ");
   const sql = `INSERT INTO ${schema.table} (${columns.join(", ")}) VALUES (${placeholders})`;
 
@@ -398,6 +478,7 @@ async function replaceSnapshotRows(
       db,
       ROW_SCHEMAS[key],
       mapped.collections[key] ?? [],
+      ROW_COLUMNS[key],
       ownerUserId,
       playerTag,
     );
@@ -407,7 +488,14 @@ async function replaceSnapshotRows(
     const schema = SINGLETON_SCHEMAS[key];
     const row = mapped.singletons[key];
     if (row) {
-      await insertRows(db, schema, [row], ownerUserId, playerTag);
+      await insertRows(
+        db,
+        schema,
+        [row],
+        SINGLETON_COLUMNS[key],
+        ownerUserId,
+        playerTag,
+      );
     }
   }
 }

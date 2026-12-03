@@ -83,7 +83,7 @@ Record any migration or SQLite error verbatim. A successful launch alone is insu
 
 ## Gate 2 — Native restore integration (still required)
 
-A development-only device harness is now available at the Expo Router path `/dev/native-restore`. Open that route in the development build and run the checks. The harness creates a uniquely named disposable database, applies the production migration chain, and invokes the same internal transaction executor used by the authenticated restore service. It does not invoke the public cloud orchestration layer or use a real cloud account; cloud revision and authenticated-owner orchestration remain covered by the service-level Jest tests.
+A development-only device harness is now available at the Expo Router path `/dev/native-restore`. Open that route in the development build at `/dev/native-restore` and run the checks. The harness creates a uniquely named disposable database, applies the production migration chain, and invokes the same internal transaction executor used by the authenticated restore service. It does not invoke the public cloud orchestration layer or use a real cloud account; cloud revision and authenticated-owner orchestration remain covered by the service-level Jest tests.
 
 The harness must continue to satisfy these constraints:
 - Creates a uniquely named, isolated SQLite database using the real Expo SQLite module.
@@ -92,6 +92,16 @@ The harness must continue to satisfy these constraints:
 - Never opens or writes the app's normal `coc_tracker.db`.
 - Is unavailable in production builds and does not expose caller-controlled owner IDs or database injection through the public restore API.
 - Deletes the isolated database in a `finally` cleanup path.
+
+### Running the device harness
+
+1. Install/rebuild the latest development build from this PR.
+2. Start Metro with `npm run start:dev`.
+3. Open the app route `/dev/native-restore`.
+4. Tap **Run native integration checks**.
+5. Save the displayed PASS list and any failure message with the commit SHA and Android version.
+
+The harness is gated by `__DEV__`, uses synthetic owner IDs, and never imports or opens the app's production database singleton.
 
 The device harness currently asserts:
 

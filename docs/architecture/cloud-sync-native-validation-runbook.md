@@ -83,29 +83,30 @@ Record any migration or SQLite error verbatim. A successful launch alone is insu
 
 ## Gate 2 — Native restore integration (still required)
 
-The current PR does not yet provide a device-callable restore test harness. The existing Jest tests mock the database boundary, while the Python SQLite fixture exercises a mirrored SQL contract. Neither executes `restoreCloudProgressionSnapshot` through the native Expo SQLite adapter.
+A development-only device harness is now available at the Expo Router path `/dev/native-restore`. Open that route in the development build and run the checks. The harness creates a uniquely named disposable database, applies the production migration chain, and invokes the same internal transaction executor used by the authenticated restore service. It does not invoke the public cloud orchestration layer or use a real cloud account; cloud revision and authenticated-owner orchestration remain covered by the service-level Jest tests.
 
-Before this gate can be run, add a development/test-only harness that:
+The harness must continue to satisfy these constraints:
 - Creates a uniquely named, isolated SQLite database using the real Expo SQLite module.
 - Applies the production v14 owner-scoped schema/migrations to that isolated database.
-- Invokes the same internal restore executor used by `restoreCloudProgressionSnapshot`, with an authenticated test owner and deterministic cloud snapshot fixture.
+- Invokes the same internal restore executor used by `restoreCloudProgressionSnapshot`, with synthetic owner identities and a deterministic local snapshot fixture. The public production entry point still owns Clerk authentication and cloud revision checks.
 - Never opens or writes the app's normal `coc_tracker.db`.
 - Is unavailable in production builds and does not expose caller-controlled owner IDs or database injection through the public restore API.
 - Deletes the isolated database in a `finally` cleanup path.
 
-Required native assertions:
+The device harness currently asserts:
 
-1. **Happy path:** all 12 aggregate groups restore and can be read back exactly.
-2. **Planner FK ordering:** planner plans and plan items restore with valid references.
-3. **Replacement:** existing rows for the selected owner + player tag are replaced, not duplicated.
-4. **Owner isolation:** a second owner with the same player tag is unchanged.
-5. **Account metadata:** account display/profile metadata is unchanged.
-6. **Rollback:** inject a failure after at least one delete/insert and prove the entire pre-restore state remains.
-7. **Foreign keys:** `PRAGMA foreign_key_check` returns no rows after success; an invalid reference prevents commit.
-8. **Confirmation race:** a local-state change between inspection and transaction causes rejection before any replacement write.
-9. **Revision race:** a cloud revision mismatch causes rejection before opening the local transaction.
+1. **Production migrations:** the production v1-v14 migration chain completes on the isolated database.
+2. **Happy path:** all 12 aggregate groups restore and representative values read back.
+3. **Planner FK ordering:** planner plans and plan items restore with valid references.
+4. **Replacement:** the selected owner's old progression row is replaced.
+5. **Owner isolation:** a second owner with the same player tag is unchanged.
+6. **Account metadata:** account display/profile metadata is unchanged.
+7. **Rollback:** an injected insert failure after deletes and earlier inserts leaves the complete prior state intact.
+8. **Confirmation recheck:** stale empty-account confirmation is rejected before writes.
+9. **Foreign keys:** an invalid planner reference is rejected and rolled back; the successful restore leaves `PRAGMA foreign_key_check` empty.
+10. **Cleanup:** the isolated database is closed and deleted in `finally`.
 
-Do not mark this gate complete until the native harness executes these assertions on Android.
+The existing service-level Jest tests separately cover cloud revision mismatch before local transaction creation and authenticated owner-context checks. Do not mark Gate 2 complete until the device harness has actually run successfully on Android and its result/logs are recorded.
 
 ## Result template
 

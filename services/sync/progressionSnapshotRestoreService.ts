@@ -224,6 +224,19 @@ export interface RestoreCloudProgressionResult {
   readonly restoredAt: string;
 }
 
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(stableJson).join(",")}]`;
+  }
+  if (isPlainRecord(value)) {
+    const entries = Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`);
+    return `{${entries.join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return false;
@@ -435,7 +448,7 @@ export async function restoreCloudProgressionSnapshot(
     throw new Error("UNSUPPORTED_PROGRESSION_SNAPSHOT_SCHEMA");
   }
   assertProgressionSnapshotStateV1(cloud.state);
-  if (JSON.stringify(cloud.state) !== JSON.stringify(input.state)) {
+  if (stableJson(cloud.state) !== stableJson(input.state)) {
     throw new Error("RESTORE_CANDIDATE_CHANGED");
   }
 

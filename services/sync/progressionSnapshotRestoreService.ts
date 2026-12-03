@@ -513,7 +513,18 @@ export async function restoreCloudProgressionSnapshot(
     throw new Error("INVALID_RESTORE_CLOUD_REVISION");
   }
 
+  if (
+    input.confirmation !== "restore_into_empty_local_account" &&
+    input.confirmation !== "replace_existing_local_progression"
+  ) {
+    throw new Error("INVALID_RESTORE_CONFIRMATION");
+  }
+
   const mapped = validateAndMapState(input.state);
+  // Capture the exact candidate before the first await. The caller may hold a
+  // mutable object; later mutation must never change what this operation
+  // considers confirmed or what it writes.
+  const candidateSnapshotJson = stableJson(input.state);
   const ownerContext = captureAuthenticatedOwnerContext();
   const { ownerUserId, db } = await openAuthenticatedOwnerDatabase();
   assertAuthenticatedOwnerContext(ownerContext);
@@ -536,7 +547,7 @@ export async function restoreCloudProgressionSnapshot(
     throw new Error("UNSUPPORTED_PROGRESSION_SNAPSHOT_SCHEMA");
   }
   assertProgressionSnapshotStateV1(cloud.state);
-  if (stableJson(cloud.state) !== stableJson(input.state)) {
+  if (stableJson(cloud.state) !== candidateSnapshotJson) {
     throw new Error("RESTORE_CANDIDATE_CHANGED");
   }
 

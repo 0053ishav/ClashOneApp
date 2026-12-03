@@ -219,6 +219,10 @@ describe("initDatabase", () => {
       "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
       [14],
     );
+    expect(database.runAsync).toHaveBeenCalledWith(
+      "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
+      [15],
+    );
   });
 
   it("fails closed when only some private tables have owner_user_id", async () => {
@@ -265,6 +269,6 @@ describe("initDatabase", () => {
       ([sql]) => String(sql).includes("MAX(version)"),
     );
     expect(schemaVersionReads).toHaveLength(1);
-    expect(database.runAsync).toHaveBeenCalledTimes(14);
+    expect(database.runAsync).toHaveBeenCalledTimes(15);
   });
 });

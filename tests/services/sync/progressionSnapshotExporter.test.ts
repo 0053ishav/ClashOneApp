@@ -18,7 +18,13 @@ const ownerContext = { ownerUserId: "user_123" };
 describe("progressionSnapshotExporter", () => {
   const getAllAsync = jest.fn();
   const getFirstAsync = jest.fn();
-  const db = { getAllAsync, getFirstAsync };
+  const transactionDb = { getAllAsync, getFirstAsync };
+  const db = {
+    withExclusiveTransactionAsync: jest.fn(
+      async (task: (txn: typeof transactionDb) => Promise<void>) =>
+        task(transactionDb),
+    ),
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -62,6 +68,7 @@ describe("progressionSnapshotExporter", () => {
       goldPassSettings: null,
       reEngagementBoostSettings: null,
     });
+    expect(db.withExclusiveTransactionAsync).toHaveBeenCalledTimes(1);
     expect(result.stateSchemaVersion).toBe(1);
     expect(Number.isNaN(Date.parse(result.clientUpdatedAt))).toBe(false);
     expect(result.state).not.toHaveProperty("ownerUserId");
@@ -75,6 +82,7 @@ describe("progressionSnapshotExporter", () => {
       expect.stringContaining("FROM accounts"),
       [ownerContext.ownerUserId, playerTag],
     );
+    expect(db.withExclusiveTransactionAsync).toHaveBeenCalledTimes(1);
     expect(getAllAsync).toHaveBeenCalledTimes(9);
 
     for (const [sql, params] of getAllAsync.mock.calls) {

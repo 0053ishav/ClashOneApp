@@ -26,7 +26,7 @@ function dirtyUpsert(ownerExpression: string, tagExpression: string): string {
       owner_user_id, player_tag, generation, synced_generation,
       dirty_at_ms, retry_count, retry_at_ms, error_code, conflict_revision
     )
-    VALUES (${ownerExpression}, ${tagExpression}, 1, 0, ${Date.now()}, 0, NULL, NULL, NULL)
+    VALUES (${ownerExpression}, ${tagExpression}, 1, 0, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER), 0, NULL, NULL, NULL)
     ON CONFLICT(owner_user_id, player_tag) DO UPDATE SET
       generation = progression_sync_state.generation + 1,
       dirty_at_ms = excluded.dirty_at_ms,
@@ -93,7 +93,7 @@ export async function migrateV15ProgressionSync(
           dirty_at_ms, retry_count, retry_at_ms, error_code, conflict_revision
         )
         SELECT NEW.owner_user_id, NEW.account_player_tag, 1, 0,
-               ${Date.now()}, 0, NULL, NULL, NULL
+               CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER), 0, NULL, NULL, NULL
         WHERE OLD.owner_user_id IS NOT NEW.owner_user_id
            OR OLD.account_player_tag IS NOT NEW.account_player_tag
         ON CONFLICT(owner_user_id, player_tag) DO UPDATE SET

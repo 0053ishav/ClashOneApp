@@ -1,4 +1,5 @@
 import { ENV } from "@/config/env";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import {
   createClashOneSupabaseClient,
   type ClashOneSupabaseClient,
@@ -13,12 +14,13 @@ export function SupabaseProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const { getToken, isLoaded, isSignedIn } = useAuth();
+  const { getToken, isLoaded, isSignedIn, userId } = useAuth();
 
   const client = useMemo(() => {
     if (
       !isLoaded ||
       !isSignedIn ||
+      !userId ||
       !ENV.SUPABASE.URL ||
       !ENV.SUPABASE.PUBLISHABLE_KEY
     ) {
@@ -30,9 +32,17 @@ export function SupabaseProvider({
         url: ENV.SUPABASE.URL,
         publishableKey: ENV.SUPABASE.PUBLISHABLE_KEY,
       },
-      getToken,
+      async () => {
+        const token = await getToken();
+        // A client created for one Clerk identity must never fetch a token for
+        // a later identity after an account switch.
+        if (requireAuthenticatedOwnerId() !== userId) {
+          throw new Error("AUTHENTICATED_OWNER_CHANGED");
+        }
+        return token ?? null;
+      },
     );
-  }, [getToken, isLoaded, isSignedIn]);
+  }, [getToken, isLoaded, isSignedIn, userId]);
 
   return (
     <SupabaseContext.Provider value={client}>

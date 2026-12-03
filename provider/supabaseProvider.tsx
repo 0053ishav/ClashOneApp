@@ -2,6 +2,7 @@ import { ENV } from "@/config/env";
 import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import {
   createClashOneSupabaseClient,
+  createOwnerScopedClerkAccessTokenProvider,
   type ClashOneSupabaseClient,
 } from "@/services/supabase/supabaseClient";
 import { useAuth } from "@clerk/expo";
@@ -32,15 +33,11 @@ export function SupabaseProvider({
         url: ENV.SUPABASE.URL,
         publishableKey: ENV.SUPABASE.PUBLISHABLE_KEY,
       },
-      async () => {
-        const token = await getToken();
-        // A client created for one Clerk identity must never fetch a token for
-        // a later identity after an account switch.
-        if (requireAuthenticatedOwnerId() !== userId) {
-          throw new Error("AUTHENTICATED_OWNER_CHANGED");
-        }
-        return token ?? null;
-      },
+      createOwnerScopedClerkAccessTokenProvider(
+        getToken,
+        userId,
+        requireAuthenticatedOwnerId,
+      ),
     );
   }, [getToken, isLoaded, isSignedIn, userId]);
 

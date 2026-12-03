@@ -367,7 +367,8 @@ function validateRow(
   return row;
 }
 
-function validateAndMapState(
+/** Internal validated mapper used by the native restore integration harness. */
+export function validateAndMapState(
   state: ProgressionSnapshotStateV1,
 ): {
   collections: Record<string, Array<Record<string, SqliteScalar>>>;

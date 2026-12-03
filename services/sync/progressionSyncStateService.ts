@@ -87,20 +87,23 @@ export async function listPendingProgressionSyncRecords(): Promise<LocalProgress
 export async function markProgressionGenerationSynced(input: {
   readonly playerTag: PlayerTag;
   readonly generation: number;
-  readonly cloudRevision: number;
+  readonly cloudRevision: number | null;
   readonly syncedAtMs?: number;
 }): Promise<boolean> {
   if (!Number.isSafeInteger(input.generation) || input.generation < 0) {
     throw new Error("INVALID_SYNC_GENERATION");
   }
-  if (!Number.isSafeInteger(input.cloudRevision) || input.cloudRevision < 1) {
+  if (
+    input.cloudRevision !== null &&
+    (!Number.isSafeInteger(input.cloudRevision) || input.cloudRevision < 1)
+  ) {
     throw new Error("INVALID_CLOUD_REVISION");
   }
 
   const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
   const result = await db.runAsync(
     `UPDATE progression_sync_state
-     SET synced_generation = generation,
+     SET synced_generation = ?,
          last_synced_at_ms = ?,
          cloud_revision = ?,
          retry_count = 0,

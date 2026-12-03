@@ -31,7 +31,7 @@ The revision check is an optimistic concurrency boundary. A restore always appli
 
 The restore mapper is an explicit allowlist for the v1 exporter columns. Every collection row and singleton object must have exactly the expected camelCase fields. Unknown fields (including owner IDs), missing fields, nested values, non-finite/non-integer numbers, invalid nullable values, and non-0/1 SQLite boolean flags are rejected before local writes.
 
-The mapper converts only the explicit field names to their SQLite column names through fixed per-table insert statements. The authenticated owner ID and player tag are injected by the service; they are never accepted from snapshot JSON.
+The mapper converts only the explicit field names to their SQLite column names through fixed per-table insert statements. The authenticated owner ID and player tag are injected by the service; they are never accepted from snapshot JSON. The exporter reads all 12 groups inside one Expo SQLite exclusive transaction so a snapshot cannot combine rows observed on opposite sides of a concurrent local mutation.
 
 ## Transaction behavior
 
@@ -51,4 +51,4 @@ It deletes only rows matching both `owner_user_id` and `account_player_tag`. Pla
 
 ## Verification boundary
 
-Unit tests cover revision conflicts, stale local-presence confirmation, strict row validation, planner insert ordering, account preservation, and transaction rollback. These tests mock the Expo SQLite adapter; they do not constitute an end-to-end native SQLite restore test. A device/native integration test remains required before enabling restore in production UI.
+Jest unit tests cover revision conflicts, stale local-presence confirmation, strict row validation, planner insert ordering, account preservation, and transaction rollback. The CI Python SQLite integration fixture executes the production v14 schema and mirrors the restore executor's ordered DELETE/INSERT statements against a real SQLite engine, covering all 12 groups, planner foreign-key ordering, rollback, metadata preservation, and owner isolation. This validates the schema and SQL contract but does not invoke the TypeScript restore executor through the native Expo SQLite adapter. A device/native integration test remains required before enabling restore in production UI.

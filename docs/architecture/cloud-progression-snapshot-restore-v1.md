@@ -31,7 +31,7 @@ The revision check is an optimistic concurrency boundary. A restore always appli
 
 The restore mapper is an explicit allowlist for the v1 exporter columns. Every collection row and singleton object must have exactly the expected camelCase fields. Unknown fields (including owner IDs), missing fields, nested values, non-finite/non-integer numbers, invalid nullable values, and non-0/1 SQLite boolean flags are rejected before local writes.
 
-The mapper converts only the explicit field names to their SQLite column names through fixed per-table insert statements. The authenticated owner ID and player tag are injected by the service; they are never accepted from snapshot JSON. The exporter reads all 12 groups inside one Expo SQLite exclusive transaction so a snapshot cannot combine rows observed on opposite sides of a concurrent local mutation.
+The mapper converts only the explicit field names to their SQLite column names through fixed per-table insert statements. The authenticated owner ID and player tag are injected by the service; they are never accepted from snapshot JSON. The exporter reads all 12 groups inside one Expo SQLite exclusive transaction so a snapshot cannot combine rows observed on opposite sides of a concurrent local mutation. This follows the [Expo SDK 54 SQLite transaction API](https://github.com/expo/expo/blob/sdk-54/packages/expo-sqlite/src/SQLiteDatabase.ts#L134-L179): queries inside the callback use its `txn` connection.
 
 ## Transaction behavior
 

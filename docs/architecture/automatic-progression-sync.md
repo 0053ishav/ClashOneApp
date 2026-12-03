@@ -53,6 +53,7 @@ There is no periodic polling loop. If network access is unavailable, the authent
 - Every local query/update uses `openAuthenticatedOwnerDatabase()` and revalidates the captured owner capability after awaits.
 - Cloud access uses the Clerk-authenticated Supabase client and existing RLS policies. Owner ID is never supplied in snapshot JSON.
 - A user switch invalidates the prior owner context; the in-flight worker cannot continue and write under the next owner.
+- Account deletion removes sync metadata after progression-table cascades finish, so delete triggers cannot leave orphaned dirty records.
 - Each Supabase client token callback is bound to the Clerk user ID that created it. A stale client fails closed if Clerk changes users before the callback returns a token.
 - No merge or last-write-wins behavior is introduced.
 

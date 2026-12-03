@@ -52,7 +52,8 @@ describe("deleteClashOneAccountData", () => {
     expect(from).toHaveBeenCalledWith("player_accounts");
     expect(not).toHaveBeenCalledWith("player_tag", "is", null);
     expect(database.withTransactionAsync).toHaveBeenCalledTimes(1);
-    expect(statements).toHaveLength(13);
+    expect(statements).toHaveLength(14);
+    expect(statements[statements.length - 1]?.sql).toContain("DELETE FROM progression_sync_state");
     expect(statements.every((statement) =>
       statement.sql.includes("WHERE owner_user_id = ?") &&
       statement.params[0] === "user_alpha"

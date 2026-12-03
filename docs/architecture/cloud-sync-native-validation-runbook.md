@@ -97,7 +97,12 @@ The harness must continue to satisfy these constraints:
 
 1. Install/rebuild the latest development build from this PR.
 2. Start Metro with `npm run start:dev`.
-3. Open the app route `/dev/native-restore`.
+3. Open the app route using the configured scheme:
+
+```bash
+adb shell am start -a android.intent.action.VIEW -d "clashone://dev/native-restore"
+```
+
 4. Tap **Run native integration checks**.
 5. Save the displayed PASS list and any failure message with the commit SHA and Android version.
 

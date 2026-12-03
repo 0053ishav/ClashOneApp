@@ -463,10 +463,6 @@ async function migrateDatabase(db: SQLite.SQLiteDatabase) {
 let initializationPromise: Promise<void> | null = null;
 
 /**
- * Serialize schema initialization within this JavaScript runtime.
- * A failed migration clears the in-flight promise so the caller can retry.
- */
-/**
  * Runs the production migration chain against an explicitly supplied,
  * disposable database for the development-only native restore harness.
  * Never pass the app's normal coc_tracker.db connection here.
@@ -480,6 +476,10 @@ export async function initializeIsolatedDatabaseForDevTest(
   await migrateDatabase(db);
 }
 
+/**
+ * Serialize schema initialization within this JavaScript runtime.
+ * A failed migration clears the in-flight promise so the caller can retry.
+ */
 export function initDatabase(): Promise<void> {
   if (initializationPromise) {
     return initializationPromise;

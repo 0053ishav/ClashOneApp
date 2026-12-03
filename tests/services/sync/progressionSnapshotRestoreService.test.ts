@@ -139,9 +139,14 @@ describe("progressionSnapshotRestoreService", () => {
     );
 
     const sql = runAsync.mock.calls.map(([statement]) => statement as string);
-    expect(sql.indexOf(expect.stringContaining("INSERT INTO planner_plans"))).toBeLessThan(
-      sql.indexOf(expect.stringContaining("INSERT INTO planner_plan_items")),
+    const planInsertIndex = sql.findIndex((statement) =>
+      statement.includes("INSERT INTO planner_plans"),
     );
+    const planItemInsertIndex = sql.findIndex((statement) =>
+      statement.includes("INSERT INTO planner_plan_items"),
+    );
+    expect(planInsertIndex).toBeGreaterThanOrEqual(0);
+    expect(planItemInsertIndex).toBeGreaterThan(planInsertIndex);
     expect(sql.every((statement) => !statement.includes("DELETE FROM accounts"))).toBe(true);
     expect(assertAuthenticatedOwnerContext).toHaveBeenCalled();
   });

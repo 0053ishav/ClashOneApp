@@ -208,6 +208,48 @@ describe("progressionSnapshotRestoreService", () => {
     expect(runAsync).not.toHaveBeenCalled();
   });
 
+  it("rejects an invalid confirmation value before opening the database", async () => {
+    await expect(
+      restoreCloudProgressionSnapshot({
+        client,
+        playerTag,
+        expectedCloudRevision: 7,
+        confirmation: "skip_confirmation" as never,
+        state,
+      }),
+    ).rejects.toThrow("INVALID_RESTORE_CONFIRMATION");
+
+    expect(openAuthenticatedOwnerDatabase).not.toHaveBeenCalled();
+  });
+
+  it("compares the original candidate if the caller mutates it during cloud revalidation", async () => {
+    let resolveCloudSnapshot!: (snapshot: typeof cloudSnapshot) => void;
+    const pendingCloudSnapshot = new Promise<typeof cloudSnapshot>((resolve) => {
+      resolveCloudSnapshot = resolve;
+    });
+    (getProgressionSnapshot as jest.Mock).mockReturnValue(pendingCloudSnapshot);
+
+    const mutableState = {
+      ...state,
+      plannerPlans: [] as typeof state.plannerPlans,
+    };
+    const restorePromise = restoreCloudProgressionSnapshot({
+      client,
+      playerTag,
+      expectedCloudRevision: 7,
+      confirmation: "restore_into_empty_local_account",
+      state: mutableState,
+    });
+
+    // Change the input back to the cloud candidate after restore has captured it.
+    mutableState.plannerPlans = state.plannerPlans;
+    resolveCloudSnapshot(cloudSnapshot);
+
+    await expect(restorePromise).rejects.toThrow("RESTORE_CANDIDATE_CHANGED");
+    expect(db.withExclusiveTransactionAsync).not.toHaveBeenCalled();
+    expect(runAsync).not.toHaveBeenCalled();
+  });
+
   it("requires renewed confirmation if local progression is no longer empty", async () => {
     getFirstAsync.mockImplementation(async (sql: string) => {
       if (sql.includes("FROM accounts")) return { player_tag: playerTag };

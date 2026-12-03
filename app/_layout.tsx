@@ -55,7 +55,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import * as Sentry from "@sentry/react-native";
 import { ClerkProvider, useAuth, useSession } from "@clerk/expo";
-import { SupabaseProvider } from "@/provider/supabaseProvider";
+import { SupabaseProvider, useOptionalSupabaseClient } from "@/provider/supabaseProvider";
+import { runAutomaticProgressionSync, getProgressionSyncDebounceMs } from "@/services/sync/automaticProgressionSyncCoordinator";
+import * as SQLite from "expo-sqlite";
 import { tokenCache } from "@clerk/expo/token-cache";
 import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
@@ -104,6 +106,7 @@ Notifications.setNotificationHandler({
 function RootLayoutContent() {
   const colors = useHomeColors();
   const { isLoaded: isAuthLoaded, isSignedIn, userId } = useAuth();
+  const supabaseClient = useOptionalSupabaseClient();
   const { isLoaded: isSessionLoaded, session } = useSession();
   const hasActiveSession = Boolean(session);
   const hasPendingPasswordReset = session?.currentTask?.key === "reset-password";
@@ -461,6 +464,73 @@ function RootLayoutContent() {
     ownerContextUserId,
     runBootstrap,
   ]);
+
+  // Start automatic cloud backup only after the authenticated owner has
+  // completed boot. SQLite triggers observe writes from every repository and
+  // schedule one debounced pass; foreground re-entry also retries pending work.
+  useEffect(() => {
+    if (!bootReady || !supabaseClient || !isSignedIn || !userId) return;
+
+    let disposed = false;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let previousAppState = AppState.currentState;
+
+    const scheduleSync = (delayMs = getProgressionSyncDebounceMs()) => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        if (disposed || AppState.currentState !== "active") return;
+        void runAutomaticProgressionSync(supabaseClient).catch((error) => {
+          log("Automatic progression sync pass failed", error);
+        });
+      }, delayMs);
+    };
+
+    const progressionTables = new Set([
+      "structure_instances",
+      "planner_plans",
+      "planner_plan_items",
+      "upgrades",
+      "entities",
+      "building_progress",
+      "magic_item_inventory",
+      "active_magic_effects",
+      "magic_item_usage_events",
+      "imported_boosts",
+      "gold_pass_settings",
+      "re_engagement_boost_settings",
+    ]);
+
+    const databaseSubscription = SQLite.addDatabaseChangeListener((event) => {
+      if (progressionTables.has(event.tableName)) scheduleSync();
+    });
+
+    const appStateSubscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        scheduleSync(0);
+      } else if (
+        previousAppState === "active" &&
+        (nextState === "background" || nextState === "inactive")
+      ) {
+        // Best-effort flush only. Durable dirty state survives process death.
+        if (debounceTimer) clearTimeout(debounceTimer);
+        debounceTimer = null;
+        void runAutomaticProgressionSync(supabaseClient).catch((error) => {
+          log("Background progression sync flush failed", error);
+        });
+      }
+      previousAppState = nextState;
+    });
+
+    scheduleSync(0);
+
+    return () => {
+      disposed = true;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      databaseSubscription.remove();
+      appStateSubscription.remove();
+    };
+  }, [bootReady, isSignedIn, userId, supabaseClient]);
 
   const {
     updateModalVisible,

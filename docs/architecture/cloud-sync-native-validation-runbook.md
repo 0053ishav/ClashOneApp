@@ -83,7 +83,7 @@ Record any migration or SQLite error verbatim. A successful launch alone is insu
 
 ## Gate 2 — Native restore integration (still required)
 
-A development-only device harness is now available at the Expo Router path `/dev/native-restore`. Open that route in the development build at `/dev/native-restore` and run the checks. The harness creates a uniquely named disposable database, applies the production migration chain, and invokes the same internal transaction executor used by the authenticated restore service. It does not invoke the public cloud orchestration layer or use a real cloud account; cloud revision and authenticated-owner orchestration remain covered by the service-level Jest tests.
+A development-only device harness is available at the Expo Router path `/dev/native-restore`. The harness creates a uniquely named disposable database, applies the production migration chain, and invokes the same internal transaction executor used by the authenticated restore service. It does not invoke the public cloud orchestration layer or use a real cloud account; cloud revision and authenticated-owner orchestration remain covered by the service-level Jest tests.
 
 The harness must continue to satisfy these constraints:
 - Creates a uniquely named, isolated SQLite database using the real Expo SQLite module.
@@ -100,7 +100,7 @@ The harness must continue to satisfy these constraints:
 3. Open the app route using the configured scheme:
 
 ```bash
-adb shell am start -a android.intent.action.VIEW -d "clashone://dev/native-restore"
+adb shell am start -a android.intent.action.VIEW -d "clashone:///dev/native-restore"
 ```
 
 4. Tap **Run native integration checks**.

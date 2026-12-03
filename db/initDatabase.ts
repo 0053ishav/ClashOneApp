@@ -5,6 +5,7 @@ import {
   getV14OwnershipSchemaState,
   migrateV14UserOwnership,
 } from "./migrations/v14UserOwnership";
+import { ensureV13PlannerSchema } from "./migrations/v13PlannerSchema";
 
 async function getSchemaVersion(db: SQLite.SQLiteDatabase) {
   await db.execAsync(`
@@ -30,9 +31,7 @@ async function setSchemaVersion(
   );
 }
 
-async function migrateDatabase() {
-  const db = await getDB();
-
+async function migrateDatabase(db: SQLite.SQLiteDatabase) {
   let version = await getSchemaVersion(db);
 
   // log("📦 Current DB Version:", version);
@@ -436,6 +435,11 @@ async function migrateDatabase() {
     ON magic_item_usage_events(account_player_tag, item_type, used_at);
   `);
 
+  // Reconcile v13 planner/structure tables before the v14 ownership migration.
+  // Historical bootstrap paths omitted their CREATE TABLE statements even
+  // though the v14 migration and its test fixture assumed these tables existed.
+  await ensureV13PlannerSchema(db);
+
   // V14 - The recorded version is not proof that every private table was
   // rebuilt. Inspect the physical schema so stale v14 markers can recover.
   const ownershipSchemaState = await getV14OwnershipSchemaState(db);
@@ -459,6 +463,20 @@ async function migrateDatabase() {
 let initializationPromise: Promise<void> | null = null;
 
 /**
+ * Runs the production migration chain against an explicitly supplied,
+ * disposable database for the development-only native restore harness.
+ * Never pass the app's normal coc_tracker.db connection here.
+ */
+export async function initializeIsolatedDatabaseForDevTest(
+  db: SQLite.SQLiteDatabase,
+): Promise<void> {
+  if (!__DEV__) {
+    throw new Error("DEV_NATIVE_DATABASE_HARNESS_UNAVAILABLE");
+  }
+  await migrateDatabase(db);
+}
+
+/**
  * Serialize schema initialization within this JavaScript runtime.
  * A failed migration clears the in-flight promise so the caller can retry.
  */
@@ -467,7 +485,7 @@ export function initDatabase(): Promise<void> {
     return initializationPromise;
   }
 
-  const pending = migrateDatabase();
+  const pending = getDB().then((db) => migrateDatabase(db));
   initializationPromise = pending;
 
   void pending.catch(() => {

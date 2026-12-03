@@ -35,6 +35,26 @@ function loadInitDatabase(): () => Promise<void> {
 }
 
 describe("initDatabase", () => {
+  it("runs production migrations against a supplied isolated database", async () => {
+    const database = createDatabase();
+    let initializeIsolatedDatabaseForDevTest!: (
+      db: never,
+    ) => Promise<void>;
+
+    jest.isolateModules(() => {
+      ({ initializeIsolatedDatabaseForDevTest } = require("@/db/initDatabase"));
+    });
+
+    await initializeIsolatedDatabaseForDevTest(database as never);
+
+    expect(mockOpenDatabaseAsync).not.toHaveBeenCalled();
+    const executedSql = database.execAsync.mock.calls
+      .map(([sql]) => String(sql))
+      .join("\\n");
+    expect(executedSql).toContain("CREATE TABLE accounts_v14");
+    expect(executedSql).toContain("CREATE TABLE planner_plan_items_v14");
+  });
+
   beforeEach(() => {
     jest.resetModules();
     mockOpenDatabaseAsync.mockReset();
@@ -108,6 +128,42 @@ describe("initDatabase", () => {
     expect(database.getAllAsync).toHaveBeenCalledWith(
       "PRAGMA table_info(upgrades)",
     );
+  });
+
+  it("bootstraps missing legacy planner tables before the v14 ownership migration", async () => {
+    const database = createDatabase(13);
+    const missingTableReads = new Map<string, number>();
+
+    database.getAllAsync.mockImplementation(async (sql: string) => {
+      const match = sql.match(/^PRAGMA table_info\((structure_instances|planner_plans|planner_plan_items)\)$/);
+      if (match) {
+        const table = match[1];
+        const reads = missingTableReads.get(table) ?? 0;
+        missingTableReads.set(table, reads + 1);
+        return reads === 0 ? [] : [{ name: "id" }];
+      }
+      if (sql === "PRAGMA table_info(accounts)") {
+        return [{ name: "player_tag" }];
+      }
+      return sql.startsWith("PRAGMA table_info(") ? [{ name: "id" }] : [];
+    });
+    mockOpenDatabaseAsync.mockResolvedValue(database);
+
+    const initDatabase = loadInitDatabase();
+    await expect(initDatabase()).resolves.toBeUndefined();
+
+    const executedSql = database.execAsync.mock.calls
+      .map(([sql]) => String(sql))
+      .join("\\n");
+
+    expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS structure_instances");
+    expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS planner_plans");
+    expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS planner_plan_items");
+    expect(executedSql).toContain("CREATE TABLE structure_instances_v14");
+    expect(executedSql).toContain("CREATE TABLE planner_plans_v14");
+    expect(missingTableReads.get("structure_instances")).toBe(2);
+    expect(missingTableReads.get("planner_plans")).toBe(2);
+    expect(missingTableReads.get("planner_plan_items")).toBe(2);
   });
 
   it("repairs a missing usage table when the recorded schema version is already current", async () => {

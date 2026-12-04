@@ -186,7 +186,7 @@ export default function OwnerBackupScreen() {
     }
   };
 
-  if (busy || !inspection) {
+  if (busy || (!inspection && !error)) {
     return (
       <View style={styles.screen}>
         <ActivityIndicator size="large" color={colors.gold} />
@@ -196,6 +196,20 @@ export default function OwnerBackupScreen() {
     );
   }
 
+  if (!inspection) {
+    return (
+      <View style={styles.screen}>
+        <Text style={styles.title}>Backup unavailable</Text>
+        <Text style={styles.error}>{error ?? "We could not inspect your owner backup."}</Text>
+        <Pressable style={styles.secondaryButton} onPress={() => void loadBackup()}>
+          <Text style={styles.secondaryText}>Try again</Text>
+        </Pressable>
+        <Pressable style={styles.textButton} onPress={() => void finish()}>
+          <Text style={styles.textButtonText}>Continue to Clash One</Text>
+        </Pressable>
+      </View>
+    );
+  }
   return (
     <ScrollView contentContainerStyle={styles.content} style={styles.screen}>
       <View style={styles.iconWrap}>

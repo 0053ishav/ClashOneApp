@@ -126,8 +126,6 @@ async function syncOwnerBackup(
       return summary;
     }
 
-    if (records.length === 0) return summary;
-
     if (cloud && syncState.cloudRevision === null) {
       await recordOwnerProgressionBackupConflict(
         cloud.revision,
@@ -154,6 +152,8 @@ async function syncOwnerBackup(
       summary.conflicted = 1;
       return summary;
     }
+
+    if (records.length === 0) return summary;
 
     const exported = await exportLocalOwnerProgressionBackup();
     assertAuthenticatedOwnerContext(ownerContext);

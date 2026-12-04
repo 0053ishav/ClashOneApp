@@ -18,6 +18,7 @@ import { inspectOwnerProgressionBackup, type OwnerProgressionBackupInspection } 
 import { restoreOwnerProgressionBackup } from "@/services/sync/ownerProgressionBackupRestoreService";
 import {
   deferOwnerProgressionBackupRestore,
+  getOwnerProgressionBackupSyncState,
   resolveOwnerProgressionBackupUsingLocal,
 } from "@/services/sync/ownerProgressionBackupSyncStateService";
 import { runAutomaticProgressionSync } from "@/services/sync/automaticProgressionSyncCoordinator";
@@ -33,6 +34,8 @@ export default function OwnerBackupScreen() {
   const switchAccount = useAccountStore((state) => state.switchAccount);
   const activeTag = useAccountStore((state) => state.activeTag);
   const [inspection, setInspection] = useState<OwnerProgressionBackupInspection | null>(null);
+  const [ownerSyncErrorCode, setOwnerSyncErrorCode] = useState<string | null>(null);
+  const [ownerRestoreDeferred, setOwnerRestoreDeferred] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -45,10 +48,15 @@ export default function OwnerBackupScreen() {
     setError(null);
     try {
       const ownerContext = captureAuthenticatedOwnerContext();
-      const result = await inspectOwnerProgressionBackup(client);
+      const [result, syncState] = await Promise.all([
+        inspectOwnerProgressionBackup(client),
+        getOwnerProgressionBackupSyncState(),
+      ]);
       assertAuthenticatedOwnerContext(ownerContext);
       setInspection(result);
-      if (result.status === "not_found") {
+      setOwnerSyncErrorCode(syncState.errorCode);
+      setOwnerRestoreDeferred(syncState.restoreDeferred);
+      if (result.status === "not_found" && !syncState.errorCode && !syncState.restoreDeferred && syncState.cloudRevision === null) {
         router.replace(result.localVillageCount > 0 ? "/(tabs)" : "/add-account");
       }
     } catch {
@@ -239,7 +247,11 @@ export default function OwnerBackupScreen() {
               ? "This backup was created with an unsupported format. Update Clash One before restoring it."
               : inspection.status === "invalid_backup"
                 ? "The cloud backup failed validation. It has not been applied to this device."
-                : "No owner backup is available."}
+                : ownerSyncErrorCode === "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED"
+                  ? "Older village backups were found but use a format this version cannot safely migrate. They have not been overwritten. Update Clash One or contact support."
+                  : ownerRestoreDeferred
+                    ? "Restore is deferred. The existing cloud copy remains protected and automatic uploads are paused."
+                    : "No owner backup is available."}
           </Text>
           <Pressable style={styles.secondaryButton} onPress={() => void loadBackup()}>
             <Text style={styles.secondaryText}>Check again</Text>

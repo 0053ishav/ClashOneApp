@@ -22,7 +22,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const AUTH_BACKGROUND_IMAGE = require("@/assets/images/auth-background.png");
+const AUTH_BACKGROUND_IMAGE = require("@/assets/images/auth/auth-background.png");
 
 type RecoveryStep = "email" | "code" | "password";
 
@@ -176,7 +176,6 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.flex}>
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <View style={styles.brand}>
-              <View style={styles.brandMark}><Text style={styles.brandMarkText}>C</Text></View>
               <Text style={styles.brandName}>CLASH ONE</Text>
               <Text style={styles.brandCaption}>ACCOUNT RECOVERY</Text>
             </View>
@@ -269,8 +268,6 @@ const createStyles = (palette: RecoveryPalette) => StyleSheet.create({
   flex: { flex: 1 },
   content: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 22, paddingVertical: 28 },
   brand: { alignItems: "center", marginBottom: 26, gap: 5 },
-  brandMark: { width: 46, height: 46, borderRadius: 14, backgroundColor: palette.gold, alignItems: "center", justifyContent: "center", marginBottom: 5 },
-  brandMarkText: { color: palette.ink, fontSize: 29, fontWeight: "900" },
   brandName: { color: palette.text, fontSize: 17, fontWeight: "900", letterSpacing: 3 },
   brandCaption: { color: palette.muted, fontSize: 9, fontWeight: "800", letterSpacing: 2 },
   card: { backgroundColor: palette.surface, borderRadius: 22, borderWidth: 1, borderColor: palette.border, padding: 22, overflow: "hidden" },

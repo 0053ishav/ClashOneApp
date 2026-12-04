@@ -30,7 +30,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 WebBrowser.maybeCompleteAuthSession();
 
-const AUTH_BACKGROUND_IMAGE = require("@/assets/images/auth-background.png");
+const AUTH_BACKGROUND_IMAGE = require("@/assets/images/auth/auth-background.png");
 
 type AuthMode = "sign-in" | "sign-up";
 type AuthStep =

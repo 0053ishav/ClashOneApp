@@ -812,7 +812,7 @@ export default function SignInScreen() {
                     <Ionicons
                       name="arrow-forward"
                       size={18}
-                      color={palette.navy}
+                      color={palette.ink}
                     />
                   </>
                 )}

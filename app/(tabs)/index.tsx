@@ -26,6 +26,7 @@ import ProfileDropdownSheet, {
 import { SupportModal } from "@/components/SupportModal";
 import { XPBadge } from "@/components/XPBadge";
 import { ENV } from "@/config/env";
+import { HOME_BRANDING_ICON } from "@/config/branding";
 import { MAGIC_ITEMS } from "@/config/magicItems";
 import { useCraftedResolver } from "@/engine/crafted/craftedResolver";
 import type { ProgressionApplicationResult } from "@/engine/progression/models";
@@ -883,7 +884,15 @@ export default function HomeScreen() {
       {/* ── Header ── */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
-          <Text style={styles.headerTitle}>Clash One</Text>
+          <View style={styles.headerBrand}>
+            <Image
+              source={HOME_BRANDING_ICON}
+              style={styles.headerBrandIcon}
+              contentFit="contain"
+              accessibilityLabel="Clash One app icon"
+            />
+            <Text style={styles.headerTitle}>Clash One</Text>
+          </View>
           <View style={styles.syncBlock}>
             <View style={styles.actionRow}>
               <Pressable
@@ -1839,6 +1848,17 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-between",
+  },
+
+  headerBrand: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+
+  headerBrandIcon: {
+    width: 34,
+    height: 34,
   },
 
   headerTitle: {

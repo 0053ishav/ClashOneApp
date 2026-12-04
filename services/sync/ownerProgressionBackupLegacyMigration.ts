@@ -57,7 +57,11 @@ export async function migrateLegacyCloudSnapshotsToOwnerBackup(
       if (legacy.state_schema_version !== PROGRESSION_SNAPSHOT_SCHEMA_VERSION) {
         throw new Error("LEGACY_PROGRESS_BACKUP_SCHEMA_UNSUPPORTED:" + playerTag);
       }
-      assertProgressionSnapshotStateV1(legacy.state);
+      try {
+        assertProgressionSnapshotStateV1(legacy.state);
+      } catch {
+        throw new Error("LEGACY_PROGRESS_BACKUP_INVALID:" + playerTag);
+      }
       progression = legacy.state;
     }
 

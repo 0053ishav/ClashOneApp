@@ -213,12 +213,12 @@ export async function deferProgressionRestore(input: {
   }
 
   const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
-  let result: SQLite.SQLiteRunResult;
+  let changes = 0;
 
   if (input.generation === null) {
     // An empty imported account may not have produced a dirty-sync row yet.
     // Persist the explicit choice anyway so a future progression write stays paused.
-    result = await db.runAsync(
+    const result = await db.runAsync(
       `INSERT INTO progression_sync_state (
          owner_user_id, player_tag, generation, synced_generation,
          dirty_at_ms, retry_count, retry_at_ms, error_code,
@@ -233,8 +233,9 @@ export async function deferProgressionRestore(input: {
          retry_at_ms = NULL`,
       [ownerUserId, input.playerTag, input.expectedCloudRevision],
     );
+    changes = result.changes;
   } else {
-    result = await db.runAsync(
+    const result = await db.runAsync(
       `UPDATE progression_sync_state
        SET restore_deferred = 1,
            conflict_revision = ?,
@@ -245,9 +246,10 @@ export async function deferProgressionRestore(input: {
          AND generation = ?`,
       [input.expectedCloudRevision, ownerUserId, input.playerTag, input.generation],
     );
+    changes = result.changes;
   }
   assertAuthenticatedOwnerContext(ownerContext);
-  return result.changes === 1;
+  return changes === 1;
 }
 
 /**

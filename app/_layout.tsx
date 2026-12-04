@@ -57,6 +57,8 @@ import * as Sentry from "@sentry/react-native";
 import { ClerkProvider, useAuth, useSession } from "@clerk/expo";
 import { SupabaseProvider, useOptionalSupabaseClient } from "@/provider/supabaseProvider";
 import { runAutomaticProgressionSync, getProgressionSyncDebounceMs } from "@/services/sync/automaticProgressionSyncCoordinator";
+import { inspectOwnerProgressionBackup } from "@/services/sync/ownerProgressionBackupReadService";
+import { getOwnerProgressionBackupSyncState } from "@/services/sync/ownerProgressionBackupSyncStateService";
 import * as SQLite from "expo-sqlite";
 import { tokenCache } from "@clerk/expo/token-cache";
 import * as Linking from "expo-linking";
@@ -118,6 +120,8 @@ function RootLayoutContent() {
   const [bootError, setBootError] = useState<BootError | null>(null);
   const [bootedOwnerId, setBootedOwnerId] = useState<string | null>(null);
   const [ownerContextUserId, setOwnerContextUserId] = useState<string | null>(null);
+  const [ownerBackupGateOwnerId, setOwnerBackupGateOwnerId] = useState<string | null>(null);
+  const ownerBackupCheckRef = useRef<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const onboardingCompletionPendingRef = useRef(false);
 
@@ -465,11 +469,56 @@ function RootLayoutContent() {
     runBootstrap,
   ]);
 
+  // Discover the owner backup before the normal sync scheduler can upload
+  // local data. New devices must choose restore, keep-local, or defer.
+  useEffect(() => {
+    if (!bootReady || !supabaseClient || !isSignedIn || !userId) return;
+    if (ownerBackupCheckRef.current === userId) return;
+
+    let cancelled = false;
+    const ownerContext = captureAuthenticatedOwnerContext();
+    ownerBackupCheckRef.current = userId;
+
+    void (async () => {
+      try {
+        await runAutomaticProgressionSync(supabaseClient);
+        assertAuthenticatedOwnerContext(ownerContext);
+        const [inspection, syncState] = await Promise.all([
+          inspectOwnerProgressionBackup(supabaseClient),
+          getOwnerProgressionBackupSyncState(),
+        ]);
+        assertAuthenticatedOwnerContext(ownerContext);
+        if (cancelled) return;
+
+        const hasBackupNeedingDecision =
+          (inspection.status === "available" &&
+            (syncState.cloudRevision !== inspection.backup.revision ||
+              syncState.errorCode === "OWNER_BACKUP_RESTORE_REQUIRED" ||
+              syncState.errorCode === "OWNER_PROGRESSION_BACKUP_CONFLICT")) ||
+          inspection.status === "unsupported_schema" ||
+          inspection.status === "invalid_backup" ||
+          (inspection.status === "not_found" && syncState.cloudRevision !== null);
+
+        if (hasBackupNeedingDecision && !syncState.restoreDeferred) {
+          router.replace("/owner-backup");
+        }
+      } catch (error) {
+        log("Owner backup discovery failed", error);
+      } finally {
+        if (!cancelled) setOwnerBackupGateOwnerId(userId);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [bootReady, supabaseClient, isSignedIn, userId, router]);
+
   // Start automatic cloud backup only after the authenticated owner has
   // completed boot. SQLite triggers observe writes from every repository and
   // schedule one debounced pass; foreground re-entry also retries pending work.
   useEffect(() => {
-    if (!bootReady || !supabaseClient || !isSignedIn || !userId) return;
+    if (!bootReady || !supabaseClient || !isSignedIn || !userId || ownerBackupGateOwnerId !== userId) return;
 
     let disposed = false;
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -503,6 +552,7 @@ function RootLayoutContent() {
       "imported_boosts",
       "gold_pass_settings",
       "re_engagement_boost_settings",
+      "accounts",
     ]);
 
     const databaseSubscription = SQLite.addDatabaseChangeListener((event) => {
@@ -534,7 +584,7 @@ function RootLayoutContent() {
       databaseSubscription.remove();
       appStateSubscription.remove();
     };
-  }, [bootReady, isSignedIn, userId, supabaseClient]);
+  }, [bootReady, isSignedIn, userId, supabaseClient, ownerBackupGateOwnerId]);
 
   const {
     updateModalVisible,
@@ -656,6 +706,7 @@ function RootLayoutContent() {
                   <Stack.Screen name="(tabs)" />
                   <Stack.Screen name="achievements" />
                   <Stack.Screen name="add-account" />
+                  <Stack.Screen name="owner-backup" />
                   <Stack.Screen name="magic-items" />
                   <Stack.Screen name="pro" />
                   <Stack.Screen name="profile/troops" />

@@ -4,6 +4,11 @@ import { ConfirmModal } from "@/components/ConfirmModal";
 import { JsonImportScreenLayout } from "@/components/JsonImportScreenLayout";
 import { type ClipboardPasteError } from "@/components/JsonClipboardInput";
 import { importVillageJson } from "@/services/jsonImport/jsonImportService";
+import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
+import { inspectCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotReadService";
+import { decideProgressionRestore, type ProgressionRestoreDecision } from "@/services/sync/progressionRestoreDecision";
+import { restoreCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotRestoreService";
+import type { PlayerTag } from "@/types/identity";
 import { getSessionSource, track } from "@/utils/analytics/analytics";
 import { emitWidgetUpdate } from "@/utils/widget/widgetEvents";
 import { useRouter } from "expo-router";
@@ -11,6 +16,7 @@ import { useState } from "react";
 
 export default function AddAccountScreen() {
   const router = useRouter();
+  const supabaseClient = useOptionalSupabaseClient();
   const [isImporting, setIsImporting] = useState(false);
   const [tag, setTag] = useState("");
   const [jsonText, setJsonText] = useState("");
@@ -18,6 +24,7 @@ export default function AddAccountScreen() {
   const [modalTitle, setModalTitle] = useState("");
   const [modalMessage, setModalMessage] = useState("");
   const [shouldNavigate, setShouldNavigate] = useState(false);
+  const [pendingRestore, setPendingRestore] = useState<Extract<ProgressionRestoreDecision, { status: "confirmation_required" }> | null>(null);
 
   const refreshWidget = async () => {
     emitWidgetUpdate();
@@ -39,6 +46,33 @@ export default function AddAccountScreen() {
     setModalVisible(true);
   };
 
+  const presentCloudRestoreIfAvailable = async (playerTag: PlayerTag): Promise<boolean> => {
+    if (!supabaseClient) return false;
+
+    try {
+      const inspection = await inspectCloudProgressionSnapshot({
+        client: supabaseClient,
+        playerTag,
+      });
+      const decision = decideProgressionRestore(inspection);
+      if (decision.status !== "confirmation_required") return false;
+
+      setPendingRestore(decision);
+      setModalTitle("Cloud backup found");
+      setModalMessage(
+        decision.reason === "local_progression_empty"
+          ? `A cloud backup for this village is available (revision ${decision.candidate.cloudRevision}). Restore it to this device?`
+          : `A cloud backup for this village is available (revision ${decision.candidate.cloudRevision}). Restoring it will replace the progression you just imported on this device. Your cloud backup will remain unchanged.`,
+      );
+      setModalVisible(true);
+      return true;
+    } catch {
+      // Cloud discovery is optional: an unavailable network must not block
+      // importing or tracking the local village. Automatic backup retries later.
+      return false;
+    }
+  };
+
   const handleImport = async () => {
     if (isImporting) return;
     try {
@@ -56,6 +90,7 @@ export default function AddAccountScreen() {
         await refreshWidget();
         setShouldNavigate(true);
         setTag(result.tag);
+        if (await presentCloudRestoreIfAvailable(result.tag)) return;
         setModalTitle("Village Synced");
         setModalMessage("No active builders found. All builders are currently free.");
         setModalVisible(true);
@@ -66,6 +101,7 @@ export default function AddAccountScreen() {
         await refreshWidget();
         setShouldNavigate(true);
         setTag(result.tag);
+        if (await presentCloudRestoreIfAvailable(result.tag)) return;
         setModalTitle(result.skippedExpired > 0 ? "Village Synced (Partial)" : "Village Synced");
         setModalMessage(
           result.skippedExpired > 0
@@ -130,11 +166,37 @@ export default function AddAccountScreen() {
         visible={modalVisible}
         title={modalTitle}
         message={modalMessage}
-        confirmText="OK"
-        cancelText=""
-        onCancel={() => setModalVisible(false)}
-        onConfirm={() => {
+        confirmText={pendingRestore ? "Restore backup" : "OK"}
+        cancelText={pendingRestore ? "Keep this device" : ""}
+        onCancel={() => {
           setModalVisible(false);
+          setPendingRestore(null);
+          if (shouldNavigate) router.replace(`/value?tag=${encodeURIComponent(tag)}`);
+        }}
+        onConfirm={async () => {
+          setModalVisible(false);
+          const restore = pendingRestore;
+          setPendingRestore(null);
+          if (restore && supabaseClient) {
+            try {
+              await restoreCloudProgressionSnapshot({
+                client: supabaseClient,
+                playerTag: restore.candidate.playerTag,
+                expectedCloudRevision: restore.candidate.cloudRevision,
+                confirmation: restore.confirmation,
+                state: restore.candidate.state,
+              });
+              router.replace(`/value?tag=${encodeURIComponent(tag)}`);
+            } catch {
+              setModalTitle("Restore couldn't be completed");
+              setModalMessage(
+                "Your local progression was not replaced. The cloud backup may have changed or become unavailable. You can continue with this device and review the backup again later.",
+              );
+              setShouldNavigate(true);
+              setModalVisible(true);
+            }
+            return;
+          }
           if (shouldNavigate) router.replace(`/value?tag=${encodeURIComponent(tag)}`);
         }}
       />

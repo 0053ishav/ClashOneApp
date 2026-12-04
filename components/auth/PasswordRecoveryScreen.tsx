@@ -231,7 +231,7 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
               {notice ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle-outline" size={17} color={palette.success} /><Text style={styles.noticeText}>{notice}</Text></View> : null}
 
               <Pressable accessibilityRole="button" disabled={isSubmitting || (step === "email" ? !email.trim() : step === "code" ? !code.trim() : !validatePassword(password).valid)} onPress={() => void submit()} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, (isSubmitting || (step === "email" ? !email.trim() : step === "code" ? !code.trim() : !validatePassword(password).valid)) && styles.disabled]}>
-                {isSubmitting ? <ActivityIndicator color={palette.ink} /> : <><Text style={styles.primaryText}>{step === "email" ? "Send reset code" : step === "code" ? "Verify code" : "Update password"}</Text><Ionicons name="arrow-forward" size={18} color={palette.navy} /></>}
+                {isSubmitting ? <ActivityIndicator color={palette.ink} /> : <><Text style={styles.primaryText}>{step === "email" ? "Send reset code" : step === "code" ? "Verify code" : "Update password"}</Text><Ionicons name="arrow-forward" size={18} color={palette.ink} /></>}
               </Pressable>
               <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={() => router.replace("/sign-in?mode=sign-in")} style={styles.backButton}>
                 <Ionicons name="arrow-back" size={15} color={palette.muted} />
@@ -293,7 +293,7 @@ const createStyles = (palette: RecoveryPalette) => StyleSheet.create({
   noticeBox: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "rgba(110,231,183,0.09)", borderRadius: 10, padding: 11, marginTop: 16 },
   noticeText: { flex: 1, color: palette.success, fontSize: 12 },
   primaryButton: { minHeight: 52, borderRadius: 12, backgroundColor: palette.gold, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 22 },
-  primaryText: { color: palette.navy, fontSize: 14, fontWeight: "900" },
+  primaryText: { color: palette.ink, fontSize: 14, fontWeight: "900" },
   pressed: { opacity: 0.82 },
   disabled: { opacity: 0.45 },
   backButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 16 },

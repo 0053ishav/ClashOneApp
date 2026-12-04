@@ -4,7 +4,7 @@
     "slug": "clash-one",
     "version": "1.4.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/branding/icon.png",
     "scheme": "clashone",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -14,14 +14,14 @@
       "versionCode": 17,
       "adaptiveIcon": {
         "backgroundColor": "#0e1c3e",
-        "foregroundImage": "./assets/images/icon.png"
+        "foregroundImage": "./assets/images/branding/foreground.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.strngelabs.clashone"
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/branding/icon.png"
     },
     "plugins": [
       "expo-router",
@@ -31,10 +31,10 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200,
+          "image": "./assets/images/branding/foreground.png",
+          "imageWidth": 176,
           "resizeMode": "contain",
-          "backgroundColor": "#FFFFFF",
+          "backgroundColor": "#0e1c3e",
           "dark": {
             "backgroundColor": "#0e1c3e"
           },

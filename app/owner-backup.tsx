@@ -369,7 +369,9 @@ export default function OwnerBackupScreen() {
                   ? "Older village backups were found but use a format this version cannot safely migrate. They have not been overwritten. Update Clash One or contact support."
                   : ownerRestoreDeferred
                     ? "Restore is deferred. The existing cloud copy remains protected and automatic uploads are paused."
-                    : "No owner backup is available."}
+                    : ownerSyncErrorCode === "OWNER_PROGRESSION_BACKUP_CONFLICT"
+                      ? "The cloud owner backup is missing or differs from the last known revision. Local data is preserved and automatic overwrite is blocked."
+                      : "No owner backup is available."}
           </Text>
           <Pressable style={styles.secondaryButton} onPress={() => void loadBackup()}>
             <Text style={styles.secondaryText}>Check again</Text>

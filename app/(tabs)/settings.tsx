@@ -467,9 +467,24 @@ export default function SettingsScreen() {
       const local = await exportLocalProgressionSnapshot(playerTag);
       assertAuthenticatedOwnerContext(ownerContext);
       const count = (state: typeof local.state) =>
-        `Structures: ${state.structureInstances.length} · Upgrades: ${state.upgrades.length} · Plans: ${state.plannerPlans.length}`;
+        `Structure instances: ${state.structureInstances.length} · Upgrades: ${state.upgrades.length} · Plans: ${state.plannerPlans.length}`;
+      const localHasData = Boolean(
+        local.state.structureInstances.length || local.state.plannerPlans.length ||
+        local.state.plannerPlanItems.length || local.state.upgrades.length ||
+        local.state.entities.length || local.state.buildingProgress.length ||
+        local.state.magicItemInventory.length || local.state.activeMagicEffects.length ||
+        local.state.magicItemUsageEvents.length || local.state.importedBoosts ||
+        local.state.goldPassSettings || local.state.reEngagementBoostSettings
+      );
+      if (!localHasData) {
+        Alert.alert(
+          "Nothing to back up from this device",
+          "This device has no progression data to replace the cloud backup. Restore the cloud version instead so it is not overwritten by an empty snapshot.",
+        );
+        return;
+      }
       const message =
-        `This permanently replaces cloud revision ${inspection.cloud.revision} with this device's progression. There is no automatic merge.\n\nTHIS DEVICE\n${count(local.state)}\n\nCLOUD BACKUP\n${count(inspection.state)}\n\nOnly continue if this device contains the version you want to keep.`;
+        `This permanently replaces cloud revision ${inspection.cloud.revision} with this device's progression. There is no automatic merge.\n\nTHIS DEVICE (captured ${new Date(local.clientUpdatedAt).toLocaleString()})\n${count(local.state)}\n\nCLOUD BACKUP (updated ${new Date(inspection.cloud.updatedAt).toLocaleString()})\n${count(inspection.state)}\n\nOnly continue if this device contains the version you want to keep.`;
 
       Alert.alert("Replace cloud backup with this device?", message, [
         { text: "Cancel", style: "cancel" },
@@ -491,10 +506,17 @@ export default function SettingsScreen() {
                   await refreshProgressionSyncStatus();
                   return;
                 }
-                await runAutomaticProgressionSync(supabaseClient);
+                const syncSummary = await runAutomaticProgressionSync(supabaseClient);
                 assertAuthenticatedOwnerContext(ownerContext);
                 await refreshProgressionSyncStatus();
-                Alert.alert("Cloud backup replaced", "This device's progression is now backed up.");
+                if (syncSummary.uploaded > 0 && syncSummary.conflicted === 0 && syncSummary.failed === 0) {
+                  Alert.alert("Cloud backup replaced", "This device's progression was uploaded to the cloud.");
+                } else {
+                  Alert.alert(
+                    "Cloud backup was not replaced",
+                    "The upload could not be confirmed. Both versions remain protected; review the backup status and try again.",
+                  );
+                }
               } catch {
                 await refreshProgressionSyncStatus();
                 Alert.alert(
@@ -591,22 +613,70 @@ export default function SettingsScreen() {
     }
   };
 
-  const resolveProgressionConflict = () => {
+  const resolveProgressionConflict = async () => {
+    const record = progressionSyncRecord;
+    const playerTag = activeTag;
     if (
-      (!progressionSyncRecord || (!progressionSyncRecord.restoreDeferred && progressionSyncRecord.errorCode !== "PROGRESSION_SNAPSHOT_CONFLICT")) ||
-      !activeTag ||
+      !record ||
+      (!record.restoreDeferred && record.errorCode !== "PROGRESSION_SNAPSHOT_CONFLICT") ||
+      !playerTag ||
       !supabaseClient
     ) return;
 
-    Alert.alert(
-      progressionSyncRecord.restoreDeferred ? "Review skipped restore" : "Resolve backup conflict",
-      "Compare both versions. Replacing the cloud backup is destructive; restoring replaces this device. No automatic merge is performed.",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Replace cloud backup with this device", style: "destructive", onPress: () => void replaceCloudBackupWithThisDevice() },
-        { text: "Use cloud backup", onPress: () => void restoreCloudProgression() },
-      ],
-    );
+    try {
+      const ownerContext = captureAuthenticatedOwnerContext();
+      const inspection = await inspectCloudProgressionSnapshot({
+        client: supabaseClient,
+        playerTag,
+      });
+      assertAuthenticatedOwnerContext(ownerContext);
+      if (
+        inspection.status !== "available" ||
+        inspection.cloud.revision !== record.conflictRevision
+      ) {
+        Alert.alert(
+          "Cloud backup changed",
+          "The version available now differs from the one recorded for this device. Nothing was changed. Refresh and review again.",
+        );
+        await refreshProgressionSyncStatus();
+        return;
+      }
+
+      const local = await exportLocalProgressionSnapshot(playerTag);
+      assertAuthenticatedOwnerContext(ownerContext);
+      const count = (state: typeof local.state) =>
+        "Structure instances: " + state.structureInstances.length +
+        " · Upgrades: " + state.upgrades.length +
+        " · Plans: " + state.plannerPlans.length;
+      const summary =
+        "THIS DEVICE (captured " + new Date(local.clientUpdatedAt).toLocaleString() + ")\n" +
+        count(local.state) + "\n\n" +
+        "CLOUD BACKUP (revision " + inspection.cloud.revision +
+        ", updated " + new Date(inspection.cloud.updatedAt).toLocaleString() + ")\n" +
+        count(inspection.state) + "\n\nChoose which version to keep. No automatic merge is available.";
+
+      Alert.alert(
+        record.restoreDeferred ? "Review skipped restore" : "Resolve backup conflict",
+        summary,
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Replace cloud backup",
+            style: "destructive",
+            onPress: () => void replaceCloudBackupWithThisDevice(),
+          },
+          {
+            text: "Restore cloud backup",
+            onPress: () => void restoreCloudProgression(),
+          },
+        ],
+      );
+    } catch {
+      Alert.alert(
+        "Couldn't compare backups",
+        "Your local progression and cloud backup are unchanged. Check your connection and try again.",
+      );
+    }
   };
 
   useEffect(() => {

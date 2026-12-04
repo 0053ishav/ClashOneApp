@@ -62,6 +62,7 @@ export default function SignInScreen() {
   const themeColors = useHomeColors();
   const palette = useMemo(() => ({
     navy: themeColors.background,
+    ink: themeColors.textDark,
     navySoft: themeColors.surfaceRaised,
     surface: themeColors.surface,
     surfaceRaised: themeColors.surfaceRaised,
@@ -804,7 +805,7 @@ export default function SignInScreen() {
                 ]}
               >
                 {isSubmitting ? (
-                  <ActivityIndicator color={palette.navy} />
+                  <ActivityIndicator color={palette.ink} />
                 ) : (
                   <>
                     <Text style={styles.primaryButtonText}>{submitLabel}</Text>
@@ -917,6 +918,7 @@ export default function SignInScreen() {
 
 type AuthPalette = {
   navy: string;
+  ink: string;
   navySoft: string;
   surface: string;
   surfaceRaised: string;
@@ -1156,7 +1158,7 @@ const createStyles = (colors: AuthPalette) => StyleSheet.create({
   primaryButtonPressed: { opacity: 0.86, transform: [{ scale: 0.99 }] },
   primaryButtonDisabled: { opacity: 0.42 },
   primaryButtonText: {
-    color: colors.navy,
+    color: colors.ink,
     fontSize: 14,
     fontWeight: "900",
     letterSpacing: 0.2,

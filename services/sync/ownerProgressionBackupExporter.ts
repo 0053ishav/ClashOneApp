@@ -7,6 +7,7 @@ import { toPlayerTag } from "@/types/identity";
 import {
   OWNER_PROGRESSION_BACKUP_FORMAT,
   OWNER_PROGRESSION_BACKUP_SCHEMA_VERSION,
+  type OwnerProgressionBackupAccountV1,
   type OwnerProgressionBackupStateV1,
 } from "./ownerProgressionBackupContract";
 import { exportLocalProgressionSnapshot } from "./progressionSnapshotExporter";
@@ -28,7 +29,7 @@ export async function exportLocalOwnerProgressionBackup(): Promise<ExportedOwner
   const accounts = await getAccounts();
   assertAuthenticatedOwnerContext(ownerContext);
 
-  const villages = [];
+  const villages: OwnerProgressionBackupAccountV1[] = [];
   for (const account of accounts) {
     assertAuthenticatedOwnerContext(ownerContext);
     const playerTag = toPlayerTag(account.tag);

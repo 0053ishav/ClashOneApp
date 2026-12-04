@@ -80,6 +80,20 @@ export async function listPendingProgressionSyncRecords(): Promise<LocalProgress
   return rows.map(mapRow);
 }
 
+/** List sync records for every village owned by the authenticated user. */
+export async function listProgressionSyncRecords(): Promise<LocalProgressionSyncRecord[]> {
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const rows = await db.getAllAsync<ProgressionSyncRow>(
+    `SELECT ${SELECT_COLUMNS}
+     FROM progression_sync_state
+     WHERE owner_user_id = ?
+     ORDER BY player_tag ASC`,
+    [ownerUserId],
+  );
+  assertAuthenticatedOwnerContext(ownerContext);
+  return rows.map(mapRow);
+}
+
 /**
  * Mark a generation clean only if no newer local mutation has happened since
  * the snapshot was captured. A zero-row update means the aggregate stays dirty.

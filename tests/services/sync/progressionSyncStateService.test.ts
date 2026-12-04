@@ -119,6 +119,7 @@ describe("progressionSyncStateService", () => {
     const [sql, params] = runAsync.mock.calls[0] as [string, unknown[]];
     expect(sql).toContain("error_code = 'PROGRESSION_SNAPSHOT_CONFLICT'");
     expect(sql).toContain("conflict_revision IS ?");
+    expect(sql).toContain("restore_deferred = 0");
     expect(sql).toContain("generation = ?");
     expect(params).toEqual([
       11,

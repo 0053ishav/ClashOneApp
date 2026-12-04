@@ -997,8 +997,6 @@ const createStyles = (colors: AuthPalette) => StyleSheet.create({
   brandIcon: {
     width: 64,
     height: 64,
-    borderRadius: 12,
-    backgroundColor: "#24154F",
     marginBottom: 12,
   },
   brandName: {

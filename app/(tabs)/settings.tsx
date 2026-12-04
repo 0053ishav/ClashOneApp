@@ -781,57 +781,52 @@ export default function SettingsScreen() {
 
         <Section title="Cloud backup">
           <Row
-            title="Backup status"
+            title="Owner backup status"
             icon="cloud-done-outline"
             iconColor={
-              progressionSyncRecord?.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT" || progressionSyncRecord?.errorCode === "PROGRESSION_SNAPSHOT_UNRESOLVED_CLOUD_STATE"
+              ownerBackupSyncState?.errorCode?.includes("CONFLICT") ||
+              ownerBackupSyncState?.errorCode === "OWNER_BACKUP_RESTORE_REQUIRED" ||
+              ownerBackupSyncState?.restoreDeferred
                 ? RED
                 : colors.gold
             }
             subtitle={
-              progressionSyncStatusFailed
-                ? "Couldn't read backup status. Your local progress is unchanged."
-                : !activeTag
-                  ? "Add a village to enable cloud backup"
-                  : progressionSyncRecord?.restoreDeferred
-                  ? "Restore skipped — cloud backup preserved; uploads paused until you choose what to keep"
-                  : progressionSyncRecord?.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT"
-                    ? "Backup conflict — automatic uploads are paused to protect both versions"
-                    : progressionSyncRecord?.errorCode === "PROGRESSION_SNAPSHOT_UNRESOLVED_CLOUD_STATE"
-                      ? "Cloud backup needs review — automatic uploads are paused because its state could not be verified"
-                      : progressionSyncRecord && progressionSyncRecord.generation > progressionSyncRecord.syncedGeneration
-                        ? progressionSyncRecord.retryAtMs
-                          ? `Backup retry scheduled for ${new Date(progressionSyncRecord.retryAtMs).toLocaleString()}`
-                          : "Backup pending"
-                        : progressionSyncRecord?.lastSyncedAtMs
-                          ? `Backed up ${new Date(progressionSyncRecord.lastSyncedAtMs).toLocaleString()}`
-                          : "Waiting for the first backup"
+              ownerBackupStatusFailed
+                ? "Could not read the owner backup status. Local villages are unchanged."
+                : ownerBackupSyncState?.restoreDeferred
+                  ? "Restore deferred — all automatic uploads are paused until you choose what to keep"
+                  : ownerBackupSyncState?.errorCode?.includes("CONFLICT") ||
+                    ownerBackupSyncState?.errorCode === "OWNER_BACKUP_RESTORE_REQUIRED" ||
+                    ownerBackupSyncState?.errorCode === "OWNER_BACKUP_UNSUPPORTED_SCHEMA"
+                    ? "Owner backup needs review. All linked villages are protected from automatic overwrite."
+                    : ownerBackupSyncState?.retryAtMs
+                      ? "Backup retry scheduled for " + new Date(ownerBackupSyncState.retryAtMs).toLocaleString()
+                      : ownerBackupInspection?.status === "available"
+                        ? ownerBackupInspection.backup.state.accounts.length + " villages · revision " + ownerBackupInspection.backup.revision + " · updated " + new Date(ownerBackupInspection.backup.updatedAt).toLocaleString()
+                        : ownerBackupInspection?.status === "not_found"
+                          ? "No cloud backup yet"
+                          : "Checking owner backup"
             }
           />
-          {ownerProgressionSyncRecords.filter((item) => item.playerTag !== activeTag && (item.restoreDeferred || item.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT" || item.errorCode === "PROGRESSION_SNAPSHOT_UNRESOLVED_CLOUD_STATE")).length > 0 && (
-            <Row title="Other villages need review" subtitle={`${ownerProgressionSyncRecords.filter((item) => item.playerTag !== activeTag && (item.restoreDeferred || item.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT" || item.errorCode === "PROGRESSION_SNAPSHOT_UNRESOLVED_CLOUD_STATE")).length} other village(s) have a paused backup`} icon="alert-circle-outline" iconColor={RED} />
-          )}
-          {!progressionSyncRecord?.restoreDeferred && progressionSyncRecord?.errorCode !== "PROGRESSION_SNAPSHOT_CONFLICT" && progressionSyncRecord?.errorCode !== "PROGRESSION_SNAPSHOT_UNRESOLVED_CLOUD_STATE" && progressionSyncRecord && progressionSyncRecord.generation > progressionSyncRecord.syncedGeneration && (
           <Row
-            title={isRetryingProgressionSync ? "Checking backup…" : "Retry backup"}
-            subtitle="Check cloud availability and retry pending uploads"
-            icon="refresh-outline"
-            onPress={() => void retryProgressionSync()}
-            value={!supabaseClient ? "Unavailable" : undefined}
+            title="Manage all villages"
+            subtitle="Review, restore, or replace the complete backup for this Clash One account"
+            icon="people-outline"
+            chevron
+            onPress={() => router.push("/owner-backup")}
           />
-          )}
-          {progressionSyncRecord && (progressionSyncRecord.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT" || progressionSyncRecord.restoreDeferred) && (
-            <Row
-              title={progressionSyncRecord.restoreDeferred ? "Review skipped restore" : "Resolve backup conflict"}
-              subtitle="Compare both versions before restoring or replacing the cloud copy"
-              icon="warning-outline"
-              iconColor={RED}
-              chevron
-              onPress={resolveProgressionConflict}
-            />
-          )}
+          {(ownerBackupPendingCount > 0 || ownerBackupSyncState?.retryAtMs !== null) &&
+            !ownerBackupSyncState?.restoreDeferred &&
+            !ownerBackupSyncState?.errorCode?.includes("CONFLICT") && (
+              <Row
+                title={isRetryingOwnerBackup ? "Checking backup…" : "Retry owner backup"}
+                subtitle={ownerBackupPendingCount + " pending village change(s) will be captured in one owner-wide revision"}
+                icon="refresh-outline"
+                onPress={() => void retryOwnerBackup()}
+                value={!supabaseClient ? "Unavailable" : undefined}
+              />
+            )}
         </Section>
-
         <Section title="Game tools">
           <Row
             title="Magic Items"

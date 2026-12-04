@@ -223,6 +223,14 @@ export default function AddAccountScreen() {
           setModalVisible(false);
           const restore = pendingRestore;
           setPendingRestore(null);
+          if (restore && !supabaseClient) {
+            setModalTitle("Restore unavailable");
+            setModalMessage(
+              "The cloud connection is no longer available. Your local progression is unchanged. Continue without restoring and review the backup later in Settings.",
+            );
+            setModalVisible(true);
+            return;
+          }
           if (restore && supabaseClient) {
             try {
               const ownerContext = captureAuthenticatedOwnerContext();

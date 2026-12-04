@@ -42,6 +42,7 @@ function isConflictCode(code: string | null): boolean {
     code === "OWNER_PROGRESSION_BACKUP_CONFLICT" ||
     code === "OWNER_BACKUP_RESTORE_REQUIRED" ||
     code === "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED" ||
+    code === "OWNER_BACKUP_UNSUPPORTED_SCHEMA" ||
     code.startsWith("LEGACY_PROGRESS_BACKUP_SCHEMA_UNSUPPORTED")
   );
 }
@@ -80,42 +81,57 @@ async function syncOwnerBackup(
   const syncState = await getOwnerProgressionBackupSyncState();
   assertAuthenticatedOwnerContext(ownerContext);
 
-  if (syncState.restoreDeferred) {
-    summary.deferred = 1;
-    return summary;
-  }
-  if (isConflictCode(syncState.errorCode)) {
-    summary.conflicted = 1;
-    return summary;
-  }
-  if (syncState.retryAtMs !== null && syncState.retryAtMs > Date.now()) {
-    summary.deferred = 1;
-    summary.nextRetryAtMs = syncState.retryAtMs;
-    return summary;
-  }
-
-  summary.attempted = records.length > 0 ? 1 : 0;
   try {
     let cloud = await getOwnerProgressionBackup(client);
     assertAuthenticatedOwnerContext(ownerContext);
 
     if (!cloud && syncState.cloudRevision === null) {
-      // Preserve all existing cloud-only village backups when upgrading from
-      // the legacy per-village storage model. This is a format migration only.
-      const migrated = await migrateLegacyCloudSnapshotsToOwnerBackup(client);
-      assertAuthenticatedOwnerContext(ownerContext);
-      if (migrated) {
-        await recordOwnerProgressionBackupConflict(
-          migrated.revision,
-          "OWNER_BACKUP_RESTORE_REQUIRED",
-        );
-        summary.conflicted = 1;
-        return summary;
+      // Preserve existing cloud-only village backups when upgrading from the
+      // legacy per-village model. This copies cloud data only; it never merges
+      // local device state into the legacy migration.
+      try {
+        const migrated = await migrateLegacyCloudSnapshotsToOwnerBackup(client);
+        assertAuthenticatedOwnerContext(ownerContext);
+        if (migrated) {
+          await recordOwnerProgressionBackupConflict(
+            migrated.revision,
+            "OWNER_BACKUP_RESTORE_REQUIRED",
+          );
+          summary.conflicted = 1;
+          return summary;
+        }
+      } catch (migrationError) {
+        if (
+          migrationError instanceof Error &&
+          migrationError.message.startsWith("LEGACY_PROGRESS_BACKUP_SCHEMA_UNSUPPORTED")
+        ) {
+          await recordOwnerProgressionBackupConflict(
+            null,
+            "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED",
+          );
+          summary.conflicted = 1;
+          return summary;
+        }
+        throw migrationError;
       }
     }
 
     cloud = await getOwnerProgressionBackup(client);
     assertAuthenticatedOwnerContext(ownerContext);
+
+    if (syncState.restoreDeferred) {
+      summary.deferred = 1;
+      return summary;
+    }
+    if (isConflictCode(syncState.errorCode)) {
+      summary.conflicted = 1;
+      return summary;
+    }
+    if (syncState.retryAtMs !== null && syncState.retryAtMs > Date.now()) {
+      summary.deferred = 1;
+      summary.nextRetryAtMs = syncState.retryAtMs;
+      return summary;
+    }
 
     if (!cloud && syncState.cloudRevision !== null) {
       await recordOwnerProgressionBackupConflict(
@@ -154,6 +170,7 @@ async function syncOwnerBackup(
     }
 
     if (records.length === 0) return summary;
+    summary.attempted = 1;
 
     const exported = await exportLocalOwnerProgressionBackup();
     assertAuthenticatedOwnerContext(ownerContext);

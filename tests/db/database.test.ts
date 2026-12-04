@@ -34,6 +34,9 @@ describe("getDB", () => {
     const second = getDB();
 
     expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
+    expect(mockOpenDatabaseAsync).toHaveBeenCalledWith("coc_tracker.db", {
+      enableChangeListener: true,
+    });
     resolveOpen(database);
 
     await expect(Promise.all([first, second])).resolves.toEqual([

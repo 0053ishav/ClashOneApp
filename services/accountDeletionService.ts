@@ -20,6 +20,8 @@ const OWNER_PRIVATE_TABLES = [
   "building_progress",
   "magic_item_usage_events",
   "accounts",
+  // Delete this last: progression-table cascades fire dirty triggers during cleanup.
+  "progression_sync_state",
 ] as const;
 
 /**

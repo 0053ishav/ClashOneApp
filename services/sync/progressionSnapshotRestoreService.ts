@@ -515,6 +515,7 @@ export interface InternalProgressionRestoreTransactionInput {
   readonly playerTag: PlayerTag;
   readonly mapped: ReturnType<typeof validateAndMapState>;
   readonly expectedPresence: "empty" | "non_empty";
+  readonly cloudRevision?: number;
   readonly assertOwnerContext: () => void;
 }
 
@@ -546,6 +547,29 @@ export async function applyProgressionSnapshotRestoreInTransaction(
     input.playerTag,
     input.mapped,
   );
+
+  // Restore writes fire the same dirty triggers as user edits. In the same
+  // transaction, record the restored cloud revision and consume that generation
+  // so the coordinator does not immediately upload the snapshot back to itself.
+  if (input.cloudRevision !== undefined) {
+    await input.db.runAsync(
+      `INSERT INTO progression_sync_state (
+         owner_user_id, player_tag, generation, synced_generation,
+         dirty_at_ms, last_synced_at_ms, cloud_revision, retry_count
+       )
+       VALUES (?, ?, 1, 1, NULL, ?, ?, 0)
+       ON CONFLICT(owner_user_id, player_tag) DO UPDATE SET
+         synced_generation = progression_sync_state.generation,
+         dirty_at_ms = NULL,
+         last_synced_at_ms = excluded.last_synced_at_ms,
+         cloud_revision = excluded.cloud_revision,
+         retry_count = 0,
+         retry_at_ms = NULL,
+         error_code = NULL,
+         conflict_revision = NULL`,
+      [input.ownerUserId, input.playerTag, Date.now(), input.cloudRevision],
+    );
+  }
 
   const foreignKeyViolations = await input.db.getAllAsync<{
     table: string;
@@ -640,6 +664,7 @@ export async function restoreCloudProgressionSnapshot(
       playerTag: input.playerTag,
       mapped,
       expectedPresence,
+      cloudRevision: cloud.revision,
       assertOwnerContext: () =>
         assertAuthenticatedOwnerContext(ownerContext),
     });

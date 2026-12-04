@@ -1,6 +1,8 @@
 import { ENV } from "@/config/env";
+import { requireAuthenticatedOwnerId } from "@/services/authenticatedOwnerContext";
 import {
   createClashOneSupabaseClient,
+  createOwnerScopedClerkAccessTokenProvider,
   type ClashOneSupabaseClient,
 } from "@/services/supabase/supabaseClient";
 import { useAuth } from "@clerk/expo";
@@ -13,12 +15,13 @@ export function SupabaseProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const { getToken, isLoaded, isSignedIn } = useAuth();
+  const { getToken, isLoaded, isSignedIn, userId } = useAuth();
 
   const client = useMemo(() => {
     if (
       !isLoaded ||
       !isSignedIn ||
+      !userId ||
       !ENV.SUPABASE.URL ||
       !ENV.SUPABASE.PUBLISHABLE_KEY
     ) {
@@ -30,9 +33,13 @@ export function SupabaseProvider({
         url: ENV.SUPABASE.URL,
         publishableKey: ENV.SUPABASE.PUBLISHABLE_KEY,
       },
-      getToken,
+      createOwnerScopedClerkAccessTokenProvider(
+        getToken,
+        userId,
+        requireAuthenticatedOwnerId,
+      ),
     );
-  }, [getToken, isLoaded, isSignedIn]);
+  }, [getToken, isLoaded, isSignedIn, userId]);
 
   return (
     <SupabaseContext.Provider value={client}>

@@ -149,6 +149,10 @@ describe("progressionSnapshotRestoreService", () => {
     expect(db.withExclusiveTransactionAsync).toHaveBeenCalledTimes(1);
     expect(getAllAsync).toHaveBeenCalledWith("PRAGMA foreign_key_check");
     expect(runAsync).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO progression_sync_state"),
+      [ownerContext.ownerUserId, playerTag, expect.any(Number), 7],
+    );
+    expect(runAsync).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO planner_plans"),
       expect.any(Array),
     );

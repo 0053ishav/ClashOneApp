@@ -517,13 +517,13 @@ export default function SignInScreen() {
 
   return (
     <View style={styles.screen}>
-      {!isLightTheme && AUTH_BACKGROUND_IMAGE ? (
+      {AUTH_BACKGROUND_IMAGE ? (
         <ImageBackground
           source={AUTH_BACKGROUND_IMAGE}
           resizeMode="cover"
           style={StyleSheet.absoluteFill}
         >
-          <View style={styles.imageScrim} />
+          <View style={[styles.imageScrim, isLightTheme && styles.lightImageScrim]} />
         </ImageBackground>
       ) : (
         <View pointerEvents="none" style={styles.backgroundPlaceholder}>
@@ -973,6 +973,9 @@ const createStyles = (colors: AuthPalette) => StyleSheet.create({
   imageScrim: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(4, 12, 26, 0.78)",
+  },
+  lightImageScrim: {
+    backgroundColor: "rgba(255, 255, 255, 0.22)",
   },
   content: {
     flexGrow: 1,

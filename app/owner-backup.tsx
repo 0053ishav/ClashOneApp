@@ -100,7 +100,7 @@ export default function OwnerBackupScreen() {
             setError(null);
             try {
               const ownerContext = captureAuthenticatedOwnerContext();
-              const restored = await restoreOwnerProgressionBackup({
+              await restoreOwnerProgressionBackup({
                 client,
                 expectedCloudRevision: backup.revision,
                 confirmedState: backup.state,

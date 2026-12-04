@@ -3,6 +3,7 @@ import { assertAuthenticatedOwnerContext } from "@/services/authenticatedOwnerCo
 import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
 import {
   listPendingProgressionSyncRecords,
+  listProgressionSyncRecords,
   markProgressionGenerationSynced,
 } from "@/services/sync/progressionSyncStateService";
 
@@ -68,6 +69,40 @@ describe("progressionSyncStateService", () => {
       5,
       5,
     ]);
+  });
+
+  it("lists all sync records scoped to the authenticated owner", async () => {
+    getAllAsync.mockResolvedValue([{
+      player_tag: playerTag,
+      generation: 4,
+      synced_generation: 4,
+      dirty_at_ms: null,
+      last_synced_at_ms: 300,
+      cloud_revision: 8,
+      retry_count: 0,
+      retry_at_ms: null,
+      error_code: null,
+      conflict_revision: null,
+    }]);
+
+    await expect(listProgressionSyncRecords()).resolves.toEqual([{
+      playerTag,
+      generation: 4,
+      syncedGeneration: 4,
+      dirtyAtMs: null,
+      lastSyncedAtMs: 300,
+      cloudRevision: 8,
+      retryCount: 0,
+      retryAtMs: null,
+      errorCode: null,
+      conflictRevision: null,
+    }]);
+
+    expect(getAllAsync).toHaveBeenCalledWith(
+      expect.stringContaining("WHERE owner_user_id = ?"),
+      [ownerContext.ownerUserId],
+    );
+    expect(assertAuthenticatedOwnerContext).toHaveBeenCalledWith(ownerContext);
   });
 
   it("maps pending database rows into explicit domain records", async () => {

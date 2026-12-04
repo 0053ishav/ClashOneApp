@@ -8,6 +8,7 @@ import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
 import { inspectCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotReadService";
 import { decideProgressionRestore, type ProgressionRestoreDecision } from "@/services/sync/progressionRestoreDecision";
 import { restoreCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotRestoreService";
+import { getLocalProgressionSyncRecord } from "@/services/sync/progressionSyncStateService";
 import { toPlayerTag } from "@/types/identity";
 import { getSessionSource, track } from "@/utils/analytics/analytics";
 import { emitWidgetUpdate } from "@/utils/widget/widgetEvents";
@@ -51,6 +52,18 @@ export default function AddAccountScreen() {
     if (!supabaseClient) return false;
 
     try {
+      // The automatic coordinator may have completed a create-only first
+      // backup while the import flow was finishing. Do not mistake that
+      // just-created snapshot for a pre-existing backup to restore.
+      const localSyncRecord = await getLocalProgressionSyncRecord(playerTag);
+      if (
+        localSyncRecord &&
+        localSyncRecord.cloudRevision !== null &&
+        localSyncRecord.generation === localSyncRecord.syncedGeneration
+      ) {
+        return false;
+      }
+
       const inspection = await inspectCloudProgressionSnapshot({
         client: supabaseClient,
         playerTag,

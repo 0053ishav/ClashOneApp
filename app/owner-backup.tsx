@@ -219,6 +219,45 @@ export default function OwnerBackupScreen() {
     }
   };
 
+  const useLocalAsFirstOwnerBackup = () => {
+    if (!client || accounts.length === 0) return;
+    Alert.alert(
+      "Use this device as the backup source?",
+      "This clears the old restore deferral and checks for existing cloud village backups before creating a new owner backup. Existing cloud data will not be overwritten without another explicit choice.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Use this device",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              setBusy(true);
+              setError(null);
+              try {
+                const ownerContext = captureAuthenticatedOwnerContext();
+                await resolveOwnerProgressionBackupUsingLocal(null);
+                assertAuthenticatedOwnerContext(ownerContext);
+                const summary = await runAutomaticProgressionSync(client);
+                assertAuthenticatedOwnerContext(ownerContext);
+                if (summary.uploaded > 0 && summary.conflicted === 0 && summary.failed === 0) {
+                  await finish();
+                } else if (summary.conflicted > 0) {
+                  setError("A cloud or legacy backup needs review. It has not been overwritten.");
+                  await loadBackup();
+                } else {
+                  throw new Error("OWNER_FIRST_BACKUP_NOT_CONFIRMED");
+                }
+              } catch {
+                setError("The first owner backup could not be confirmed. Local villages remain on this device.");
+              } finally {
+                setBusy(false);
+              }
+            })();
+          },
+        },
+      ],
+    );
+  };
   const continueWithoutRestoring = async () => {
     if (!inspection || inspection.status !== "available") {
       await finish();
@@ -273,7 +312,18 @@ export default function OwnerBackupScreen() {
         Restore it as one owner-level snapshot.
       </Text>
 
-      {inspection.status === "available" ? (
+      {inspection.status === "not_found" && ownerRestoreDeferred && accounts.length > 0 ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>No owner backup found</Text>
+          <Text style={styles.subtitle}>The previous restore choice paused uploads, but no owner backup is available. You can explicitly use this device as the source after the app checks for legacy cloud villages.</Text>
+          <Pressable style={styles.primaryButton} onPress={useLocalAsFirstOwnerBackup}>
+            <Text style={styles.primaryText}>Use this device as backup source</Text>
+          </Pressable>
+          <Pressable style={styles.textButton} onPress={() => void finish()}>
+            <Text style={styles.textButtonText}>Continue without backup</Text>
+          </Pressable>
+        </View>
+      ) : inspection.status === "available" ? (
         <>
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Cloud backup</Text>

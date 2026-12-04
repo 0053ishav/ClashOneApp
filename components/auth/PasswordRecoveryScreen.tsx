@@ -44,6 +44,7 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
   const themeColors = useHomeColors();
   const palette = useMemo(() => ({
     navy: themeColors.background,
+    ink: themeColors.textDark,
     surface: themeColors.surface,
     surfaceRaised: themeColors.surfaceRaised,
     border: themeColors.border,
@@ -230,7 +231,7 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
               {notice ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle-outline" size={17} color={palette.success} /><Text style={styles.noticeText}>{notice}</Text></View> : null}
 
               <Pressable accessibilityRole="button" disabled={isSubmitting || (step === "email" ? !email.trim() : step === "code" ? !code.trim() : !validatePassword(password).valid)} onPress={() => void submit()} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, (isSubmitting || (step === "email" ? !email.trim() : step === "code" ? !code.trim() : !validatePassword(password).valid)) && styles.disabled]}>
-                {isSubmitting ? <ActivityIndicator color={palette.navy} /> : <><Text style={styles.primaryText}>{step === "email" ? "Send reset code" : step === "code" ? "Verify code" : "Update password"}</Text><Ionicons name="arrow-forward" size={18} color={palette.navy} /></>}
+                {isSubmitting ? <ActivityIndicator color={palette.ink} /> : <><Text style={styles.primaryText}>{step === "email" ? "Send reset code" : step === "code" ? "Verify code" : "Update password"}</Text><Ionicons name="arrow-forward" size={18} color={palette.navy} /></>}
               </Pressable>
               <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={() => router.replace("/sign-in?mode=sign-in")} style={styles.backButton}>
                 <Ionicons name="arrow-back" size={15} color={palette.muted} />
@@ -247,6 +248,7 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
 
 type RecoveryPalette = {
   navy: string;
+  ink: string;
   surface: string;
   surfaceRaised: string;
   border: string;
@@ -267,14 +269,14 @@ const createStyles = (palette: RecoveryPalette) => StyleSheet.create({
   content: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 22, paddingVertical: 28 },
   brand: { alignItems: "center", marginBottom: 26, gap: 5 },
   brandMark: { width: 46, height: 46, borderRadius: 14, backgroundColor: palette.gold, alignItems: "center", justifyContent: "center", marginBottom: 5 },
-  brandMarkText: { color: palette.navy, fontSize: 29, fontWeight: "900" },
+  brandMarkText: { color: palette.ink, fontSize: 29, fontWeight: "900" },
   brandName: { color: palette.text, fontSize: 17, fontWeight: "900", letterSpacing: 3 },
   brandCaption: { color: palette.muted, fontSize: 9, fontWeight: "800", letterSpacing: 2 },
   card: { backgroundColor: palette.surface, borderRadius: 22, borderWidth: 1, borderColor: palette.border, padding: 22, overflow: "hidden" },
   cardAccent: { position: "absolute", top: 0, left: 0, right: 0, height: 3, backgroundColor: palette.gold },
   stepRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 25 },
   stepItem: { alignItems: "center", gap: 7 },
-  stepDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#334155" },
+  stepDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.border },
   stepDotActive: { backgroundColor: palette.gold },
   stepLabel: { color: palette.muted, fontSize: 8, fontWeight: "800", letterSpacing: 1 },
   eyebrow: { color: palette.gold, fontSize: 9, fontWeight: "900", letterSpacing: 1.8 },

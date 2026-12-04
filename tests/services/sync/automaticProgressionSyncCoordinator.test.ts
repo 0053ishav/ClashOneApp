@@ -229,6 +229,21 @@ describe("automaticProgressionSyncCoordinator", () => {
     expect(summary.conflicted).toBe(1);
   });
 
+  it("does not overwrite a malformed owner snapshot even when its revision matches", async () => {
+    (getOwnerProgressionBackup as jest.Mock).mockResolvedValue({
+      ...cloudBackup,
+      state: { format: "invalid", accounts: [] },
+    });
+
+    const summary = await runAutomaticProgressionSync(client);
+
+    expect(recordOwnerProgressionBackupConflict).toHaveBeenCalledWith(
+      3,
+      "OWNER_BACKUP_INVALID_STATE",
+    );
+    expect(saveOwnerProgressionBackup).not.toHaveBeenCalled();
+    expect(summary.conflicted).toBe(1);
+  });
   it("persists bounded retry metadata for network failures", async () => {
     (getOwnerProgressionBackup as jest.Mock).mockRejectedValue(new Error("offline"));
 

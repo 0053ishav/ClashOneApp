@@ -180,9 +180,12 @@ export async function deferOwnerProgressionBackupRestore(
 
 /** Explicitly select this device as the source for the entire owner backup. */
 export async function resolveOwnerProgressionBackupUsingLocal(
-  expectedCloudRevision: number,
+  expectedCloudRevision: number | null,
 ): Promise<void> {
-  if (!Number.isSafeInteger(expectedCloudRevision) || expectedCloudRevision < 1) {
+  if (
+    expectedCloudRevision !== null &&
+    (!Number.isSafeInteger(expectedCloudRevision) || expectedCloudRevision < 1)
+  ) {
     throw new Error("INVALID_OWNER_BACKUP_REVISION");
   }
   const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();

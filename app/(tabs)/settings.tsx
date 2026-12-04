@@ -1358,14 +1358,14 @@ export default function SettingsScreen() {
             iconColor="#94a3b8"
             title="Privacy policy"
             chevron
-            onPress={() => router.push("/privacy")}
+            onPress={() => void Linking.openURL("https://clashwidget.online/apps/clash-one/privacy")}
           />
           <Row
             icon="document-text-outline"
             iconColor="#94a3b8"
             title="Terms of Service"
             chevron
-            onPress={() => router.push("/terms")}
+            onPress={() => void Linking.openURL("https://clashwidget.online/apps/clash-one/terms-of-service")}
           />
           <Row
             icon="trash-outline"

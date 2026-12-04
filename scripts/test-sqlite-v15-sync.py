@@ -67,14 +67,14 @@ def apply_v16_restore_decision(connection: sqlite3.Connection) -> None:
     assert existing[0] == 0, existing[0]
 
     connection.execute(
-        "UPDATE progression_sync_state SET restore_deferred = 1 WHERE owner_user_id = ? AND player_tag = ?",
+        "UPDATE progression_sync_state SET restore_deferred = 1, error_code = NULL WHERE owner_user_id = ? AND player_tag = ?",
         ("owner-a", "#AAA"),
     )
     deferred = connection.execute(
         "SELECT restore_deferred, error_code FROM progression_sync_state WHERE owner_user_id = ? AND player_tag = ?",
         ("owner-a", "#AAA"),
     ).fetchone()
-    assert tuple(deferred) == (1, "PROGRESSION_SNAPSHOT_CONFLICT"), tuple(deferred)
+    assert tuple(deferred) == (1, None), tuple(deferred)
 
 
 def execute_statements(connection: sqlite3.Connection, sql: str) -> None:

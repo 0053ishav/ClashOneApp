@@ -85,7 +85,10 @@ def apply_v17_owner_backup(connection: sqlite3.Connection) -> None:
     connection.executescript(V17_SOURCE[start:end])
 
     owner_state = connection.execute("SELECT owner_user_id, cloud_revision, restore_deferred FROM owner_progression_backup_state WHERE owner_user_id = ?", ("owner-a",)).fetchone()
-    assert tuple(owner_state) == ("owner-a", None, 0), tuple(owner_state)
+    # The owner-level pause must inherit any village-level restore deferral.
+    # A single deferred village pauses the entire owner backup to prevent
+    # another village's automatic upload from overwriting the unresolved owner state.
+    assert tuple(owner_state) == ("owner-a", None, 1), tuple(owner_state)
 
     empty_record = connection.execute("SELECT generation, synced_generation FROM progression_sync_state WHERE owner_user_id = ? AND player_tag = ?", ("owner-a", "#EMPTY")).fetchone()
     assert tuple(empty_record) == (1, 0), tuple(empty_record)

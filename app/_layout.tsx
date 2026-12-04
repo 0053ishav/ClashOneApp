@@ -121,6 +121,7 @@ function RootLayoutContent() {
   const [bootedOwnerId, setBootedOwnerId] = useState<string | null>(null);
   const [ownerContextUserId, setOwnerContextUserId] = useState<string | null>(null);
   const [ownerBackupGateOwnerId, setOwnerBackupGateOwnerId] = useState<string | null>(null);
+  const [ownerBackupDecisionRequired, setOwnerBackupDecisionRequired] = useState(false);
   const ownerBackupCheckRef = useRef<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const onboardingCompletionPendingRef = useRef(false);
@@ -132,6 +133,7 @@ function RootLayoutContent() {
       clearAuthenticatedOwnerId();
       ownerBackupCheckRef.current = null;
       setOwnerBackupGateOwnerId(null);
+      setOwnerBackupDecisionRequired(false);
       useAccountStore.getState().resetForOwner(null);
       setOwnerContextUserId(null);
       setBootedOwnerId(null);
@@ -163,6 +165,8 @@ function RootLayoutContent() {
     }
 
     if (previousOwnerId !== userId) {
+      setOwnerBackupDecisionRequired(false);
+      setOwnerBackupGateOwnerId(null);
       setBootedOwnerId(null);
       setBootStage(BootStage.Initializing);
       setBootError(null);
@@ -236,7 +240,8 @@ function RootLayoutContent() {
     if (
       routeAccess.state !== "ready" ||
       !onboardingCompletionPendingRef.current ||
-      ownerBackupGateOwnerId !== userId
+      ownerBackupGateOwnerId !== userId ||
+      ownerBackupDecisionRequired
     ) return;
 
     onboardingCompletionPendingRef.current = false;
@@ -510,6 +515,7 @@ function RootLayoutContent() {
           syncState.errorCode === "OWNER_BACKUP_UNSUPPORTED_SCHEMA";
 
         if (hasBackupNeedingDecision && !syncState.restoreDeferred) {
+          setOwnerBackupDecisionRequired(true);
           router.replace("/owner-backup");
         }
       } catch (error) {

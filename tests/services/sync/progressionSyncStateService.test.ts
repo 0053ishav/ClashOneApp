@@ -142,6 +142,13 @@ describe("progressionSyncStateService", () => {
     expect(params).toEqual([12, ownerContext.ownerUserId, playerTag, 7]);
   });
 
+  it("does not schedule deferred villages for automatic upload", async () => {
+    await listPendingProgressionSyncRecords();
+    const [sql, params] = getAllAsync.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain("restore_deferred = 0");
+    expect(params).toEqual([ownerContext.ownerUserId]);
+  });
+
   it("maps pending database rows into explicit domain records", async () => {
     getAllAsync.mockResolvedValue([{
       player_tag: playerTag,

@@ -1859,8 +1859,6 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
   headerBrandIcon: {
     width: 34,
     height: 34,
-    borderRadius: 8,
-    backgroundColor: "#24154F",
   },
 
   headerTitle: {

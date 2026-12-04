@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { useHomeColors } from "@/theme/useHomeColors";
+import { HOME_BRANDING_ICON } from "@/config/branding";
 import { getPasswordValidationMessage, validatePassword } from "@/services/auth/passwordPolicy";
 import {
   clearPendingAuthProvider,
@@ -10,6 +11,7 @@ import {
 } from "@/services/auth/authProviderStorage";
 import {
   ActivityIndicator,
+  Image,
   ImageBackground,
   KeyboardAvoidingView,
   Platform,
@@ -176,6 +178,12 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.flex}>
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <View style={styles.brand}>
+              <Image
+                source={HOME_BRANDING_ICON}
+                style={styles.brandIcon}
+                resizeMode="contain"
+                accessibilityLabel="Clash One app icon"
+              />
               <Text style={styles.brandName}>CLASH ONE</Text>
               <Text style={styles.brandCaption}>ACCOUNT RECOVERY</Text>
             </View>
@@ -268,6 +276,7 @@ const createStyles = (palette: RecoveryPalette) => StyleSheet.create({
   flex: { flex: 1 },
   content: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 22, paddingVertical: 28 },
   brand: { alignItems: "center", marginBottom: 26, gap: 5 },
+  brandIcon: { width: 64, height: 64, marginBottom: 7 },
   brandName: { color: palette.text, fontSize: 17, fontWeight: "900", letterSpacing: 3 },
   brandCaption: { color: palette.muted, fontSize: 9, fontWeight: "800", letterSpacing: 2 },
   card: { backgroundColor: palette.surface, borderRadius: 22, borderWidth: 1, borderColor: palette.border, padding: 22, overflow: "hidden" },

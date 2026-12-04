@@ -1,31 +1,50 @@
 import type { PlayerTag } from "@/types/identity";
 import type { ClashOneSupabaseClient } from "@/services/supabase/supabaseClient";
 import { captureAuthenticatedOwnerContext, assertAuthenticatedOwnerContext } from "@/services/authenticatedOwnerContext";
-import { inspectCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotReadService";
-import { syncLocalProgressionToCloud } from "@/services/sync/progressionSyncService";
 import {
-  listPendingProgressionSyncRecords,
-  markProgressionGenerationSynced,
-  recordProgressionSyncConflict,
-  recordProgressionSyncFailure,
-} from "@/services/sync/progressionSyncStateService";
+  getOwnerProgressionBackup,
+  saveOwnerProgressionBackup,
+  OwnerProgressionBackupConflictError,
+} from "@/services/supabase/ownerProgressionBackupRepository";
+import { listPendingProgressionSyncRecords } from "@/services/sync/progressionSyncStateService";
+import { exportLocalOwnerProgressionBackup } from "@/services/sync/ownerProgressionBackupExporter";
+import { migrateLegacyCloudSnapshotsToOwnerBackup } from "@/services/sync/ownerProgressionBackupLegacyMigration";
+import {
+  getOwnerProgressionBackupSyncState,
+  markOwnerProgressionBackupSynced,
+  recordOwnerProgressionBackupConflict,
+  recordOwnerProgressionBackupFailure,
+} from "@/services/sync/ownerProgressionBackupSyncStateService";
 import { runAutomaticProgressionSync } from "@/services/sync/automaticProgressionSyncCoordinator";
 
 jest.mock("@/services/authenticatedOwnerContext", () => ({
   captureAuthenticatedOwnerContext: jest.fn(),
   assertAuthenticatedOwnerContext: jest.fn(),
 }));
-jest.mock("@/services/sync/progressionSnapshotReadService", () => ({
-  inspectCloudProgressionSnapshot: jest.fn(),
-}));
-jest.mock("@/services/sync/progressionSyncService", () => ({
-  syncLocalProgressionToCloud: jest.fn(),
+jest.mock("@/services/supabase/ownerProgressionBackupRepository", () => ({
+  getOwnerProgressionBackup: jest.fn(),
+  saveOwnerProgressionBackup: jest.fn(),
+  OwnerProgressionBackupConflictError: class OwnerProgressionBackupConflictError extends Error {
+    constructor(expectedRevision: number | null, currentRevision: number | null) {
+      super("owner backup conflict");
+      Object.assign(this, { expectedRevision, currentRevision });
+    }
+  },
 }));
 jest.mock("@/services/sync/progressionSyncStateService", () => ({
   listPendingProgressionSyncRecords: jest.fn(),
-  markProgressionGenerationSynced: jest.fn(),
-  recordProgressionSyncConflict: jest.fn(),
-  recordProgressionSyncFailure: jest.fn(),
+}));
+jest.mock("@/services/sync/ownerProgressionBackupExporter", () => ({
+  exportLocalOwnerProgressionBackup: jest.fn(),
+}));
+jest.mock("@/services/sync/ownerProgressionBackupLegacyMigration", () => ({
+  migrateLegacyCloudSnapshotsToOwnerBackup: jest.fn(),
+}));
+jest.mock("@/services/sync/ownerProgressionBackupSyncStateService", () => ({
+  getOwnerProgressionBackupSyncState: jest.fn(),
+  markOwnerProgressionBackupSynced: jest.fn(),
+  recordOwnerProgressionBackupConflict: jest.fn(),
+  recordOwnerProgressionBackupFailure: jest.fn(),
 }));
 
 const playerTag = "#ABC123" as PlayerTag;
@@ -37,11 +56,26 @@ const record = {
   syncedGeneration: 3,
   dirtyAtMs: 1,
   lastSyncedAtMs: 0,
-  cloudRevision: null,
+  cloudRevision: 3,
   retryCount: 0,
   retryAtMs: null,
   errorCode: null,
   conflictRevision: null,
+  restoreDeferred: false,
+};
+const localBackup = {
+  state: { format: "clash-one.owner-progression", accounts: [] },
+  stateSchemaVersion: 1,
+  clientUpdatedAt: "2026-12-04T10:00:00.000Z",
+};
+const cloudBackup = {
+  owner_user_id: "user_123",
+  state_schema_version: 1,
+  revision: 3,
+  state: localBackup.state,
+  client_updated_at: null,
+  created_at: "2026-12-01T00:00:00.000Z",
+  updated_at: "2026-12-01T00:00:00.000Z",
 };
 
 describe("automaticProgressionSyncCoordinator", () => {
@@ -49,119 +83,187 @@ describe("automaticProgressionSyncCoordinator", () => {
     jest.clearAllMocks();
     (captureAuthenticatedOwnerContext as jest.Mock).mockReturnValue(ownerContext);
     (listPendingProgressionSyncRecords as jest.Mock).mockResolvedValue([record]);
-    (markProgressionGenerationSynced as jest.Mock).mockResolvedValue(true);
-    (recordProgressionSyncConflict as jest.Mock).mockResolvedValue(true);
-    (recordProgressionSyncFailure as jest.Mock).mockResolvedValue(true);
-    (syncLocalProgressionToCloud as jest.Mock).mockResolvedValue({
-      revision: 8,
+    (getOwnerProgressionBackupSyncState as jest.Mock).mockResolvedValue({
+      cloudRevision: 3,
+      lastSyncedAtMs: 0,
+      retryCount: 0,
+      retryAtMs: null,
+      errorCode: null,
+      conflictRevision: null,
+      restoreDeferred: false,
+    });
+    (getOwnerProgressionBackup as jest.Mock).mockResolvedValue(cloudBackup);
+    (exportLocalOwnerProgressionBackup as jest.Mock).mockResolvedValue(localBackup);
+    (saveOwnerProgressionBackup as jest.Mock).mockResolvedValue({
+      ...cloudBackup,
+      revision: 4,
+    });
+    (migrateLegacyCloudSnapshotsToOwnerBackup as jest.Mock).mockResolvedValue(null);
+    (markOwnerProgressionBackupSynced as jest.Mock).mockResolvedValue(undefined);
+    (recordOwnerProgressionBackupConflict as jest.Mock).mockResolvedValue(undefined);
+    (recordOwnerProgressionBackupFailure as jest.Mock).mockResolvedValue(undefined);
+  });
+
+  it("captures every village and writes one owner-wide CAS revision", async () => {
+    const summary = await runAutomaticProgressionSync(client);
+
+    expect(exportLocalOwnerProgressionBackup).toHaveBeenCalledTimes(1);
+    expect(saveOwnerProgressionBackup).toHaveBeenCalledWith(client, {
+      state: localBackup.state,
       stateSchemaVersion: 1,
-      updatedAt: "2026-12-03T10:00:00.000Z",
+      expectedRevision: 3,
+      clientUpdatedAt: localBackup.clientUpdatedAt,
     });
-  });
-
-  it("does not inspect or upload a village whose restore was deferred", async () => {
-    (listPendingProgressionSyncRecords as jest.Mock).mockResolvedValue([{
-      ...record,
-      restoreDeferred: true,
-    }]);
-
-    const summary = await runAutomaticProgressionSync(client);
-
-    expect(inspectCloudProgressionSnapshot).not.toHaveBeenCalled();
-    expect(syncLocalProgressionToCloud).not.toHaveBeenCalled();
-    expect(summary.deferred).toBe(1);
-  });
-
-  it("creates the first backup only when cloud is absent and local progression is non-empty", async () => {
-    (inspectCloudProgressionSnapshot as jest.Mock).mockResolvedValue({
-      status: "not_found",
-      playerTag,
-      localPresence: "non_empty",
+    expect(markOwnerProgressionBackupSynced).toHaveBeenCalledWith({
+      revision: 4,
+      records: [record],
     });
-
-    const summary = await runAutomaticProgressionSync(client);
-
-    expect(syncLocalProgressionToCloud).toHaveBeenCalledWith({
-      client,
-      playerTag,
-      expectedRevision: null,
-    });
-    expect(markProgressionGenerationSynced).toHaveBeenCalledWith(
-      expect.objectContaining({ playerTag, generation: 4, cloudRevision: 8 }),
-    );
     expect(summary.uploaded).toBe(1);
     expect(assertAuthenticatedOwnerContext).toHaveBeenCalled();
   });
 
-  it("does not overwrite a cloud snapshot when this device has no revision baseline", async () => {
-    (inspectCloudProgressionSnapshot as jest.Mock).mockResolvedValue({
-      status: "available",
-      playerTag,
-      localPresence: "non_empty",
-      cloud: {
-        revision: 12,
-        stateSchemaVersion: 1,
-        createdAt: "",
-        updatedAt: "",
-        clientUpdatedAt: null,
-      },
-      state: { format: "clash-one.progression" },
+  it("creates the first owner backup only when no cloud or legacy backup exists", async () => {
+    (getOwnerProgressionBackupSyncState as jest.Mock).mockResolvedValue({
+      cloudRevision: null,
+      lastSyncedAtMs: null,
+      retryCount: 0,
+      retryAtMs: null,
+      errorCode: null,
+      conflictRevision: null,
+      restoreDeferred: false,
+    });
+    (getOwnerProgressionBackup as jest.Mock).mockResolvedValue(null);
+    (saveOwnerProgressionBackup as jest.Mock).mockResolvedValue({
+      ...cloudBackup,
+      revision: 1,
     });
 
     const summary = await runAutomaticProgressionSync(client);
 
-    expect(syncLocalProgressionToCloud).not.toHaveBeenCalled();
-    expect(recordProgressionSyncConflict).toHaveBeenCalledWith({
-      playerTag,
-      generation: 4,
-      currentCloudRevision: 12,
+    expect(migrateLegacyCloudSnapshotsToOwnerBackup).toHaveBeenCalledWith(client);
+    expect(saveOwnerProgressionBackup).toHaveBeenCalledWith(client, expect.objectContaining({
+      expectedRevision: null,
+    }));
+    expect(summary.uploaded).toBe(1);
+  });
+
+  it("migrates existing per-village cloud snapshots before allowing a first owner upload", async () => {
+    (getOwnerProgressionBackupSyncState as jest.Mock).mockResolvedValue({
+      cloudRevision: null,
+      lastSyncedAtMs: null,
+      retryCount: 0,
+      retryAtMs: null,
+      errorCode: null,
+      conflictRevision: null,
+      restoreDeferred: false,
     });
+    (getOwnerProgressionBackup as jest.Mock).mockResolvedValue(null);
+    (migrateLegacyCloudSnapshotsToOwnerBackup as jest.Mock).mockResolvedValue({
+      ...cloudBackup,
+      revision: 1,
+    });
+
+    const summary = await runAutomaticProgressionSync(client);
+
+    expect(recordOwnerProgressionBackupConflict).toHaveBeenCalledWith(
+      1,
+      "OWNER_BACKUP_RESTORE_REQUIRED",
+    );
+    expect(exportLocalOwnerProgressionBackup).not.toHaveBeenCalled();
     expect(summary.conflicted).toBe(1);
   });
 
-  it("refuses to auto-upload an empty local aggregate over a cloud snapshot", async () => {
-    (listPendingProgressionSyncRecords as jest.Mock).mockResolvedValue([{
-      ...record,
-      cloudRevision: 7,
-    }]);
-    (inspectCloudProgressionSnapshot as jest.Mock).mockResolvedValue({
-      status: "available",
-      playerTag,
-      localPresence: "empty",
-      cloud: {
-        revision: 7,
-        stateSchemaVersion: 1,
-        createdAt: "",
-        updatedAt: "",
-        clientUpdatedAt: null,
-      },
-      state: { format: "clash-one.progression" },
+  it("requires a restore or explicit keep-local decision on a new device", async () => {
+    (getOwnerProgressionBackupSyncState as jest.Mock).mockResolvedValue({
+      cloudRevision: null,
+      lastSyncedAtMs: null,
+      retryCount: 0,
+      retryAtMs: null,
+      errorCode: null,
+      conflictRevision: null,
+      restoreDeferred: false,
     });
+    (listPendingProgressionSyncRecords as jest.Mock).mockResolvedValue([]);
 
     const summary = await runAutomaticProgressionSync(client);
 
-    expect(syncLocalProgressionToCloud).not.toHaveBeenCalled();
-    expect(recordProgressionSyncConflict).toHaveBeenCalledWith({
-      playerTag,
-      generation: 4,
-      currentCloudRevision: 7,
-    });
+    expect(recordOwnerProgressionBackupConflict).toHaveBeenCalledWith(
+      3,
+      "OWNER_BACKUP_RESTORE_REQUIRED",
+    );
+    expect(exportLocalOwnerProgressionBackup).not.toHaveBeenCalled();
     expect(summary.conflicted).toBe(1);
   });
 
-  it("retries network failures with persisted backoff metadata", async () => {
-    (inspectCloudProgressionSnapshot as jest.Mock).mockRejectedValue(new Error("offline"));
+  it("pauses every village when the owner has deferred restore", async () => {
+    (getOwnerProgressionBackupSyncState as jest.Mock).mockResolvedValue({
+      cloudRevision: null,
+      lastSyncedAtMs: null,
+      retryCount: 0,
+      retryAtMs: null,
+      errorCode: null,
+      conflictRevision: 3,
+      restoreDeferred: true,
+    });
 
     const summary = await runAutomaticProgressionSync(client);
 
-    expect(recordProgressionSyncFailure).toHaveBeenCalledWith(
+    expect(getOwnerProgressionBackup).not.toHaveBeenCalled();
+    expect(exportLocalOwnerProgressionBackup).not.toHaveBeenCalled();
+    expect(summary.deferred).toBe(1);
+  });
+
+  it("preserves a conflict when the owner revision has drifted", async () => {
+    (getOwnerProgressionBackup as jest.Mock).mockResolvedValue({
+      ...cloudBackup,
+      revision: 4,
+    });
+
+    const summary = await runAutomaticProgressionSync(client);
+
+    expect(recordOwnerProgressionBackupConflict).toHaveBeenCalledWith(
+      4,
+      "OWNER_PROGRESSION_BACKUP_CONFLICT",
+    );
+    expect(saveOwnerProgressionBackup).not.toHaveBeenCalled();
+    expect(summary.conflicted).toBe(1);
+  });
+
+  it("persists bounded retry metadata for network failures", async () => {
+    (getOwnerProgressionBackup as jest.Mock).mockRejectedValue(new Error("offline"));
+
+    const summary = await runAutomaticProgressionSync(client);
+
+    expect(recordOwnerProgressionBackupFailure).toHaveBeenCalledWith(
       expect.objectContaining({
-        playerTag,
-        generation: 4,
         errorCode: "SYNC_NETWORK_OR_SERVER_ERROR",
         retryAtMs: expect.any(Number),
       }),
     );
     expect(summary.failed).toBe(1);
+  });
+
+  it("handles a create/update CAS race without overwriting the newer revision", async () => {
+    (getOwnerProgressionBackupSyncState as jest.Mock).mockResolvedValue({
+      cloudRevision: null,
+      lastSyncedAtMs: null,
+      retryCount: 0,
+      retryAtMs: null,
+      errorCode: null,
+      conflictRevision: null,
+      restoreDeferred: false,
+    });
+    (getOwnerProgressionBackup as jest.Mock).mockResolvedValue(null);
+    (saveOwnerProgressionBackup as jest.Mock).mockRejectedValue(
+      new OwnerProgressionBackupConflictError(null, 8),
+    );
+
+    const summary = await runAutomaticProgressionSync(client);
+
+    expect(recordOwnerProgressionBackupConflict).toHaveBeenCalledWith(
+      8,
+      "OWNER_PROGRESSION_BACKUP_CONFLICT",
+    );
+    expect(summary.conflicted).toBe(1);
   });
 });

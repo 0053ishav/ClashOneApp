@@ -1626,7 +1626,6 @@ export default function HomeScreen() {
             style={styles.resetButton}
             onPress={() => {
               setOnboardingIncomplete();
-              router.replace("/onboarding");
             }}
           >
             <Text style={styles.resetButtonText}>Reset Onboarding</Text>

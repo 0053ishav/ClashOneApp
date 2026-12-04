@@ -11,6 +11,7 @@ import { restoreCloudProgressionSnapshot } from "@/services/sync/progressionSnap
 import { getLocalProgressionSyncRecord } from "@/services/sync/progressionSyncStateService";
 import { toPlayerTag } from "@/types/identity";
 import { getSessionSource, track } from "@/utils/analytics/analytics";
+import { assertAuthenticatedOwnerContext, captureAuthenticatedOwnerContext } from "@/services/authenticatedOwnerContext";
 import { emitWidgetUpdate } from "@/utils/widget/widgetEvents";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -25,7 +26,7 @@ export default function AddAccountScreen() {
   const [modalTitle, setModalTitle] = useState("");
   const [modalMessage, setModalMessage] = useState("");
   const [shouldNavigate, setShouldNavigate] = useState(false);
-  const [pendingRestore, setPendingRestore] = useState<Extract<ProgressionRestoreDecision, { status: "confirmation_required" }> | null>(null);
+  const [pendingRestore, setPendingRestore] = useState<{ decision: Extract<ProgressionRestoreDecision, { status: "confirmation_required" }>; ownerUserId: string } | null>(null);
 
   const refreshWidget = async () => {
     emitWidgetUpdate();
@@ -52,10 +53,12 @@ export default function AddAccountScreen() {
     if (!supabaseClient) return false;
 
     try {
+      const ownerContext = captureAuthenticatedOwnerContext();
       // The automatic coordinator may have completed a create-only first
       // backup while the import flow was finishing. Do not mistake that
       // just-created snapshot for a pre-existing backup to restore.
       const localSyncRecord = await getLocalProgressionSyncRecord(playerTag);
+      assertAuthenticatedOwnerContext(ownerContext);
       if (
         localSyncRecord &&
         localSyncRecord.cloudRevision !== null &&
@@ -68,10 +71,11 @@ export default function AddAccountScreen() {
         client: supabaseClient,
         playerTag,
       });
+      assertAuthenticatedOwnerContext(ownerContext);
       const decision = decideProgressionRestore(inspection);
       if (decision.status !== "confirmation_required") return false;
 
-      setPendingRestore(decision);
+      setPendingRestore({ decision, ownerUserId: ownerContext.ownerUserId });
       setModalTitle("Cloud backup found");
       setModalMessage(
         decision.reason === "local_progression_empty"
@@ -193,12 +197,16 @@ export default function AddAccountScreen() {
           setPendingRestore(null);
           if (restore && supabaseClient) {
             try {
+              const ownerContext = captureAuthenticatedOwnerContext();
+              if (ownerContext.ownerUserId !== restore.ownerUserId) {
+                throw new Error("AUTHENTICATED_OWNER_CHANGED");
+              }
               await restoreCloudProgressionSnapshot({
                 client: supabaseClient,
-                playerTag: restore.candidate.playerTag,
-                expectedCloudRevision: restore.candidate.cloudRevision,
-                confirmation: restore.confirmation,
-                state: restore.candidate.state,
+                playerTag: restore.decision.candidate.playerTag,
+                expectedCloudRevision: restore.decision.candidate.cloudRevision,
+                confirmation: restore.decision.confirmation,
+                state: restore.decision.candidate.state,
               });
               router.replace(`/value?tag=${encodeURIComponent(tag)}`);
             } catch {

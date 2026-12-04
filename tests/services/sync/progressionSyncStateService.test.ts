@@ -5,6 +5,7 @@ import {
   listPendingProgressionSyncRecords,
   listProgressionSyncRecords,
   markProgressionGenerationSynced,
+  resolveProgressionSyncConflictUsingLocal,
 } from "@/services/sync/progressionSyncStateService";
 
 jest.mock("@/services/authenticatedOwnerContext", () => ({
@@ -102,6 +103,27 @@ describe("progressionSyncStateService", () => {
       expect.stringContaining("WHERE owner_user_id = ?"),
       [ownerContext.ownerUserId],
     );
+    expect(assertAuthenticatedOwnerContext).toHaveBeenCalledWith(ownerContext);
+  });
+
+  it("clears a conflict only for the exact generation and cloud revision the user accepted", async () => {
+    await expect(resolveProgressionSyncConflictUsingLocal({
+      playerTag,
+      generation: 6,
+      expectedCloudRevision: 11,
+    })).resolves.toBe(true);
+
+    const [sql, params] = runAsync.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain("error_code = 'PROGRESSION_SNAPSHOT_CONFLICT'");
+    expect(sql).toContain("conflict_revision IS ?");
+    expect(sql).toContain("generation = ?");
+    expect(params).toEqual([
+      11,
+      ownerContext.ownerUserId,
+      playerTag,
+      6,
+      11,
+    ]);
     expect(assertAuthenticatedOwnerContext).toHaveBeenCalledWith(ownerContext);
   });
 

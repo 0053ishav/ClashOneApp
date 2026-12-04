@@ -133,6 +133,7 @@ def main() -> None:
       CREATE TABLE accounts (
         owner_user_id TEXT NOT NULL,
         player_tag TEXT NOT NULL,
+        account_name TEXT NOT NULL DEFAULT '',
         PRIMARY KEY (owner_user_id, player_tag)
       );
     """)
@@ -237,6 +238,7 @@ def main() -> None:
 
     # V16 persists an intentional restore deferral without changing sync error state.
     apply_v16_restore_decision(connection)
+    apply_v17_owner_backup(connection)
 
     # Updating the aggregate identity dirties both the old and new owner/tag.
     connection.execute(
@@ -254,7 +256,7 @@ def main() -> None:
     assert moved == 1, moved
 
     connection.close()
-    print("v15 SQLite dirty-state migration and trigger checks passed")
+    print("v15-v17 SQLite owner backup migration and trigger checks passed")
 
 
 if __name__ == "__main__":

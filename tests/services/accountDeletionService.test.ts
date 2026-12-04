@@ -49,11 +49,14 @@ describe("deleteClashOneAccountData", () => {
 
     await deleteClashOneAccountData(client, ownerContext);
 
-    expect(from).toHaveBeenCalledWith("player_accounts");
-    expect(not).toHaveBeenCalledWith("player_tag", "is", null);
+    expect(from).toHaveBeenNthCalledWith(1, "owner_progression_backups");
+    expect(from).toHaveBeenNthCalledWith(2, "player_accounts");
+    expect(not).toHaveBeenNthCalledWith(1, "owner_user_id", "is", null);
+    expect(not).toHaveBeenNthCalledWith(2, "player_tag", "is", null);
     expect(database.withTransactionAsync).toHaveBeenCalledTimes(1);
-    expect(statements).toHaveLength(14);
-    expect(statements[statements.length - 1]?.sql).toContain("DELETE FROM progression_sync_state");
+    expect(statements).toHaveLength(15);
+    expect(statements[statements.length - 2]?.sql).toContain("DELETE FROM progression_sync_state");
+    expect(statements[statements.length - 1]?.sql).toContain("DELETE FROM owner_progression_backup_state");
     expect(statements.every((statement) =>
       statement.sql.includes("WHERE owner_user_id = ?") &&
       statement.params[0] === "user_alpha"

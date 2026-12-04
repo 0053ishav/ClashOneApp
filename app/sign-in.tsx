@@ -1,5 +1,7 @@
 import { useSignIn, useSignUp, useSSO } from "@clerk/expo";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
+import GoogleIcon from "@/assets/images/auth/google.svg";
+import DiscordIcon from "@/assets/images/auth/discord.svg";
 import * as AuthSession from "expo-auth-session";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -836,11 +838,7 @@ export default function SignInScreen() {
                         pressed && styles.socialButtonPressed,
                       ]}
                     >
-                      <MaterialCommunityIcons
-                        name="google"
-                        size={19}
-                        color={palette.text}
-                      />
+                      <GoogleIcon width={19} height={20} />
                       <Text style={styles.socialButtonText}>Google</Text>
                     </Pressable>
                     <Pressable
@@ -852,7 +850,7 @@ export default function SignInScreen() {
                         pressed && styles.socialButtonPressed,
                       ]}
                     >
-                      <Text style={styles.discordMark}>D</Text>
+                      <DiscordIcon width={23} height={18} />
                       <Text style={styles.socialButtonText}>Discord</Text>
                     </Pressable>
                   </View>
@@ -1198,7 +1196,6 @@ const createStyles = (colors: AuthPalette) => StyleSheet.create({
   },
   socialButtonPressed: { backgroundColor: colors.border },
   socialButtonText: { color: colors.text, fontSize: 12, fontWeight: "800" },
-  discordMark: { color: "#a5b4fc", fontSize: 17, fontWeight: "900" },
   modeSwitch: {
     flexDirection: "row",
     flexWrap: "wrap",

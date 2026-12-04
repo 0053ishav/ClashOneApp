@@ -148,6 +148,7 @@ function RootLayoutContent() {
       clearAuthenticatedOwnerId();
       ownerBackupCheckRef.current = null;
       setOwnerBackupGateOwnerId(null);
+      setOwnerBackupDecisionRequired(false);
       useAccountStore.getState().resetForOwner(null);
       setOwnerContextUserId(null);
       setBootedOwnerId(null);

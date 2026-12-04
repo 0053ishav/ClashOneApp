@@ -8,7 +8,7 @@ import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
 import { inspectCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotReadService";
 import { decideProgressionRestore, type ProgressionRestoreDecision } from "@/services/sync/progressionRestoreDecision";
 import { restoreCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotRestoreService";
-import { getLocalProgressionSyncRecord } from "@/services/sync/progressionSyncStateService";
+import { deferProgressionRestore, getLocalProgressionSyncRecord } from "@/services/sync/progressionSyncStateService";
 import { toPlayerTag } from "@/types/identity";
 import { getSessionSource, track } from "@/utils/analytics/analytics";
 import { assertAuthenticatedOwnerContext, captureAuthenticatedOwnerContext } from "@/services/authenticatedOwnerContext";
@@ -185,9 +185,40 @@ export default function AddAccountScreen() {
         title={modalTitle}
         message={modalMessage}
         confirmText={pendingRestore ? "Restore backup" : "OK"}
-        cancelText={pendingRestore ? "Keep this device" : ""}
-        onCancel={() => {
+        cancelText={pendingRestore ? "Continue without restoring" : ""}
+        onCancel={async () => {
+          const restore = pendingRestore;
           setModalVisible(false);
+          if (restore) {
+            try {
+              const ownerContext = captureAuthenticatedOwnerContext();
+              if (ownerContext.ownerUserId !== restore.ownerUserId) {
+                throw new Error("AUTHENTICATED_OWNER_CHANGED");
+              }
+              const record = await getLocalProgressionSyncRecord(
+                restore.decision.candidate.playerTag,
+              );
+              assertAuthenticatedOwnerContext(ownerContext);
+              if (!record || record.generation <= record.syncedGeneration) {
+                throw new Error("RESTORE_DECISION_SYNC_RECORD_MISSING");
+              }
+              const deferred = await deferProgressionRestore({
+                playerTag: restore.decision.candidate.playerTag,
+                generation: record.generation,
+                expectedCloudRevision: restore.decision.candidate.cloudRevision,
+              });
+              assertAuthenticatedOwnerContext(ownerContext);
+              if (!deferred) throw new Error("RESTORE_DECISION_STATE_CHANGED");
+            } catch {
+              setModalTitle("Restore choice couldn't be saved");
+              setModalMessage(
+                "You can continue with this device. The existing cloud backup remains protected, but automatic backup will stay paused until you review it in Settings.",
+              );
+              setModalVisible(true);
+              setPendingRestore(null);
+              return;
+            }
+          }
           setPendingRestore(null);
           if (shouldNavigate) router.replace(`/value?tag=${encodeURIComponent(tag)}`);
         }}

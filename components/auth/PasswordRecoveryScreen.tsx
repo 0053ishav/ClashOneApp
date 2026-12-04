@@ -159,13 +159,13 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
 
   return (
     <View style={styles.screen}>
-      {!isLightTheme ? (
+      {AUTH_BACKGROUND_IMAGE ? (
         <ImageBackground
           source={AUTH_BACKGROUND_IMAGE}
           resizeMode="cover"
           style={StyleSheet.absoluteFillObject}
         >
-          <View pointerEvents="none" style={styles.imageScrim} />
+          <View pointerEvents="none" style={[styles.imageScrim, isLightTheme && styles.lightImageScrim]} />
         </ImageBackground>
       ) : (
         <View pointerEvents="none" style={styles.backgroundPlaceholder}>
@@ -264,6 +264,7 @@ const createStyles = (palette: RecoveryPalette) => StyleSheet.create({
   backgroundPlaceholder: { ...StyleSheet.absoluteFillObject, backgroundColor: palette.navy, overflow: "hidden" },
   backgroundGlow: { position: "absolute", top: -150, right: -100, width: 360, height: 360, borderRadius: 180, backgroundColor: "rgba(251, 191, 36, 0.12)" },
   imageScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(4, 12, 26, 0.78)" },
+  lightImageScrim: { backgroundColor: "rgba(255, 255, 255, 0.22)" },
   safeArea: { flex: 1 },
   flex: { flex: 1 },
   content: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 22, paddingVertical: 28 },

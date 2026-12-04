@@ -46,7 +46,7 @@ def extract_migration_sql() -> tuple[list[str], str, str]:
 def apply_v16_restore_decision(connection: sqlite3.Connection) -> None:
     """Apply the exact production v16 ALTER statement and verify safe defaults."""
     match = re.search(
-        r'db\.execAsync\(\s*"([^"]+restore_deferred[^"]+)"\s*\)',
+        r'db\.execAsync\(\s*"([^"]+restore_deferred[^"]+)"\s*,?\s*\)',
         V16_SOURCE,
     )
     if match is None:

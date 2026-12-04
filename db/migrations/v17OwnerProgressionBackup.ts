@@ -29,6 +29,7 @@ export async function migrateV17OwnerProgressionBackup(
     SELECT owner_user_id, NULL, NULL, 0, NULL, NULL, NULL,
            MAX(restore_deferred)
     FROM progression_sync_state
+    WHERE 1
     GROUP BY owner_user_id
     ON CONFLICT(owner_user_id) DO NOTHING;
 

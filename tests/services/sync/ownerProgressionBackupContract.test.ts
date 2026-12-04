@@ -45,7 +45,7 @@ describe("ownerProgressionBackupContract", () => {
     const candidate = state();
     const duplicated = {
       ...candidate,
-      accounts: [...candidate.accounts, candidate.accounts[0]],
+      accounts: [...candidate.accounts, candidate.accounts[0]!],
     };
     expect(() => assertOwnerProgressionBackupStateV1(duplicated)).toThrow(
       "INVALID_OWNER_BACKUP_PLAYER_TAG",

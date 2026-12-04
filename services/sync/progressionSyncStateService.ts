@@ -161,14 +161,24 @@ export async function resolveProgressionSyncConflictUsingLocal(input: {
   const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
   const result = await db.runAsync(
     `UPDATE progression_sync_state
-     SET cloud_revision = ?,
+     SET generation = CASE
+           WHEN generation = synced_generation THEN generation + 1
+           ELSE generation
+         END,
+         dirty_at_ms = CASE
+           WHEN generation = synced_generation
+             THEN CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)
+           ELSE dirty_at_ms
+         END,
+         cloud_revision = ?,
          retry_count = 0,
          retry_at_ms = NULL,
          error_code = NULL,
          conflict_revision = NULL,
          restore_deferred = 0
      WHERE owner_user_id = ? AND player_tag = ?
-       AND generation = ? AND generation > synced_generation
+       AND generation = ?
+       AND (generation > synced_generation OR restore_deferred = 1)
        AND (error_code = 'PROGRESSION_SNAPSHOT_CONFLICT' OR restore_deferred = 1)
        AND conflict_revision IS ?`,
     [
@@ -189,10 +199,13 @@ export async function resolveProgressionSyncConflictUsingLocal(input: {
  */
 export async function deferProgressionRestore(input: {
   readonly playerTag: PlayerTag;
-  readonly generation: number;
+  readonly generation: number | null;
   readonly expectedCloudRevision: number;
 }): Promise<boolean> {
-  if (!Number.isSafeInteger(input.generation) || input.generation < 0) {
+  if (
+    input.generation !== null &&
+    (!Number.isSafeInteger(input.generation) || input.generation < 0)
+  ) {
     throw new Error("INVALID_SYNC_GENERATION");
   }
   if (!Number.isSafeInteger(input.expectedCloudRevision) || input.expectedCloudRevision < 1) {
@@ -200,17 +213,39 @@ export async function deferProgressionRestore(input: {
   }
 
   const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
-  const result = await db.runAsync(
-    `UPDATE progression_sync_state
-     SET restore_deferred = 1,
-         conflict_revision = ?,
+  let result: SQLite.SQLiteRunResult;
+
+  if (input.generation === null) {
+    // An empty imported account may not have produced a dirty-sync row yet.
+    // Persist the explicit choice anyway so a future progression write stays paused.
+    result = await db.runAsync(
+      `INSERT INTO progression_sync_state (
+         owner_user_id, player_tag, generation, synced_generation,
+         dirty_at_ms, retry_count, retry_at_ms, error_code,
+         conflict_revision, restore_deferred
+       )
+       VALUES (?, ?, 0, 0, NULL, 0, NULL, NULL, ?, 1)
+       ON CONFLICT(owner_user_id, player_tag) DO UPDATE SET
+         restore_deferred = 1,
+         conflict_revision = excluded.conflict_revision,
          error_code = NULL,
-         retry_at_ms = NULL,
-         retry_count = 0
-     WHERE owner_user_id = ? AND player_tag = ?
-       AND generation = ? AND generation > synced_generation`,
-    [input.expectedCloudRevision, ownerUserId, input.playerTag, input.generation],
-  );
+         retry_count = 0,
+         retry_at_ms = NULL`,
+      [ownerUserId, input.playerTag, input.expectedCloudRevision],
+    );
+  } else {
+    result = await db.runAsync(
+      `UPDATE progression_sync_state
+       SET restore_deferred = 1,
+           conflict_revision = ?,
+           error_code = NULL,
+           retry_at_ms = NULL,
+           retry_count = 0
+       WHERE owner_user_id = ? AND player_tag = ?
+         AND generation = ?`,
+      [input.expectedCloudRevision, ownerUserId, input.playerTag, input.generation],
+    );
+  }
   assertAuthenticatedOwnerContext(ownerContext);
   return result.changes === 1;
 }

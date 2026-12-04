@@ -233,13 +233,17 @@ function RootLayoutContent() {
       return;
     }
 
-    if (routeAccess.state !== "ready" || !onboardingCompletionPendingRef.current) return;
+    if (
+      routeAccess.state !== "ready" ||
+      !onboardingCompletionPendingRef.current ||
+      ownerBackupGateOwnerId !== userId
+    ) return;
 
     onboardingCompletionPendingRef.current = false;
-    if (useAccountStore.getState().accounts.length === 0) {
+    if (useAccountStore.getState().accounts.length === 0 && pathname !== "/owner-backup") {
       router.replace("/add-account");
     }
-  }, [routeAccess.state, router]);
+  }, [routeAccess.state, router, ownerBackupGateOwnerId, userId, pathname]);
   const loadAccounts = useAccountStore((s) => s.loadAccounts);
   const loadLastSync = useAccountStore((s) => s.loadLastSync);
 

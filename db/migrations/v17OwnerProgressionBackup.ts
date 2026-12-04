@@ -42,7 +42,15 @@ export async function migrateV17OwnerProgressionBackup(
            0, 0
     FROM accounts
     WHERE 1
-    ON CONFLICT(owner_user_id, player_tag) DO NOTHING;
+    ON CONFLICT(owner_user_id, player_tag) DO UPDATE SET
+      generation = CASE
+        WHEN progression_sync_state.generation > progression_sync_state.synced_generation
+          THEN progression_sync_state.generation
+        ELSE progression_sync_state.synced_generation + 1
+      END,
+      dirty_at_ms = excluded.dirty_at_ms,
+      retry_count = 0,
+      retry_at_ms = NULL;
 
     CREATE TRIGGER IF NOT EXISTS trg_sync_accounts_insert
     AFTER INSERT ON accounts

@@ -14,6 +14,7 @@ import { useHomeColors } from "@/theme/useHomeColors";
 import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
 import { assertAuthenticatedOwnerContext, captureAuthenticatedOwnerContext } from "@/services/authenticatedOwnerContext";
 import { useAccountStore } from "@/stores/accountStore";
+import { clearActiveAccount } from "@/storage/activeAccount";
 import { inspectOwnerProgressionBackup, type OwnerProgressionBackupInspection } from "@/services/sync/ownerProgressionBackupReadService";
 import { restoreOwnerProgressionBackup } from "@/services/sync/ownerProgressionBackupRestoreService";
 import {
@@ -84,6 +85,7 @@ export default function OwnerBackupScreen() {
     } else if (currentTags[0]) {
       await switchAccount(currentTags[0]);
     } else {
+      clearActiveAccount();
       await loadActiveAccount();
     }
     router.replace(currentTags.length > 0 ? "/(tabs)" : "/add-account");

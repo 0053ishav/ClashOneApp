@@ -1,8 +1,9 @@
-import { getAccounts } from "@/services/accountService";
+import type * as SQLite from "expo-sqlite";
 import {
   assertAuthenticatedOwnerContext,
   captureAuthenticatedOwnerContext,
 } from "@/services/authenticatedOwnerContext";
+import { openAuthenticatedOwnerDatabase } from "@/services/ownerScopedDatabase";
 import { toPlayerTag } from "@/types/identity";
 import {
   OWNER_PROGRESSION_BACKUP_FORMAT,
@@ -10,8 +11,17 @@ import {
   type OwnerProgressionBackupAccountV1,
   type OwnerProgressionBackupStateV1,
 } from "./ownerProgressionBackupContract";
-import { exportLocalProgressionSnapshot } from "./progressionSnapshotExporter";
+import { exportProgressionSnapshotFromOwnerDatabase } from "./progressionSnapshotExporter";
 import { assertProgressionSnapshotStateV1 } from "./progressionSnapshotValidation";
+
+interface OwnerAccountRow {
+  readonly player_tag: string;
+  readonly account_name: string;
+  readonly display_color: string;
+  readonly townhall_level: number | null;
+  readonly builder_count: number;
+  readonly builder_base_builder_count: number;
+}
 
 export interface ExportedOwnerProgressionBackup {
   readonly state: OwnerProgressionBackupStateV1;
@@ -20,34 +30,52 @@ export interface ExportedOwnerProgressionBackup {
 }
 
 /**
- * Captures every locally linked village for the current Clerk owner.
- * Each village uses the canonical progression exporter and validator; account
- * metadata is captured separately and never treated as a player-tag identity.
+ * Captures the complete linked-village set from one SQLite read transaction.
+ * Each village is mapped by the canonical per-village exporter, so field
+ * semantics and validation stay identical across both backup boundaries.
  */
 export async function exportLocalOwnerProgressionBackup(): Promise<ExportedOwnerProgressionBackup> {
-  const ownerContext = captureAuthenticatedOwnerContext();
-  const accounts = await getAccounts();
-  assertAuthenticatedOwnerContext(ownerContext);
-
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
   const villages: OwnerProgressionBackupAccountV1[] = [];
-  for (const account of accounts) {
+
+  await db.withExclusiveTransactionAsync(async (txn: SQLite.SQLiteDatabase) => {
+    const accounts = await txn.getAllAsync<OwnerAccountRow>(
+      `SELECT player_tag, account_name, display_color, townhall_level,
+              builder_count, builder_base_builder_count
+       FROM accounts
+       WHERE owner_user_id = ?
+       ORDER BY player_tag ASC`,
+      [ownerUserId],
+    );
+
+    for (const account of accounts) {
+      assertAuthenticatedOwnerContext(ownerContext);
+      const playerTag = toPlayerTag(account.player_tag);
+      const progression = await exportProgressionSnapshotFromOwnerDatabase(
+        txn,
+        ownerUserId,
+        playerTag,
+      );
+      assertProgressionSnapshotStateV1(progression);
+      villages.push({
+        playerTag,
+        accountName: account.account_name,
+        displayColor: account.display_color,
+        townHallLevel: Number.isSafeInteger(account.townhall_level)
+          ? account.townhall_level
+          : null,
+        builderCount: Number.isSafeInteger(account.builder_count)
+          ? account.builder_count
+          : 1,
+        builderBaseBuilderCount: Number.isSafeInteger(account.builder_base_builder_count)
+          ? account.builder_base_builder_count
+          : 1,
+        progression,
+      });
+    }
+
     assertAuthenticatedOwnerContext(ownerContext);
-    const playerTag = toPlayerTag(account.tag);
-    const snapshot = await exportLocalProgressionSnapshot(playerTag);
-    assertAuthenticatedOwnerContext(ownerContext);
-    assertProgressionSnapshotStateV1(snapshot.state);
-    villages.push({
-      playerTag,
-      accountName: account.name,
-      displayColor: account.color,
-      townHallLevel: Number.isSafeInteger(account.townhall) ? account.townhall : null,
-      builderCount: Number.isSafeInteger(account.builderCount) ? account.builderCount : 1,
-      builderBaseBuilderCount: Number.isSafeInteger(account.builderBaseBuilderCount)
-        ? account.builderBaseBuilderCount
-        : 1,
-      progression: snapshot.state,
-    });
-  }
+  });
 
   assertAuthenticatedOwnerContext(ownerContext);
   return {

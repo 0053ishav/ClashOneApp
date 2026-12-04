@@ -24,17 +24,17 @@ const TABS: {
   active: IconName;
   inactive: IconName;
 }[] = [
-  { name: "index", title: "Home", active: "home", inactive: "home-outline" },
+  { name: "index", title: "Home", active: "shield", inactive: "shield-outline" },
   {
     name: "profile",
     title: "Profile",
-    active: "person",
-    inactive: "person-outline",
+    active: "person-circle",
+    inactive: "person-circle-outline",
   },
   {
     name: "settings",
     title: "Settings",
-    active: "settings",
+    active: "settings-sharp",
     inactive: "settings-outline",
   },
 ];

@@ -1,4 +1,5 @@
 import { ConfirmModal } from "@/components/ConfirmModal";
+import ClashOneMark from "@/assets/images/branding/clash-one-mark.svg";
 import { ClerkAccountSection } from "@/components/settings/ClerkAccountSection";
 import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
 import { deleteClashOneAccountData } from "@/services/accountDeletionService";
@@ -749,7 +750,10 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView edges={["top"]} style={styles.screen}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Settings</Text>
+        <View style={styles.headerTitleRow}>
+          <ClashOneMark width={28} height={28} />
+          <Text style={styles.headerTitle}>Settings</Text>
+        </View>
       </View>
 
       <ScrollView
@@ -1681,6 +1685,12 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 6,
+  },
+
+  headerTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
   },
 
   headerTitle: {

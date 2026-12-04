@@ -28,13 +28,13 @@ const TABS: {
   {
     name: "profile",
     title: "Profile",
-    active: "person",
-    inactive: "person-outline",
+    active: "person-circle",
+    inactive: "person-circle-outline",
   },
   {
     name: "settings",
     title: "Settings",
-    active: "settings",
+    active: "settings-sharp",
     inactive: "settings-outline",
   },
 ];

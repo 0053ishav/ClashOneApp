@@ -1,11 +1,19 @@
 import Constants from "expo-constants";
 
-const appVariant = Constants.expoConfig?.extra?.appVariant;
+export type AppVariant = "development" | "preview" | "production";
+
+function isAppVariant(value: unknown): value is AppVariant {
+  return value === "development" || value === "preview" || value === "production";
+}
+
+// Expo config is runtime data; treat it as unknown until the variant is validated.
+const appVariant: unknown = Constants.expoConfig?.extra?.appVariant;
+const resolvedAppVariant: AppVariant = isAppVariant(appVariant)
+  ? appVariant
+  : "production";
 
 export const ENV = {
-  APP_VARIANT: appVariant === "development" || appVariant === "preview" || appVariant === "production"
-    ? appVariant
-    : "production",
+  APP_VARIANT: resolvedAppVariant,
   APP_LINK: process.env.EXPO_PUBLIC_APP_LINK || "",
   LEGAL: {
     TERMS_URL: process.env.EXPO_PUBLIC_TERMS_URL || "",
@@ -23,7 +31,7 @@ export const ENV = {
     BANNER_ID: process.env.EXPO_PUBLIC_BANNER_ID || "",
   },
   FEATURES: {
-    REVENUECAT_ENABLED: appVariant === "production",
+    REVENUECAT_ENABLED: resolvedAppVariant === "production",
   },
   KEYS: {
     REVENUECAT: process.env.EXPO_PUBLIC_REVENUECAT_API_KEY || "",

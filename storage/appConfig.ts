@@ -5,11 +5,10 @@ export function isOnboardingComplete(): boolean {
   return storage.getBoolean(STORAGE_KEYS.ONBOARDING_KEY) ?? false;
 }
 
-export function setOnboardingComplete() {
+export function setOnboardingComplete(): void {
   storage.set(STORAGE_KEYS.ONBOARDING_KEY, true);
 }
 
-
-export function setOnboardingIncomplete() {
-  storage.set("ONBOARDING_COMPLETE", "false");
+export function setOnboardingIncomplete(): void {
+  storage.set(STORAGE_KEYS.ONBOARDING_KEY, false);
 }

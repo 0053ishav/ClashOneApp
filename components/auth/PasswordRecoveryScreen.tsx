@@ -1,7 +1,9 @@
 import { useSignIn } from "@clerk/expo";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useHomeColors } from "@/theme/useHomeColors";
+import { HOME_BRANDING_ICON } from "@/config/branding";
 import { getPasswordValidationMessage, validatePassword } from "@/services/auth/passwordPolicy";
 import {
   clearPendingAuthProvider,
@@ -9,6 +11,7 @@ import {
 } from "@/services/auth/authProviderStorage";
 import {
   ActivityIndicator,
+  Image,
   ImageBackground,
   KeyboardAvoidingView,
   Platform,
@@ -21,7 +24,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const AUTH_BACKGROUND_IMAGE = require("@/assets/images/auth-background.png");
+const AUTH_BACKGROUND_IMAGE = require("@/assets/images/auth/auth-background.png");
 
 type RecoveryStep = "email" | "code" | "password";
 
@@ -40,6 +43,21 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
   const { signIn } = useSignIn();
   const router = useRouter();
   const params = useLocalSearchParams<{ email?: string }>();
+  const themeColors = useHomeColors();
+  const palette = useMemo(() => ({
+    navy: themeColors.background,
+    ink: themeColors.textDark,
+    surface: themeColors.surface,
+    surfaceRaised: themeColors.surfaceRaised,
+    border: themeColors.border,
+    gold: themeColors.gold,
+    text: themeColors.textPrimary,
+    muted: themeColors.textSecondary,
+    danger: themeColors.dangerLight,
+    success: themeColors.success,
+  }), [themeColors]);
+  const styles = useMemo(() => createStyles(palette), [palette]);
+  const isLightTheme = themeColors.background === "#F4F6FA";
   const [email, setEmail] = useState(params.email ?? "");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
@@ -143,18 +161,29 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
 
   return (
     <View style={styles.screen}>
-      <ImageBackground
-        source={AUTH_BACKGROUND_IMAGE}
-        resizeMode="cover"
-        style={StyleSheet.absoluteFillObject}
-      >
-        <View pointerEvents="none" style={styles.imageScrim} />
-      </ImageBackground>
+      {AUTH_BACKGROUND_IMAGE ? (
+        <ImageBackground
+          source={AUTH_BACKGROUND_IMAGE}
+          resizeMode="cover"
+          style={StyleSheet.absoluteFillObject}
+        >
+          <View pointerEvents="none" style={[styles.imageScrim, isLightTheme && styles.lightImageScrim]} />
+        </ImageBackground>
+      ) : (
+        <View pointerEvents="none" style={styles.backgroundPlaceholder}>
+          <View style={styles.backgroundGlow} />
+        </View>
+      )}
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.flex}>
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <View style={styles.brand}>
-              <View style={styles.brandMark}><Text style={styles.brandMarkText}>C</Text></View>
+              <Image
+                source={HOME_BRANDING_ICON}
+                style={styles.brandIcon}
+                resizeMode="contain"
+                accessibilityLabel="Clash One app icon"
+              />
               <Text style={styles.brandName}>CLASH ONE</Text>
               <Text style={styles.brandCaption}>ACCOUNT RECOVERY</Text>
             </View>
@@ -209,7 +238,7 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
               {notice ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle-outline" size={17} color={palette.success} /><Text style={styles.noticeText}>{notice}</Text></View> : null}
 
               <Pressable accessibilityRole="button" disabled={isSubmitting || (step === "email" ? !email.trim() : step === "code" ? !code.trim() : !validatePassword(password).valid)} onPress={() => void submit()} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, (isSubmitting || (step === "email" ? !email.trim() : step === "code" ? !code.trim() : !validatePassword(password).valid)) && styles.disabled]}>
-                {isSubmitting ? <ActivityIndicator color={palette.navy} /> : <><Text style={styles.primaryText}>{step === "email" ? "Send reset code" : step === "code" ? "Verify code" : "Update password"}</Text><Ionicons name="arrow-forward" size={18} color={palette.navy} /></>}
+                {isSubmitting ? <ActivityIndicator color={palette.ink} /> : <><Text style={styles.primaryText}>{step === "email" ? "Send reset code" : step === "code" ? "Verify code" : "Update password"}</Text><Ionicons name="arrow-forward" size={18} color={palette.ink} /></>}
               </Pressable>
               <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={() => router.replace("/sign-in?mode=sign-in")} style={styles.backButton}>
                 <Ionicons name="arrow-back" size={15} color={palette.muted} />
@@ -224,29 +253,43 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
   );
 }
 
-const palette = { navy: "#071326", surface: "#101f37", surfaceRaised: "#152742", border: "rgba(148,163,184,0.18)", gold: "#f6c453", text: "#f8fafc", muted: "#91a2b9", danger: "#fb7185", success: "#6ee7b7" };
-const styles = StyleSheet.create({
+type RecoveryPalette = {
+  navy: string;
+  ink: string;
+  surface: string;
+  surfaceRaised: string;
+  border: string;
+  gold: string;
+  text: string;
+  muted: string;
+  danger: string;
+  success: string;
+};
+
+const createStyles = (palette: RecoveryPalette) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.navy },
+  backgroundPlaceholder: { ...StyleSheet.absoluteFillObject, backgroundColor: palette.navy, overflow: "hidden" },
+  backgroundGlow: { position: "absolute", top: -150, right: -100, width: 360, height: 360, borderRadius: 180, backgroundColor: "rgba(251, 191, 36, 0.12)" },
   imageScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(4, 12, 26, 0.78)" },
+  lightImageScrim: { backgroundColor: "rgba(255, 255, 255, 0.22)" },
   safeArea: { flex: 1 },
   flex: { flex: 1 },
   content: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 22, paddingVertical: 28 },
   brand: { alignItems: "center", marginBottom: 26, gap: 5 },
-  brandMark: { width: 46, height: 46, borderRadius: 14, backgroundColor: palette.gold, alignItems: "center", justifyContent: "center", marginBottom: 5 },
-  brandMarkText: { color: palette.navy, fontSize: 29, fontWeight: "900" },
+  brandIcon: { width: 64, height: 64, marginBottom: 7 },
   brandName: { color: palette.text, fontSize: 17, fontWeight: "900", letterSpacing: 3 },
   brandCaption: { color: palette.muted, fontSize: 9, fontWeight: "800", letterSpacing: 2 },
   card: { backgroundColor: palette.surface, borderRadius: 22, borderWidth: 1, borderColor: palette.border, padding: 22, overflow: "hidden" },
   cardAccent: { position: "absolute", top: 0, left: 0, right: 0, height: 3, backgroundColor: palette.gold },
   stepRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 25 },
   stepItem: { alignItems: "center", gap: 7 },
-  stepDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#334155" },
+  stepDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.border },
   stepDotActive: { backgroundColor: palette.gold },
   stepLabel: { color: palette.muted, fontSize: 8, fontWeight: "800", letterSpacing: 1 },
   eyebrow: { color: palette.gold, fontSize: 9, fontWeight: "900", letterSpacing: 1.8 },
   title: { color: palette.text, fontSize: 25, fontWeight: "900", letterSpacing: -0.6, marginTop: 8 },
   subtitle: { color: palette.muted, fontSize: 13, lineHeight: 20, marginTop: 8, marginBottom: 22 },
-  label: { color: "#dbe4f0", fontSize: 12, fontWeight: "800", marginBottom: 8 },
+  label: { color: palette.text, fontSize: 12, fontWeight: "800", marginBottom: 8 },
   inputShell: { minHeight: 52, borderRadius: 12, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.navy, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14 },
   input: { flex: 1, color: palette.text, fontSize: 14, paddingVertical: 13 },
   textAction: { alignSelf: "flex-end", paddingVertical: 12 },
@@ -257,7 +300,7 @@ const styles = StyleSheet.create({
   noticeBox: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "rgba(110,231,183,0.09)", borderRadius: 10, padding: 11, marginTop: 16 },
   noticeText: { flex: 1, color: palette.success, fontSize: 12 },
   primaryButton: { minHeight: 52, borderRadius: 12, backgroundColor: palette.gold, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 22 },
-  primaryText: { color: palette.navy, fontSize: 14, fontWeight: "900" },
+  primaryText: { color: palette.ink, fontSize: 14, fontWeight: "900" },
   pressed: { opacity: 0.82 },
   disabled: { opacity: 0.45 },
   backButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 16 },

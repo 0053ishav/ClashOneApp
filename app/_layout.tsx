@@ -235,6 +235,11 @@ function RootLayoutContent() {
   useEffect(() => {
     if (routeAccess.state === "needs_onboarding") {
       onboardingCompletionPendingRef.current = true;
+
+      // Wait until the protected-route guard has enabled onboarding before navigating.
+      if (pathname !== "/onboarding") {
+        router.replace("/onboarding");
+      }
       return;
     }
 
@@ -249,7 +254,7 @@ function RootLayoutContent() {
     if (useAccountStore.getState().accounts.length === 0 && pathname !== "/owner-backup") {
       router.replace("/add-account");
     }
-  }, [routeAccess.state, router, ownerBackupGateOwnerId, userId, pathname]);
+  }, [routeAccess.state, router, ownerBackupGateOwnerId, ownerBackupDecisionRequired, userId, pathname]);
   const loadAccounts = useAccountStore((s) => s.loadAccounts);
   const loadLastSync = useAccountStore((s) => s.loadLastSync);
 
@@ -731,8 +736,6 @@ function RootLayoutContent() {
                   <Stack.Screen name="upload-json" />
                   <Stack.Screen name="value" />
                 </Stack.Protected>
-                <Stack.Screen name="privacy" />
-                <Stack.Screen name="terms" />
                 <Stack.Screen name="delete-account" />
                 <Stack.Screen name="+not-found" />
               </Stack>

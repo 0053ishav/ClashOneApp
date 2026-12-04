@@ -1,12 +1,16 @@
 import { useSignIn, useSignUp, useSSO } from "@clerk/expo";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
+import GoogleIcon from "@/assets/images/auth/google.svg";
+import DiscordIcon from "@/assets/images/auth/discord.svg";
 import * as AuthSession from "expo-auth-session";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useHomeColors } from "@/theme/useHomeColors";
 import { getPasswordValidationMessage, validatePassword } from "@/services/auth/passwordPolicy";
 import { getAuthErrorMessage } from "@/services/auth/authErrorMessage";
 import { ENV } from "@/config/env";
+import { HOME_BRANDING_ICON } from "@/config/branding";
 import { isCompromisedPasswordError, resolveSignInContinuation } from "@/services/auth/signInContinuation";
 import {
   clearPendingAuthProvider,
@@ -14,6 +18,7 @@ import {
 } from "@/services/auth/authProviderStorage";
 import {
   ActivityIndicator,
+  Image,
   ImageBackground,
   KeyboardAvoidingView,
   Linking,
@@ -29,7 +34,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 WebBrowser.maybeCompleteAuthSession();
 
-const AUTH_BACKGROUND_IMAGE = require("@/assets/images/auth-background.png");
+const AUTH_BACKGROUND_IMAGE = require("@/assets/images/auth/auth-background.png");
 
 type AuthMode = "sign-in" | "sign-up";
 type AuthStep =
@@ -58,6 +63,23 @@ export default function SignInScreen() {
   const { startSSOFlow } = useSSO();
   const { mode } = useLocalSearchParams<{ mode?: string }>();
   const router = useRouter();
+  const themeColors = useHomeColors();
+  const palette = useMemo(() => ({
+    navy: themeColors.background,
+    ink: themeColors.textDark,
+    navySoft: themeColors.surfaceRaised,
+    surface: themeColors.surface,
+    surfaceRaised: themeColors.surfaceRaised,
+    border: themeColors.border,
+    gold: themeColors.gold,
+    goldBright: themeColors.gold,
+    text: themeColors.textPrimary,
+    muted: themeColors.textSecondary,
+    danger: themeColors.dangerLight,
+    success: themeColors.success,
+  }), [themeColors]);
+  const styles = useMemo(() => createStyles(palette), [palette]);
+  const isLightTheme = themeColors.background === "#F4F6FA";
 
   const [authMode, setAuthMode] = useState<AuthMode>(
     mode === "sign-in" ? "sign-in" : "sign-up",
@@ -505,7 +527,7 @@ export default function SignInScreen() {
           resizeMode="cover"
           style={StyleSheet.absoluteFill}
         >
-          <View style={styles.imageScrim} />
+          <View style={[styles.imageScrim, isLightTheme && styles.lightImageScrim]} />
         </ImageBackground>
       ) : (
         <View pointerEvents="none" style={styles.backgroundPlaceholder}>
@@ -526,6 +548,12 @@ export default function SignInScreen() {
             showsVerticalScrollIndicator={false}
           >
             <View style={styles.brandHeader}>
+              <Image
+                source={HOME_BRANDING_ICON}
+                style={styles.brandIcon}
+                resizeMode="contain"
+                accessibilityLabel="Clash One app icon"
+              />
               <Text style={styles.brandName}>CLASH ONE</Text>
               <Text style={styles.brandCaption}>
                 YOUR VILLAGE. YOUR PROGRESS.
@@ -576,7 +604,7 @@ export default function SignInScreen() {
                         <Ionicons
                           name="cloud-done-outline"
                           size={14}
-                          color={colors.gold}
+                          color={palette.gold}
                         />
                         <Text style={styles.benefitText}>Cloud sync</Text>
                       </View>
@@ -584,7 +612,7 @@ export default function SignInScreen() {
                         <Ionicons
                           name="time-outline"
                           size={14}
-                          color={colors.gold}
+                          color={palette.gold}
                         />
                         <Text style={styles.benefitText}>Upgrade tracking</Text>
                       </View>
@@ -596,7 +624,7 @@ export default function SignInScreen() {
                     <Ionicons
                       name="mail-outline"
                       size={18}
-                      color={colors.muted}
+                      color={palette.muted}
                     />
                     <TextInput
                       autoCapitalize="none"
@@ -606,7 +634,7 @@ export default function SignInScreen() {
                       keyboardType="email-address"
                       onChangeText={setEmailAddress}
                       placeholder="you@example.com"
-                      placeholderTextColor={colors.muted}
+                      placeholderTextColor={palette.muted}
                       returnKeyType="next"
                       style={styles.input}
                       value={emailAddress}
@@ -635,7 +663,7 @@ export default function SignInScreen() {
                     <Ionicons
                       name="lock-closed-outline"
                       size={18}
-                      color={colors.muted}
+                      color={palette.muted}
                     />
                     <TextInput
                       autoCapitalize="none"
@@ -652,7 +680,7 @@ export default function SignInScreen() {
                           ? "Enter your password"
                           : "15–72 characters"
                       }
-                      placeholderTextColor={colors.muted}
+                      placeholderTextColor={palette.muted}
                       returnKeyType="done"
                       secureTextEntry={!showPassword}
                       maxLength={72}
@@ -671,7 +699,7 @@ export default function SignInScreen() {
                       <Ionicons
                         name={showPassword ? "eye-off-outline" : "eye-outline"}
                         size={19}
-                        color={colors.muted}
+                        color={palette.muted}
                       />
                     </Pressable>
                   </View>
@@ -690,10 +718,10 @@ export default function SignInScreen() {
                         onPress={() => setLegalAccepted((accepted) => !accepted)}
                         hitSlop={8}
                       >
-                        <Ionicons name={legalAccepted ? "checkbox" : "square-outline"} size={20} color={legalAccepted ? colors.gold : colors.muted} />
+                        <Ionicons name={legalAccepted ? "checkbox" : "square-outline"} size={20} color={legalAccepted ? palette.gold : palette.muted} />
                       </Pressable>
                       <Text style={styles.legalConsentText}>
-                        I agree to the <Text onPress={() => void Linking.openURL(ENV.LEGAL.TERMS_URL).catch(() => router.push("/terms"))} style={styles.legalConsentLink}>Terms of Service</Text> and <Text onPress={() => void Linking.openURL(ENV.LEGAL.PRIVACY_URL).catch(() => router.push("/privacy"))} style={styles.legalConsentLink}>Privacy Policy</Text>.
+                        I agree to the <Text onPress={() => void Linking.openURL("https://clashwidget.online/apps/clashone/terms-of-service/")} style={styles.legalConsentLink}>Terms of Service</Text> and <Text onPress={() => void Linking.openURL("https://clashwidget.online/apps/clashone/privacy-policy/")} style={styles.legalConsentLink}>Privacy Policy</Text>.
                       </Text>
                     </View>
                   )}
@@ -705,7 +733,7 @@ export default function SignInScreen() {
                     <Ionicons
                       name="keypad-outline"
                       size={18}
-                      color={colors.muted}
+                      color={palette.muted}
                     />
                     <TextInput
                       autoComplete="one-time-code"
@@ -716,7 +744,7 @@ export default function SignInScreen() {
                         setVerificationCode
                       }
                       placeholder="Enter 6-digit code"
-                      placeholderTextColor={colors.muted}
+                      placeholderTextColor={palette.muted}
                       style={styles.input}
                       value={verificationCode}
                     />
@@ -744,7 +772,7 @@ export default function SignInScreen() {
                     <Ionicons
                       name="arrow-back"
                       size={14}
-                      color={colors.muted}
+                      color={palette.muted}
                     />
                     <Text style={styles.inlineBackText}>
                       Change email or go back
@@ -758,7 +786,7 @@ export default function SignInScreen() {
                   <Ionicons
                     name="alert-circle-outline"
                     size={17}
-                    color={colors.danger}
+                    color={palette.danger}
                   />
                   <Text accessibilityRole="alert" style={styles.errorText}>
                     {errorMessage}
@@ -770,7 +798,7 @@ export default function SignInScreen() {
                   <Ionicons
                     name="information-circle-outline"
                     size={17}
-                    color={colors.success}
+                    color={palette.success}
                   />
                   <Text style={styles.noticeText}>{noticeMessage}</Text>
                 </View>
@@ -787,14 +815,14 @@ export default function SignInScreen() {
                 ]}
               >
                 {isSubmitting ? (
-                  <ActivityIndicator color={colors.navy} />
+                  <ActivityIndicator color={palette.ink} />
                 ) : (
                   <>
                     <Text style={styles.primaryButtonText}>{submitLabel}</Text>
                     <Ionicons
                       name="arrow-forward"
                       size={18}
-                      color={colors.navy}
+                      color={palette.ink}
                     />
                   </>
                 )}
@@ -818,11 +846,7 @@ export default function SignInScreen() {
                         pressed && styles.socialButtonPressed,
                       ]}
                     >
-                      <MaterialCommunityIcons
-                        name="google"
-                        size={19}
-                        color={colors.text}
-                      />
+                      <GoogleIcon width={19} height={20} />
                       <Text style={styles.socialButtonText}>Google</Text>
                     </Pressable>
                     <Pressable
@@ -834,7 +858,7 @@ export default function SignInScreen() {
                         pressed && styles.socialButtonPressed,
                       ]}
                     >
-                      <Text style={styles.discordMark}>D</Text>
+                      <DiscordIcon width={23} height={18} />
                       <Text style={styles.socialButtonText}>Discord</Text>
                     </Pressable>
                   </View>
@@ -880,7 +904,7 @@ export default function SignInScreen() {
                 <Ionicons
                   name="shield-checkmark-outline"
                   size={13}
-                  color={colors.muted}
+                  color={palette.muted}
                 />
                 <Text style={styles.footerSecurityText}>
                   Secure authentication powered by Clerk
@@ -898,21 +922,22 @@ export default function SignInScreen() {
   );
 }
 
-const colors = {
-  navy: "#071326",
-  navySoft: "#0b1b33",
-  surface: "#101f37",
-  surfaceRaised: "#152742",
-  border: "rgba(148, 163, 184, 0.18)",
-  gold: "#f6c453",
-  goldBright: "#ffd777",
-  text: "#f8fafc",
-  muted: "#91a2b9",
-  danger: "#fb7185",
-  success: "#6ee7b7",
+type AuthPalette = {
+  navy: string;
+  ink: string;
+  navySoft: string;
+  surface: string;
+  surfaceRaised: string;
+  border: string;
+  gold: string;
+  goldBright: string;
+  text: string;
+  muted: string;
+  danger: string;
+  success: string;
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: AuthPalette) => StyleSheet.create({
   flex: { flex: 1 },
   screen: { flex: 1, backgroundColor: colors.navy },
   safeArea: { flex: 1 },
@@ -955,6 +980,9 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(4, 12, 26, 0.78)",
   },
+  lightImageScrim: {
+    backgroundColor: "rgba(255, 255, 255, 0.22)",
+  },
   content: {
     flexGrow: 1,
     justifyContent: "center",
@@ -965,6 +993,11 @@ const styles = StyleSheet.create({
   brandHeader: {
     alignItems: "center",
     marginBottom: 25,
+  },
+  brandIcon: {
+    width: 64,
+    height: 64,
+    marginBottom: 12,
   },
   brandName: {
     color: colors.text,
@@ -987,7 +1020,7 @@ const styles = StyleSheet.create({
     paddingTop: 15,
     paddingBottom: 20,
     borderRadius: 23,
-    backgroundColor: "rgba(16, 31, 55, 0.96)",
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     overflow: "hidden",
@@ -1053,7 +1086,7 @@ const styles = StyleSheet.create({
   benefitItem: { flexDirection: "row", alignItems: "center", gap: 5 },
   benefitText: { color: colors.muted, fontSize: 10, fontWeight: "700" },
   label: {
-    color: "#dce5f2",
+    color: colors.text,
     fontSize: 12,
     fontWeight: "800",
     marginBottom: 8,
@@ -1080,7 +1113,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: "rgba(148, 163, 184, 0.22)",
-    backgroundColor: "rgba(5, 16, 33, 0.68)",
+    backgroundColor: colors.navy,
   },
   input: {
     flex: 1,
@@ -1139,7 +1172,7 @@ const styles = StyleSheet.create({
   primaryButtonPressed: { opacity: 0.86, transform: [{ scale: 0.99 }] },
   primaryButtonDisabled: { opacity: 0.42 },
   primaryButtonText: {
-    color: colors.navy,
+    color: colors.ink,
     fontSize: 14,
     fontWeight: "900",
     letterSpacing: 0.2,
@@ -1172,11 +1205,10 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     borderWidth: 1,
     borderColor: "rgba(148, 163, 184, 0.24)",
-    backgroundColor: "rgba(255,255,255,0.035)",
+    backgroundColor: colors.surfaceRaised,
   },
-  socialButtonPressed: { backgroundColor: "rgba(255,255,255,0.09)" },
+  socialButtonPressed: { backgroundColor: colors.border },
   socialButtonText: { color: colors.text, fontSize: 12, fontWeight: "800" },
-  discordMark: { color: "#a5b4fc", fontSize: 17, fontWeight: "900" },
   modeSwitch: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -1204,7 +1236,7 @@ const styles = StyleSheet.create({
   legalConsentText: { flex: 1, color: colors.muted, fontSize: 11, lineHeight: 17 },
   legalConsentLink: { color: colors.gold, fontWeight: "700" },
   footerLegal: {
-    color: "rgba(145, 162, 185, 0.72)",
+    color: colors.muted,
     fontSize: 9,
     textAlign: "center",
     lineHeight: 14,

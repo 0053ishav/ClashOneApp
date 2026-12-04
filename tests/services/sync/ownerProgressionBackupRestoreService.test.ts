@@ -121,13 +121,13 @@ describe("ownerProgressionBackupRestoreService", () => {
     (readLocalProgressionPresenceInDatabase as jest.Mock)
       .mockResolvedValueOnce("non_empty")
       .mockResolvedValueOnce("empty");
-    getAllAsync.mockResolvedValue([]);
+    getAllAsync.mockImplementation(async (sql: string) =>
+      sql.includes("SELECT player_tag FROM accounts") ? [{ player_tag: "#LOCAL1" }] : [],
+    );
     runAsync.mockResolvedValue({ changes: 1 });
   });
 
   it("restores all villages and owner revision in one SQLite transaction", async () => {
-    getAllAsync.mockResolvedValue([{ player_tag: "#LOCAL1" }]);
-
     const result = await restoreOwnerProgressionBackup({
       client,
       expectedCloudRevision: 9,

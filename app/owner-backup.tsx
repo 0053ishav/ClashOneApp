@@ -217,7 +217,7 @@ export default function OwnerBackupScreen() {
             }
           })();
         },
-      }););
+      });
     } catch {
       setError("Could not compare all local villages. The cloud backup has not been changed.");
     } finally {

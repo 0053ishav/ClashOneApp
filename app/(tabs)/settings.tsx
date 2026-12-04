@@ -2,6 +2,13 @@ import { ConfirmModal } from "@/components/ConfirmModal";
 import { ClerkAccountSection } from "@/components/settings/ClerkAccountSection";
 import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
 import { deleteClashOneAccountData } from "@/services/accountDeletionService";
+import { runAutomaticProgressionSync } from "@/services/sync/automaticProgressionSyncCoordinator";
+import {
+  listPendingProgressionSyncRecords,
+  type LocalProgressionSyncRecord,
+} from "@/services/sync/progressionSyncStateService";
+import { inspectOwnerProgressionBackup, type OwnerProgressionBackupInspection } from "@/services/sync/ownerProgressionBackupReadService";
+import { getOwnerProgressionBackupSyncState, type OwnerProgressionBackupSyncState } from "@/services/sync/ownerProgressionBackupSyncStateService";
 import { useClerk } from "@clerk/expo";
 import type { HomeColors } from "@/theme/home";
 import { useHomeColors } from "@/theme/useHomeColors";
@@ -16,6 +23,7 @@ import {
   type ReEngagementBoostDraft,
 } from "@/components/reEngagement/ReEngagementBoostQuickPanel";
 import {
+  assertAuthenticatedOwnerContext,
   captureAuthenticatedOwnerContext,
   clearAuthenticatedOwnerContext,
   setAuthenticatedOwnerId,
@@ -289,6 +297,22 @@ export default function SettingsScreen() {
   const setWidgetAccount = useAccountStore((s) => s.setWidgetAccount);
   const activeTag = useAccountStore((s) => s.activeTag);
 
+  const [ownerBackupSyncState, setOwnerBackupSyncState] =
+    useState<OwnerProgressionBackupSyncState | null>(null);
+  const [ownerBackupInspection, setOwnerBackupInspection] =
+    useState<OwnerProgressionBackupInspection | null>(null);
+  const [ownerBackupPendingCount, setOwnerBackupPendingCount] = useState(0);
+  const [ownerBackupStatusFailed, setOwnerBackupStatusFailed] = useState(false);
+  const [isRetryingOwnerBackup, setIsRetryingOwnerBackup] = useState(false);
+  const [showOwnerBackupErrorModal, setShowOwnerBackupErrorModal] = useState(false);
+
+  const [progressionSyncRecord, setProgressionSyncRecord] =
+    useState<LocalProgressionSyncRecord | null>(null);
+  const [ownerProgressionSyncRecords, setOwnerProgressionSyncRecords] =
+    useState<LocalProgressionSyncRecord[]>([]);
+  const [progressionSyncStatusFailed, setProgressionSyncStatusFailed] = useState(false);
+  const [isRetryingProgressionSync, setIsRetryingProgressionSync] = useState(false);
+
   const [goldPassSettings, setGoldPassSettings] =
     useState<GoldPassBoostSettings | null>(null);
   const [isLoadingGoldPassSettings, setIsLoadingGoldPassSettings] =
@@ -363,6 +387,51 @@ export default function SettingsScreen() {
     }, [loadAccounts, loadLastSync]),
   );
 
+  const refreshOwnerBackupStatus = useCallback(async () => {
+    if (!supabaseClient) {
+      setOwnerBackupInspection(null);
+      setOwnerBackupSyncState(null);
+      setOwnerBackupPendingCount(0);
+      setOwnerBackupStatusFailed(true);
+      return;
+    }
+    try {
+      const ownerContext = captureAuthenticatedOwnerContext();
+      const [inspection, syncState, pending] = await Promise.all([
+        inspectOwnerProgressionBackup(supabaseClient),
+        getOwnerProgressionBackupSyncState(),
+        listPendingProgressionSyncRecords(),
+      ]);
+      assertAuthenticatedOwnerContext(ownerContext);
+      setOwnerBackupInspection(inspection);
+      setOwnerBackupSyncState(syncState);
+      setOwnerBackupPendingCount(pending.length);
+      setOwnerBackupStatusFailed(false);
+    } catch {
+      setOwnerBackupStatusFailed(true);
+    }
+  }, [supabaseClient]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshOwnerBackupStatus();
+    }, [refreshOwnerBackupStatus]),
+  );
+
+  const retryOwnerBackup = async () => {
+    if (!supabaseClient || isRetryingOwnerBackup) return;
+    setIsRetryingOwnerBackup(true);
+    try {
+      const ownerContext = captureAuthenticatedOwnerContext();
+      await runAutomaticProgressionSync(supabaseClient);
+      assertAuthenticatedOwnerContext(ownerContext);
+      await refreshOwnerBackupStatus();
+    } catch {
+      setShowOwnerBackupErrorModal(true);
+    } finally {
+      setIsRetryingOwnerBackup(false);
+    }
+  };
   useEffect(() => {
     const acc = accounts.find((a) => a.tag === activeTag);
     if (!acc) return;
@@ -714,6 +783,63 @@ export default function SettingsScreen() {
           }}
         />
 
+        <Section title="Cloud backup">
+          <Row
+            title="Owner backup status"
+            icon="cloud-done-outline"
+            iconColor={
+              ownerBackupSyncState?.errorCode?.includes("CONFLICT") ||
+              ownerBackupSyncState?.errorCode === "OWNER_BACKUP_RESTORE_REQUIRED" ||
+              ownerBackupSyncState?.errorCode === "OWNER_BACKUP_INVALID_STATE" ||
+              ownerBackupSyncState?.restoreDeferred
+                ? RED
+                : colors.gold
+            }
+            subtitle={
+              ownerBackupStatusFailed
+                ? "Could not read the owner backup status. Local villages are unchanged."
+                : ownerBackupSyncState?.restoreDeferred
+                  ? "Restore deferred — all automatic uploads are paused until you choose what to keep"
+                  : ownerBackupSyncState?.errorCode?.includes("CONFLICT") ||
+                    ownerBackupSyncState?.errorCode === "OWNER_BACKUP_RESTORE_REQUIRED" ||
+                    ownerBackupSyncState?.errorCode === "OWNER_BACKUP_UNSUPPORTED_SCHEMA" ||
+                    ownerBackupSyncState?.errorCode === "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED" ||
+                    ownerBackupSyncState?.errorCode === "OWNER_BACKUP_INVALID_STATE"
+                    ? "Owner backup needs review. All linked villages are protected from automatic overwrite."
+                    : ownerBackupSyncState?.retryAtMs
+                      ? "Backup retry scheduled for " + new Date(ownerBackupSyncState.retryAtMs).toLocaleString()
+                      : ownerBackupInspection?.status === "available"
+                        ? ownerBackupInspection.backup.state.accounts.length + " villages · revision " + ownerBackupInspection.backup.revision + " · updated " + new Date(ownerBackupInspection.backup.updatedAt).toLocaleString()
+                        : ownerBackupInspection?.status === "unsupported_schema" || ownerBackupInspection?.status === "invalid_backup"
+                          ? "Owner backup needs attention"
+                          : ownerBackupInspection?.status === "not_found"
+                            ? "No cloud backup yet"
+                            : "Checking owner backup"
+            }
+          />
+          <Row
+            title="Manage all villages"
+            subtitle="Review, restore, or replace the complete backup for this Clash One account"
+            icon="people-outline"
+            chevron
+            onPress={() => router.push("/owner-backup")}
+          />
+          {(ownerBackupPendingCount > 0 || ownerBackupSyncState?.retryAtMs != null) &&
+            !ownerBackupSyncState?.restoreDeferred &&
+            !ownerBackupSyncState?.errorCode?.includes("CONFLICT") &&
+            ownerBackupSyncState?.errorCode !== "OWNER_BACKUP_RESTORE_REQUIRED" &&
+            ownerBackupSyncState?.errorCode !== "OWNER_BACKUP_UNSUPPORTED_SCHEMA" &&
+            ownerBackupSyncState?.errorCode !== "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED" &&
+            ownerBackupSyncState?.errorCode !== "OWNER_BACKUP_INVALID_STATE" && (
+              <Row
+                title={isRetryingOwnerBackup ? "Checking backup…" : "Retry owner backup"}
+                subtitle={ownerBackupPendingCount + " pending village change(s) will be captured in one owner-wide revision"}
+                icon="refresh-outline"
+                onPress={() => void retryOwnerBackup()}
+                value={!supabaseClient ? "Unavailable" : undefined}
+              />
+            )}
+        </Section>
         <Section title="Game tools">
           <Row
             title="Magic Items"
@@ -1513,6 +1639,14 @@ export default function SettingsScreen() {
             );
           }
         }}
+      />
+      <ConfirmModal
+        visible={showOwnerBackupErrorModal}
+        title="Backup check failed"
+        message="Your local villages are unchanged. Check your connection and try again."
+        confirmText="Got it"
+        onCancel={() => setShowOwnerBackupErrorModal(false)}
+        onConfirm={() => setShowOwnerBackupErrorModal(false)}
       />
       <ConfirmModal
         visible={showBuilderErrorModal}

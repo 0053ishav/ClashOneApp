@@ -96,6 +96,7 @@ describe("initDatabase", () => {
     expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS building_progress");
     expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS player_profile_cache");
     expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS magic_item_usage_events");
+    expect(executedSql).toContain("ADD COLUMN restore_deferred INTEGER NOT NULL DEFAULT 0");
     expect(executedSql).toContain("CREATE TABLE accounts_v14");
     expect(executedSql).toContain("CREATE TABLE structure_instances_v14");
     expect(executedSql).toContain("CREATE TABLE planner_plans_v14");
@@ -126,7 +127,7 @@ describe("initDatabase", () => {
     expect(executedSql).toContain("WHEN item_id LIKE 'book-of-%' THEN 'book'");
     expect(executedSql).toContain("WHEN item_id LIKE 'hammer-of-%' THEN 'hammer'");
 
-    expect(database.runAsync).toHaveBeenCalledTimes(15);
+    expect(database.runAsync).toHaveBeenCalledTimes(17);
     expect(database.getAllAsync).toHaveBeenCalledWith(
       "PRAGMA table_info(upgrades)",
     );
@@ -184,7 +185,7 @@ describe("initDatabase", () => {
     expect(executedSql).toContain("item_type TEXT NOT NULL DEFAULT 'unknown'");
     expect(executedSql).toContain("idx_magic_item_usage_account_source_time");
     expect(executedSql).toContain("idx_magic_item_usage_account_type_time");
-    expect(database.runAsync).toHaveBeenCalledTimes(2);
+    expect(database.runAsync).toHaveBeenCalledTimes(4);
     expect(database.runAsync).toHaveBeenCalledWith(
       "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
       [14],
@@ -192,6 +193,14 @@ describe("initDatabase", () => {
     expect(database.runAsync).toHaveBeenCalledWith(
       "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
       [15],
+    );
+    expect(database.runAsync).toHaveBeenCalledWith(
+      "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
+      [16],
+    );
+    expect(database.runAsync).toHaveBeenCalledWith(
+      "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
+      [17],
     );
   });
 
@@ -224,6 +233,14 @@ describe("initDatabase", () => {
     expect(database.runAsync).toHaveBeenCalledWith(
       "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
       [15],
+    );
+    expect(database.runAsync).toHaveBeenCalledWith(
+      "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
+      [16],
+    );
+    expect(database.runAsync).toHaveBeenCalledWith(
+      "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
+      [17],
     );
   });
 
@@ -271,6 +288,6 @@ describe("initDatabase", () => {
       ([sql]) => String(sql).includes("MAX(version)"),
     );
     expect(schemaVersionReads).toHaveLength(1);
-    expect(database.runAsync).toHaveBeenCalledTimes(15);
+    expect(database.runAsync).toHaveBeenCalledTimes(17);
   });
 });

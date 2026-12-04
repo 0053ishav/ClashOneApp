@@ -22,6 +22,8 @@ const OWNER_PRIVATE_TABLES = [
   "accounts",
   // Delete this last: progression-table cascades fire dirty triggers during cleanup.
   "progression_sync_state",
+  // Owner backup state is removed after per-village trigger metadata.
+  "owner_progression_backup_state",
 ] as const;
 
 /**
@@ -36,6 +38,12 @@ export async function deleteClashOneAccountData(
   assertAuthenticatedOwnerContext(ownerContext);
 
   if (client) {
+    const { error: ownerBackupError } = await client
+      .from("owner_progression_backups")
+      .delete()
+      .not("owner_user_id", "is", null);
+    if (ownerBackupError) throw ownerBackupError;
+
     const { error } = await client
       .from("player_accounts")
       .delete()

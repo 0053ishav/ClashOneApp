@@ -54,31 +54,20 @@ async function readOptionalRow(
 }
 
 /**
- * Capture the portable progression aggregate for one authenticated owner and
- * Clash of Clans player tag. This is a read-only local export: it never writes
- * to Supabase and never includes the Clerk owner ID in the payload.
+ * Read one village using a caller-owned SQLite read transaction. Owner backup
+ * export reuses this mapper so every linked village is captured from the same
+ * database snapshot.
  */
-export async function exportLocalProgressionSnapshot(
+export async function exportProgressionSnapshotFromOwnerDatabase(
+  db: SnapshotReadDatabase,
+  ownerUserId: string,
   playerTag: PlayerTag,
-): Promise<ExportedProgressionSnapshot> {
-  if (!playerTag.trim()) {
-    throw new Error("INVALID_ACCOUNT_TAG");
-  }
-
-  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
-
-  let state: ProgressionSnapshotStateV1 | undefined;
-
-  // A complete aggregate must come from one SQLite read snapshot. The exclusive
-  // transaction uses its own connection, so unrelated app queries cannot
-  // accidentally join this read transaction. All reads must use txn.
-  await db.withExclusiveTransactionAsync(async (txn) => {
-    const account = await txn.getFirstAsync<AccountExistsRow>(ACCOUNT_EXISTS_SQL, [
+): Promise<ProgressionSnapshotStateV1> {
+    const account = await db.getFirstAsync<AccountExistsRow>(ACCOUNT_EXISTS_SQL, [
       ownerUserId,
       playerTag,
     ]);
     if (!account) {
-      assertAuthenticatedOwnerContext(ownerContext);
       throw new Error("SYNC_ACCOUNT_NOT_FOUND");
     }
 
@@ -86,7 +75,7 @@ export async function exportLocalProgressionSnapshot(
       buildingProgress, magicItemInventory, activeMagicEffects,
       magicItemUsageEvents, importedBoosts, goldPassSettings,
       reEngagementBoostSettings] = await Promise.all([
-      readRows(txn, `
+      readRows(db, `
         SELECT id, village, data_id AS dataId, instance_number AS instanceNumber,
                current_level AS currentLevel, supercharge_level AS superchargeLevel,
                identity_confidence AS identityConfidence
@@ -94,14 +83,14 @@ export async function exportLocalProgressionSnapshot(
         WHERE owner_user_id = ? AND account_player_tag = ?
         ORDER BY village, data_id, instance_number, id
       `, ownerUserId, playerTag),
-      readRows(txn, `
+      readRows(db, `
         SELECT id, village, name, created_at_ms AS createdAtMs,
                updated_at_ms AS updatedAtMs, snapshot_at_ms AS snapshotAtMs
         FROM planner_plans
         WHERE owner_user_id = ? AND account_player_tag = ?
         ORDER BY created_at_ms, id
       `, ownerUserId, playerTag),
-      readRows(txn, `
+      readRows(db, `
         SELECT id, plan_id AS planId, candidate_id AS candidateId,
                target_level AS targetLevel, lane_json AS laneJson,
                user_order AS userOrder, created_at_ms AS createdAtMs,
@@ -111,7 +100,7 @@ export async function exportLocalProgressionSnapshot(
         WHERE owner_user_id = ? AND account_player_tag = ?
         ORDER BY plan_id, user_order, created_at_ms, id
       `, ownerUserId, playerTag),
-      readRows(txn, `
+      readRows(db, `
         SELECT id, village, data_id AS dataId, entity, type,
                sub_type AS subType, upgrade_type AS upgradeType,
                builder_type AS builderType, builder_slot AS builderSlot,
@@ -132,13 +121,13 @@ export async function exportLocalProgressionSnapshot(
         WHERE owner_user_id = ? AND account_player_tag = ?
         ORDER BY start_time, id
       `, ownerUserId, playerTag),
-      readRows(txn, `
+      readRows(db, `
         SELECT id, data_id AS dataId, type, level, cooldown, is_active AS isActive
         FROM entities
         WHERE owner_user_id = ? AND account_player_tag = ?
         ORDER BY type, data_id, id
       `, ownerUserId, playerTag),
-      readRows(txn, `
+      readRows(db, `
         SELECT id, village, data_id AS dataId, normal_level AS normalLevel,
                building_count AS buildingCount,
                supercharge_level AS superchargeLevel
@@ -146,27 +135,27 @@ export async function exportLocalProgressionSnapshot(
         WHERE owner_user_id = ? AND account_player_tag = ?
         ORDER BY village, data_id, normal_level, supercharge_level, id
       `, ownerUserId, playerTag),
-      readRows(txn, `
+      readRows(db, `
         SELECT item_id AS itemId, quantity
         FROM magic_item_inventory
         WHERE owner_user_id = ? AND account_player_tag = ?
         ORDER BY item_id
       `, ownerUserId, playerTag),
-      readRows(txn, `
+      readRows(db, `
         SELECT id, item_id AS itemId, started_at AS startedAt,
                expires_at AS expiresAt, village
         FROM active_magic_effects
         WHERE owner_user_id = ? AND account_player_tag = ?
         ORDER BY started_at, id
       `, ownerUserId, playerTag),
-      readRows(txn, `
+      readRows(db, `
         SELECT event_id AS eventId, item_id AS itemId,
                item_type AS itemType, quantity, used_at AS usedAt, source
         FROM magic_item_usage_events
         WHERE owner_user_id = ? AND account_player_tag = ?
         ORDER BY used_at, event_id
       `, ownerUserId, playerTag),
-      readOptionalRow(txn, `
+      readOptionalRow(db, `
         SELECT builder_boost_seconds AS builderBoostSeconds,
                lab_boost_seconds AS labBoostSeconds,
                clocktower_boost_seconds AS clocktowerBoostSeconds,
@@ -175,14 +164,14 @@ export async function exportLocalProgressionSnapshot(
         WHERE owner_user_id = ? AND account_player_tag = ?
         LIMIT 1
       `, ownerUserId, playerTag),
-      readOptionalRow(txn, `
+      readOptionalRow(db, `
         SELECT builder_boost_percent AS builderBoostPercent,
                research_boost_percent AS researchBoostPercent
         FROM gold_pass_settings
         WHERE owner_user_id = ? AND account_player_tag = ?
         LIMIT 1
       `, ownerUserId, playerTag),
-      readOptionalRow(txn, `
+      readOptionalRow(db, `
         SELECT builder_boost_percent AS builderBoostPercent,
                builder_boost_expires_at AS builderBoostExpiresAt,
                research_boost_percent AS researchBoostPercent,
@@ -192,8 +181,6 @@ export async function exportLocalProgressionSnapshot(
         LIMIT 1
       `, ownerUserId, playerTag),
     ]);
-
-    assertAuthenticatedOwnerContext(ownerContext);
 
     const snapshotState: ProgressionSnapshotStateV1 = {
       format: PROGRESSION_SNAPSHOT_FORMAT,
@@ -211,7 +198,33 @@ export async function exportLocalProgressionSnapshot(
       reEngagementBoostSettings,
     };
     assertProgressionSnapshotStateV1(snapshotState);
-    state = snapshotState;
+    return snapshotState;
+}
+/**
+ * Capture the portable progression aggregate for one authenticated owner and
+ * Clash of Clans player tag. This is a read-only local export: it never writes
+ * to Supabase and never includes the Clerk owner ID in the payload.
+ */
+export async function exportLocalProgressionSnapshot(
+  playerTag: PlayerTag,
+): Promise<ExportedProgressionSnapshot> {
+  if (!playerTag.trim()) {
+    throw new Error("INVALID_ACCOUNT_TAG");
+  }
+
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+
+  let state: ProgressionSnapshotStateV1 | undefined;
+
+  // A complete aggregate must come from one SQLite read snapshot. The same
+  // mapper is used by owner export to capture every village within one txn.
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    state = await exportProgressionSnapshotFromOwnerDatabase(
+      txn,
+      ownerUserId,
+      playerTag,
+    );
+    assertAuthenticatedOwnerContext(ownerContext);
   });
 
   assertAuthenticatedOwnerContext(ownerContext);

@@ -3,17 +3,27 @@ import {
   captureAuthenticatedOwnerContext,
 } from "@/services/authenticatedOwnerContext";
 import type { ClashOneSupabaseClient } from "@/services/supabase/supabaseClient";
-import { ProgressionSnapshotConflictError } from "@/services/supabase/progressionSnapshotRepository";
-import type { PlayerTag } from "@/types/identity";
-import { inspectCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotReadService";
-import { syncLocalProgressionToCloud } from "@/services/sync/progressionSyncService";
+import {
+  getOwnerProgressionBackup,
+  OwnerProgressionBackupConflictError,
+  saveOwnerProgressionBackup,
+} from "@/services/supabase/ownerProgressionBackupRepository";
 import {
   listPendingProgressionSyncRecords,
-  markProgressionGenerationSynced,
-  recordProgressionSyncConflict,
-  recordProgressionSyncFailure,
   type LocalProgressionSyncRecord,
 } from "@/services/sync/progressionSyncStateService";
+import { exportLocalOwnerProgressionBackup } from "@/services/sync/ownerProgressionBackupExporter";
+import { migrateLegacyCloudSnapshotsToOwnerBackup } from "@/services/sync/ownerProgressionBackupLegacyMigration";
+import {
+  getOwnerProgressionBackupSyncState,
+  markOwnerProgressionBackupSynced,
+  recordOwnerProgressionBackupConflict,
+  recordOwnerProgressionBackupFailure,
+} from "@/services/sync/ownerProgressionBackupSyncStateService";
+import {
+  OWNER_PROGRESSION_BACKUP_SCHEMA_VERSION,
+  assertOwnerProgressionBackupStateV1,
+} from "@/services/sync/ownerProgressionBackupContract";
 
 const RETRY_BASE_MS = 5_000;
 const RETRY_MAX_MS = 6 * 60 * 60 * 1_000;
@@ -30,21 +40,23 @@ export interface AutomaticProgressionSyncSummary {
   nextRetryAtMs: number | null;
 }
 
-function isConflictPaused(record: LocalProgressionSyncRecord): boolean {
-  return record.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT" ||
-    record.errorCode === "PROGRESSION_SNAPSHOT_UNRESOLVED_CLOUD_STATE";
+function isConflictCode(code: string | null): boolean {
+  return code !== null && (
+    code === "OWNER_PROGRESSION_BACKUP_CONFLICT" ||
+    code === "OWNER_BACKUP_RESTORE_REQUIRED" ||
+    code === "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED" ||
+    code === "OWNER_BACKUP_UNSUPPORTED_SCHEMA" ||
+    code === "OWNER_BACKUP_INVALID_STATE" ||
+    code.startsWith("LEGACY_PROGRESS_BACKUP_SCHEMA_UNSUPPORTED")
+  );
 }
 
 function errorCode(error: unknown): string {
   if (
-    error &&
-    typeof error === "object" &&
-    "code" in error &&
-    typeof error.code === "string" &&
-    /^[A-Z0-9_:-]{1,80}$/.test(error.code)
-  ) {
-    return error.code;
-  }
+    error && typeof error === "object" &&
+    "code" in error && typeof error.code === "string" &&
+    /^[A-Z0-9_:-]{1,100}$/.test(error.code)
+  ) return error.code;
   return "SYNC_NETWORK_OR_SERVER_ERROR";
 }
 
@@ -53,168 +65,182 @@ function retryAt(retryCount: number, now: number): number {
   return now + Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** exponent);
 }
 
-async function pauseForConflict(
-  playerTag: PlayerTag,
-  generation: number,
-  currentCloudRevision: number | null,
-): Promise<void> {
-  await recordProgressionSyncConflict({
-    playerTag,
-    generation,
-    currentCloudRevision,
-  });
+function emptySummary(): AutomaticProgressionSyncSummary {
+  return {
+    attempted: 0,
+    uploaded: 0,
+    conflicted: 0,
+    deferred: 0,
+    failed: 0,
+    nextRetryAtMs: null,
+  };
 }
 
-async function syncOneVillage(
+async function syncOwnerBackup(
   client: ClashOneSupabaseClient,
-  record: LocalProgressionSyncRecord,
-): Promise<"uploaded" | "conflicted" | "deferred" | "failed"> {
+  records: readonly LocalProgressionSyncRecord[],
+): Promise<AutomaticProgressionSyncSummary> {
   const ownerContext = captureAuthenticatedOwnerContext();
-  const now = Date.now();
-
-  if (isConflictPaused(record)) return "conflicted";
-  if (record.retryAtMs !== null && record.retryAtMs > now) return "deferred";
+  const summary = emptySummary();
+  const syncState = await getOwnerProgressionBackupSyncState();
+  assertAuthenticatedOwnerContext(ownerContext);
 
   try {
-    // This authenticated read is also the network-availability gate. Offline,
-    // expired-token, and server failures are retried without changing revisions.
-    const inspection = await inspectCloudProgressionSnapshot({
-      client,
-      playerTag: record.playerTag,
+    let cloud = await getOwnerProgressionBackup(client);
+    assertAuthenticatedOwnerContext(ownerContext);
+
+    if (!cloud && syncState.cloudRevision === null) {
+      // Preserve existing cloud-only village backups when upgrading from the
+      // legacy per-village model. This copies cloud data only; it never merges
+      // local device state into the legacy migration.
+      try {
+        const migrated = await migrateLegacyCloudSnapshotsToOwnerBackup(client);
+        assertAuthenticatedOwnerContext(ownerContext);
+        if (migrated) {
+          await recordOwnerProgressionBackupConflict(
+            migrated.revision,
+            "OWNER_BACKUP_RESTORE_REQUIRED",
+          );
+          summary.conflicted = 1;
+          return summary;
+        }
+      } catch (migrationError) {
+        const migrationErrorMessage =
+          migrationError instanceof Error ? migrationError.message : "";
+
+        if (
+          migrationErrorMessage.startsWith("LEGACY_PROGRESS_BACKUP_SCHEMA_UNSUPPORTED") ||
+          migrationErrorMessage.startsWith("LEGACY_PROGRESS_BACKUP_INVALID")
+        ) {
+          await recordOwnerProgressionBackupConflict(
+            null,
+            "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED",
+          );
+          summary.conflicted = 1;
+          return summary;
+        }
+        throw migrationError;
+      }
+    }
+
+    cloud = await getOwnerProgressionBackup(client);
+    assertAuthenticatedOwnerContext(ownerContext);
+
+    if (syncState.restoreDeferred) {
+      summary.deferred = 1;
+      return summary;
+    }
+    if (isConflictCode(syncState.errorCode)) {
+      summary.conflicted = 1;
+      return summary;
+    }
+    if (syncState.retryAtMs !== null && syncState.retryAtMs > Date.now()) {
+      summary.deferred = 1;
+      summary.nextRetryAtMs = syncState.retryAtMs;
+      return summary;
+    }
+
+    if (!cloud && syncState.cloudRevision !== null) {
+      await recordOwnerProgressionBackupConflict(
+        null,
+        "OWNER_PROGRESSION_BACKUP_CONFLICT",
+      );
+      summary.conflicted = 1;
+      return summary;
+    }
+
+    if (cloud && syncState.cloudRevision === null) {
+      await recordOwnerProgressionBackupConflict(
+        cloud.revision,
+        "OWNER_BACKUP_RESTORE_REQUIRED",
+      );
+      summary.conflicted = 1;
+      return summary;
+    }
+
+    if (cloud && cloud.state_schema_version !== OWNER_PROGRESSION_BACKUP_SCHEMA_VERSION) {
+      await recordOwnerProgressionBackupConflict(
+        cloud.revision,
+        "OWNER_BACKUP_UNSUPPORTED_SCHEMA",
+      );
+      summary.conflicted = 1;
+      return summary;
+    }
+
+    if (cloud && cloud.revision !== syncState.cloudRevision) {
+      await recordOwnerProgressionBackupConflict(
+        cloud.revision,
+        "OWNER_PROGRESSION_BACKUP_CONFLICT",
+      );
+      summary.conflicted = 1;
+      return summary;
+    }
+
+    if (cloud) {
+      try {
+        assertOwnerProgressionBackupStateV1(cloud.state);
+      } catch {
+        await recordOwnerProgressionBackupConflict(
+          cloud.revision,
+          "OWNER_BACKUP_INVALID_STATE",
+        );
+        summary.conflicted = 1;
+        return summary;
+      }
+    }
+
+    if (records.length === 0) return summary;
+    summary.attempted = 1;
+
+    const exported = await exportLocalOwnerProgressionBackup();
+    assertAuthenticatedOwnerContext(ownerContext);
+    const saved = await saveOwnerProgressionBackup(client, {
+      state: exported.state,
+      stateSchemaVersion: exported.stateSchemaVersion,
+      expectedRevision: cloud?.revision ?? null,
+      clientUpdatedAt: exported.clientUpdatedAt,
     });
     assertAuthenticatedOwnerContext(ownerContext);
 
-    if (inspection.localPresence === "account_missing") {
-      await pauseForConflict(
-        record.playerTag,
-        record.generation,
-        inspection.status === "available" || inspection.status === "unsupported_schema" || inspection.status === "invalid_snapshot"
-          ? inspection.cloud.revision
-          : null,
-      );
-      return "conflicted";
-    }
-
-    if (inspection.status === "unsupported_schema" || inspection.status === "invalid_snapshot") {
-      await pauseForConflict(
-        record.playerTag,
-        record.generation,
-        inspection.cloud.revision,
-      );
-      return "conflicted";
-    }
-
-    if (inspection.status === "not_found") {
-      if (record.cloudRevision !== null) {
-        await pauseForConflict(record.playerTag, record.generation, null);
-        return "conflicted";
-      }
-
-      if (inspection.localPresence === "empty") {
-        // Nothing to back up. Consume this generation without creating an
-        // empty cloud snapshot; the next real progression write becomes dirty.
-        await markProgressionGenerationSynced({
-          playerTag: record.playerTag,
-          generation: record.generation,
-          cloudRevision: null,
-        });
-        return "deferred";
-      }
-
-      const saved = await syncLocalProgressionToCloud({
-        client,
-        playerTag: record.playerTag,
-        expectedRevision: null,
-      });
-      assertAuthenticatedOwnerContext(ownerContext);
-      await markProgressionGenerationSynced({
-        playerTag: record.playerTag,
-        generation: record.generation,
-        cloudRevision: saved.revision,
-      });
-      return "uploaded";
-    }
-
-    // A cloud snapshot with no locally recorded base revision is not consent
-    // to overwrite it. New devices must restore explicitly first.
-    if (record.cloudRevision === null) {
-      await pauseForConflict(
-        record.playerTag,
-        record.generation,
-        inspection.cloud.revision,
-      );
-      return "conflicted";
-    }
-
-    // Never auto-upload an empty aggregate over an existing cloud snapshot.
-    // This covers reset/clear operations without guessing whether the deletion
-    // was intentional or a restore/import intermediate state.
-    if (inspection.localPresence === "empty") {
-      await pauseForConflict(
-        record.playerTag,
-        record.generation,
-        inspection.cloud.revision,
-      );
-      return "conflicted";
-    }
-
-    if (inspection.cloud.revision !== record.cloudRevision) {
-      await pauseForConflict(
-        record.playerTag,
-        record.generation,
-        inspection.cloud.revision,
-      );
-      return "conflicted";
-    }
-
-    const saved = await syncLocalProgressionToCloud({
-      client,
-      playerTag: record.playerTag,
-      expectedRevision: record.cloudRevision,
+    await markOwnerProgressionBackupSynced({
+      revision: saved.revision,
+      records,
     });
     assertAuthenticatedOwnerContext(ownerContext);
-
-    // Mark only the generation captured before export. If another local write
-    // occurred during the upload, the newer generation remains pending.
-    await markProgressionGenerationSynced({
-      playerTag: record.playerTag,
-      generation: record.generation,
-      cloudRevision: saved.revision,
-    });
-    return "uploaded";
+    summary.uploaded = 1;
+    return summary;
   } catch (error) {
     assertAuthenticatedOwnerContext(ownerContext);
-    if (error instanceof ProgressionSnapshotConflictError) {
-      await pauseForConflict(
-        record.playerTag,
-        record.generation,
+    if (error instanceof OwnerProgressionBackupConflictError) {
+      await recordOwnerProgressionBackupConflict(
         error.currentRevision,
+        "OWNER_PROGRESSION_BACKUP_CONFLICT",
       );
-      return "conflicted";
+      summary.conflicted = 1;
+      return summary;
     }
 
-    const nextAttempt = record.retryCount + 1;
-    await recordProgressionSyncFailure({
-      playerTag: record.playerTag,
-      generation: record.generation,
+    const retryCount = syncState.retryCount + 1;
+    const nextRetryAtMs = retryAt(retryCount, Date.now());
+    await recordOwnerProgressionBackupFailure({
       errorCode: errorCode(error),
-      retryAtMs: retryAt(nextAttempt, Date.now()),
+      retryAtMs: nextRetryAtMs,
     });
-    return "failed";
+    summary.failed = 1;
+    summary.nextRetryAtMs = nextRetryAtMs;
+    return summary;
   }
 }
 
 /**
- * Runs a single serialized pass over dirty villages for the active Clerk owner.
- * Every upload uses the existing create-only/CAS snapshot writer; this layer
- * never performs last-write-wins or an implicit restore.
+ * One owner backup is the cloud consistency boundary. Any village mutation
+ * captures every linked village and advances one owner-wide revision; no
+ * per-village cloud snapshot is written by this coordinator.
  */
 export function runAutomaticProgressionSync(
   client: ClashOneSupabaseClient,
 ): Promise<AutomaticProgressionSyncSummary> {
   if (inFlightRun) {
-    // A SQLite change or lifecycle event may arrive during an upload. Queue one
-    // fresh pass after the active one so a newer generation is not stranded.
     return inFlightRun.catch(() => undefined).then(() => runAutomaticProgressionSync(client));
   }
 
@@ -222,35 +248,7 @@ export function runAutomaticProgressionSync(
     const ownerContext = captureAuthenticatedOwnerContext();
     const records = await listPendingProgressionSyncRecords();
     assertAuthenticatedOwnerContext(ownerContext);
-
-    const summary: AutomaticProgressionSyncSummary = {
-      attempted: 0,
-      uploaded: 0,
-      conflicted: 0,
-      deferred: 0,
-      failed: 0,
-      nextRetryAtMs: null,
-    };
-
-    for (const record of records) {
-      assertAuthenticatedOwnerContext(ownerContext);
-      const result = await syncOneVillage(client, record);
-      summary.attempted += 1;
-      if (result === "uploaded") summary.uploaded += 1;
-      else if (result === "conflicted") summary.conflicted += 1;
-      else if (result === "deferred") summary.deferred += 1;
-      else summary.failed += 1;
-    }
-
-    const remaining = await listPendingProgressionSyncRecords();
-    assertAuthenticatedOwnerContext(ownerContext);
-    summary.nextRetryAtMs = remaining
-      .filter((record) => !isConflictPaused(record) && record.retryAtMs !== null)
-      .reduce<number | null>((earliest, record) =>
-        earliest === null || record.retryAtMs! < earliest ? record.retryAtMs : earliest,
-      null);
-
-    return summary;
+    return syncOwnerBackup(client, records);
   })();
 
   const tracked = pending.finally(() => {

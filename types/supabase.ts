@@ -39,6 +39,36 @@ export type Database = {
         };
         Relationships: [];
       };
+      owner_progression_backups: {
+        Row: {
+          client_updated_at: string | null;
+          created_at: string;
+          owner_user_id: string;
+          revision: number;
+          state: Json;
+          state_schema_version: number;
+          updated_at: string;
+        };
+        Insert: {
+          client_updated_at?: string | null;
+          created_at?: string;
+          owner_user_id?: string;
+          revision?: number;
+          state: Json;
+          state_schema_version: number;
+          updated_at?: string;
+        };
+        Update: {
+          client_updated_at?: string | null;
+          created_at?: string;
+          owner_user_id?: string;
+          revision?: number;
+          state?: Json;
+          state_schema_version?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       progression_snapshots: {
         Row: {
           client_updated_at: string | null;

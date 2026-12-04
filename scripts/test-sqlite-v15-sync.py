@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Execute the production v15 dirty-state and trigger SQL against real SQLite."""
+"""Execute production v15-v17 sync migrations and triggers against real SQLite."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / "db/migrations/v15ProgressionSync.ts").read_text(encoding="utf-8")
+V16_SOURCE = (ROOT / "db/migrations/v16ProgressionRestoreDecision.ts").read_text(encoding="utf-8")
+V17_SOURCE = (ROOT / "db/migrations/v17OwnerProgressionBackup.ts").read_text(encoding="utf-8")
 
 
 def extract_migration_sql() -> tuple[list[str], str, str]:
@@ -42,6 +44,67 @@ def extract_migration_sql() -> tuple[list[str], str, str]:
     return tables, dirty_template, trigger_match.group(1)
 
 
+def apply_v16_restore_decision(connection: sqlite3.Connection) -> None:
+    """Apply the exact production v16 ALTER statement and verify safe defaults."""
+    match = re.search(
+        r'db\.execAsync\(\s*"([^"]+restore_deferred[^"]+)"\s*,?\s*\)',
+        V16_SOURCE,
+    )
+    if match is None:
+        raise AssertionError("Could not find v16 restore-decision ALTER statement")
+    connection.execute(match.group(1))
+
+    columns = {
+        row["name"]
+        for row in connection.execute("PRAGMA table_info(progression_sync_state)")
+    }
+    assert "restore_deferred" in columns
+
+    # Existing records remain eligible for normal sync after the migration.
+    existing = connection.execute(
+        "SELECT restore_deferred FROM progression_sync_state WHERE owner_user_id = ? AND player_tag = ?",
+        ("owner-a", "#AAA"),
+    ).fetchone()
+    assert existing[0] == 0, existing[0]
+
+    connection.execute(
+        "UPDATE progression_sync_state SET restore_deferred = 1, error_code = NULL WHERE owner_user_id = ? AND player_tag = ?",
+        ("owner-a", "#AAA"),
+    )
+    deferred = connection.execute(
+        "SELECT restore_deferred, error_code FROM progression_sync_state WHERE owner_user_id = ? AND player_tag = ?",
+        ("owner-a", "#AAA"),
+    ).fetchone()
+    assert tuple(deferred) == (1, None), tuple(deferred)
+
+
+def apply_v17_owner_backup(connection: sqlite3.Connection) -> None:
+    marker = "await db.execAsync(`"
+    start = V17_SOURCE.index(marker) + len(marker)
+    end = V17_SOURCE.index("`);", start)
+    connection.executescript(V17_SOURCE[start:end])
+
+    owner_state = connection.execute("SELECT owner_user_id, cloud_revision, restore_deferred FROM owner_progression_backup_state WHERE owner_user_id = ?", ("owner-a",)).fetchone()
+    # The owner-level pause must inherit any village-level restore deferral.
+    # A single deferred village pauses the entire owner backup to prevent
+    # another village's automatic upload from overwriting the unresolved owner state.
+    assert tuple(owner_state) == ("owner-a", None, 1), tuple(owner_state)
+
+    empty_record = connection.execute("SELECT generation, synced_generation FROM progression_sync_state WHERE owner_user_id = ? AND player_tag = ?", ("owner-a", "#EMPTY")).fetchone()
+    assert tuple(empty_record) == (1, 0), tuple(empty_record)
+
+    connection.execute("UPDATE accounts SET account_name = ? WHERE owner_user_id = ? AND player_tag = ?", ("renamed", "owner-a", "#EMPTY"))
+    updated = connection.execute("SELECT generation FROM progression_sync_state WHERE owner_user_id = ? AND player_tag = ?", ("owner-a", "#EMPTY")).fetchone()
+    assert updated[0] == 2, updated[0]
+
+    connection.execute("INSERT INTO accounts(owner_user_id, player_tag, account_name) VALUES (?, ?, ?)", ("owner-c", "#CCC", "new village"))
+    inserted = connection.execute("SELECT generation FROM progression_sync_state WHERE owner_user_id = ? AND player_tag = ?", ("owner-c", "#CCC")).fetchone()
+    assert inserted[0] == 1, inserted[0]
+
+    connection.execute("DELETE FROM accounts WHERE owner_user_id = ? AND player_tag = ?", ("owner-c", "#CCC"))
+    deleted = connection.execute("SELECT generation FROM progression_sync_state WHERE owner_user_id = ? AND player_tag = ?", ("owner-c", "#CCC")).fetchone()
+    assert deleted[0] == 2, deleted[0]
+
 def execute_statements(connection: sqlite3.Connection, sql: str) -> None:
     statement = ""
     for line in sql.splitlines():
@@ -73,6 +136,7 @@ def main() -> None:
       CREATE TABLE accounts (
         owner_user_id TEXT NOT NULL,
         player_tag TEXT NOT NULL,
+        account_name TEXT NOT NULL DEFAULT '',
         PRIMARY KEY (owner_user_id, player_tag)
       );
     """)
@@ -175,6 +239,10 @@ def main() -> None:
     ).fetchone()[0]
     assert after_rollback == 5, after_rollback
 
+    # V16 persists an intentional restore deferral without changing sync error state.
+    apply_v16_restore_decision(connection)
+    apply_v17_owner_backup(connection)
+
     # Updating the aggregate identity dirties both the old and new owner/tag.
     connection.execute(
         "INSERT INTO upgrades(id, owner_user_id, account_player_tag, payload) VALUES (?, ?, ?, ?)",
@@ -188,10 +256,13 @@ def main() -> None:
         "SELECT generation FROM progression_sync_state WHERE owner_user_id = ? AND player_tag = ?",
         ("owner-b", "#BBB"),
     ).fetchone()[0]
-    assert moved == 1, moved
+    # The destination village was seeded dirty by v17's owner-wide backfill.
+    # Moving this progression row is an additional mutation, so its generation
+    # must advance from 1 to 2 rather than remain at the backfill generation.
+    assert moved == 2, moved
 
     connection.close()
-    print("v15 SQLite dirty-state migration and trigger checks passed")
+    print("v15-v17 SQLite owner backup migration and trigger checks passed")
 
 
 if __name__ == "__main__":

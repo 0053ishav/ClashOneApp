@@ -8,7 +8,7 @@ import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
 import { inspectCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotReadService";
 import { decideProgressionRestore, type ProgressionRestoreDecision } from "@/services/sync/progressionRestoreDecision";
 import { restoreCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotRestoreService";
-import type { PlayerTag } from "@/types/identity";
+import { toPlayerTag } from "@/types/identity";
 import { getSessionSource, track } from "@/utils/analytics/analytics";
 import { emitWidgetUpdate } from "@/utils/widget/widgetEvents";
 import { useRouter } from "expo-router";
@@ -46,7 +46,8 @@ export default function AddAccountScreen() {
     setModalVisible(true);
   };
 
-  const presentCloudRestoreIfAvailable = async (playerTag: PlayerTag): Promise<boolean> => {
+  const presentCloudRestoreIfAvailable = async (playerTagValue: string): Promise<boolean> => {
+    const playerTag = toPlayerTag(playerTagValue);
     if (!supabaseClient) return false;
 
     try {

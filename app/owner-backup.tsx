@@ -183,6 +183,7 @@ export default function OwnerBackupScreen() {
           style: "destructive",
           onPress: () => {
             void (async () => {
+              setBusy(true);
               try {
                 const ownerContext = captureAuthenticatedOwnerContext();
                 await resolveOwnerProgressionBackupUsingLocal(revision);

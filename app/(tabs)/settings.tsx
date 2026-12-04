@@ -374,6 +374,13 @@ export default function SettingsScreen() {
     }, [loadAccounts, loadLastSync]),
   );
 
+  useEffect(() => {
+    // Never leave the previous village's backup status visible during an
+    // account switch while the next owner-scoped read is still in flight.
+    setProgressionSyncRecord(null);
+    setProgressionSyncStatusFailed(false);
+  }, [activeTag]);
+
   const refreshProgressionSyncStatus = useCallback(
     async (isCurrent: () => boolean = () => true) => {
       const tag = activeTag;

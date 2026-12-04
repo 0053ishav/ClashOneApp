@@ -3,7 +3,8 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as AuthSession from "expo-auth-session";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useHomeColors } from "@/theme/useHomeColors";
 import { getPasswordValidationMessage, validatePassword } from "@/services/auth/passwordPolicy";
 import { getAuthErrorMessage } from "@/services/auth/authErrorMessage";
 import { ENV } from "@/config/env";
@@ -58,6 +59,22 @@ export default function SignInScreen() {
   const { startSSOFlow } = useSSO();
   const { mode } = useLocalSearchParams<{ mode?: string }>();
   const router = useRouter();
+  const themeColors = useHomeColors();
+  const palette = useMemo(() => ({
+    navy: themeColors.background,
+    navySoft: themeColors.surfaceRaised,
+    surface: themeColors.surface,
+    surfaceRaised: themeColors.surfaceRaised,
+    border: themeColors.border,
+    gold: themeColors.gold,
+    goldBright: themeColors.gold,
+    text: themeColors.textPrimary,
+    muted: themeColors.textSecondary,
+    danger: themeColors.dangerLight,
+    success: themeColors.success,
+  }), [themeColors]);
+  const styles = useMemo(() => createStyles(palette), [palette]);
+  const isLightTheme = themeColors.background === "#F4F6FA";
 
   const [authMode, setAuthMode] = useState<AuthMode>(
     mode === "sign-in" ? "sign-in" : "sign-up",
@@ -499,7 +516,7 @@ export default function SignInScreen() {
 
   return (
     <View style={styles.screen}>
-      {AUTH_BACKGROUND_IMAGE ? (
+      {!isLightTheme && AUTH_BACKGROUND_IMAGE ? (
         <ImageBackground
           source={AUTH_BACKGROUND_IMAGE}
           resizeMode="cover"
@@ -898,21 +915,21 @@ export default function SignInScreen() {
   );
 }
 
-const colors = {
-  navy: "#071326",
-  navySoft: "#0b1b33",
-  surface: "#101f37",
-  surfaceRaised: "#152742",
-  border: "rgba(148, 163, 184, 0.18)",
-  gold: "#f6c453",
-  goldBright: "#ffd777",
-  text: "#f8fafc",
-  muted: "#91a2b9",
-  danger: "#fb7185",
-  success: "#6ee7b7",
+type AuthPalette = {
+  navy: string;
+  navySoft: string;
+  surface: string;
+  surfaceRaised: string;
+  border: string;
+  gold: string;
+  goldBright: string;
+  text: string;
+  muted: string;
+  danger: string;
+  success: string;
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: AuthPalette) => StyleSheet.create({
   flex: { flex: 1 },
   screen: { flex: 1, backgroundColor: colors.navy },
   safeArea: { flex: 1 },
@@ -987,7 +1004,7 @@ const styles = StyleSheet.create({
     paddingTop: 15,
     paddingBottom: 20,
     borderRadius: 23,
-    backgroundColor: "rgba(16, 31, 55, 0.96)",
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     overflow: "hidden",
@@ -1053,7 +1070,7 @@ const styles = StyleSheet.create({
   benefitItem: { flexDirection: "row", alignItems: "center", gap: 5 },
   benefitText: { color: colors.muted, fontSize: 10, fontWeight: "700" },
   label: {
-    color: "#dce5f2",
+    color: colors.text,
     fontSize: 12,
     fontWeight: "800",
     marginBottom: 8,
@@ -1080,7 +1097,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: "rgba(148, 163, 184, 0.22)",
-    backgroundColor: "rgba(5, 16, 33, 0.68)",
+    backgroundColor: colors.navy,
   },
   input: {
     flex: 1,
@@ -1172,9 +1189,9 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     borderWidth: 1,
     borderColor: "rgba(148, 163, 184, 0.24)",
-    backgroundColor: "rgba(255,255,255,0.035)",
+    backgroundColor: colors.surfaceRaised,
   },
-  socialButtonPressed: { backgroundColor: "rgba(255,255,255,0.09)" },
+  socialButtonPressed: { backgroundColor: colors.border },
   socialButtonText: { color: colors.text, fontSize: 12, fontWeight: "800" },
   discordMark: { color: "#a5b4fc", fontSize: 17, fontWeight: "900" },
   modeSwitch: {
@@ -1204,7 +1221,7 @@ const styles = StyleSheet.create({
   legalConsentText: { flex: 1, color: colors.muted, fontSize: 11, lineHeight: 17 },
   legalConsentLink: { color: colors.gold, fontWeight: "700" },
   footerLegal: {
-    color: "rgba(145, 162, 185, 0.72)",
+    color: colors.muted,
     fontSize: 9,
     textAlign: "center",
     lineHeight: 14,

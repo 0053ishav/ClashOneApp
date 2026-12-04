@@ -3,7 +3,10 @@ import { ClerkAccountSection } from "@/components/settings/ClerkAccountSection";
 import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
 import { deleteClashOneAccountData } from "@/services/accountDeletionService";
 import { runAutomaticProgressionSync } from "@/services/sync/automaticProgressionSyncCoordinator";
-import { getLocalProgressionSyncRecord, type LocalProgressionSyncRecord } from "@/services/sync/progressionSyncStateService";
+import { getLocalProgressionSyncRecord, resolveProgressionSyncConflictUsingLocal, type LocalProgressionSyncRecord } from "@/services/sync/progressionSyncStateService";
+import { inspectCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotReadService";
+import { decideProgressionRestore } from "@/services/sync/progressionRestoreDecision";
+import { restoreCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotRestoreService";
 import { useClerk } from "@clerk/expo";
 import type { HomeColors } from "@/theme/home";
 import { useHomeColors } from "@/theme/useHomeColors";
@@ -420,6 +423,124 @@ export default function SettingsScreen() {
     }
   };
 
+  const keepLocalProgression = async () => {
+    const record = progressionSyncRecord;
+    const playerTag = activeTag;
+    if (!record || !playerTag || !supabaseClient) return;
+
+    try {
+      const resolved = await resolveProgressionSyncConflictUsingLocal({
+        playerTag,
+        generation: record.generation,
+        expectedCloudRevision: record.conflictRevision,
+      });
+      if (!resolved) {
+        Alert.alert(
+          "Conflict changed",
+          "The backup state changed before your choice could be applied. Refresh the status and review the conflict again.",
+        );
+        await refreshProgressionSyncStatus();
+        return;
+      }
+      await runAutomaticProgressionSync(supabaseClient);
+      await refreshProgressionSyncStatus();
+    } catch {
+      Alert.alert(
+        "Couldn't keep this device",
+        "Your local progression is unchanged. Please retry after checking your connection.",
+      );
+    }
+  };
+
+  const restoreCloudProgression = async () => {
+    const record = progressionSyncRecord;
+    const playerTag = activeTag;
+    if (!record || !playerTag || !supabaseClient) return;
+
+    try {
+      const inspection = await inspectCloudProgressionSnapshot({
+        client: supabaseClient,
+        playerTag,
+      });
+      if (
+        inspection.status !== "available" ||
+        inspection.cloud.revision !== record.conflictRevision
+      ) {
+        Alert.alert(
+          "Cloud backup changed",
+          "The cloud revision no longer matches the conflict you reviewed. Nothing was restored. Refresh and review the latest version.",
+        );
+        await refreshProgressionSyncStatus();
+        return;
+      }
+
+      const decision = decideProgressionRestore(inspection);
+      if (decision.status !== "confirmation_required") {
+        Alert.alert(
+          "Cloud backup unavailable",
+          "This snapshot cannot currently be restored safely. Your local progression remains unchanged.",
+        );
+        return;
+      }
+
+      const confirmationMessage =
+        decision.reason === "local_progression_empty"
+          ? "Restore the available cloud progression to this device?"
+          : "This replaces the current local progression with the cloud backup. The cloud copy remains unchanged. Continue?";
+      Alert.alert("Restore cloud backup?", confirmationMessage, [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Restore backup",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              try {
+                await restoreCloudProgressionSnapshot({
+                  client: supabaseClient,
+                  playerTag: decision.candidate.playerTag,
+                  expectedCloudRevision: decision.candidate.cloudRevision,
+                  confirmation: decision.confirmation,
+                  state: decision.candidate.state,
+                });
+                await refreshProgressionSyncStatus();
+                Alert.alert("Backup restored", "Cloud progression is now on this device.");
+              } catch {
+                await refreshProgressionSyncStatus();
+                Alert.alert(
+                  "Restore couldn't be completed",
+                  "The local progression was not replaced. The cloud revision may have changed. Review the conflict again.",
+                );
+              }
+            })();
+          },
+        },
+      ]);
+    } catch {
+      Alert.alert(
+        "Couldn't inspect cloud backup",
+        "Your local progression is unchanged. Check your connection and try again.",
+      );
+    }
+  };
+
+  const resolveProgressionConflict = () => {
+    if (
+      progressionSyncRecord?.errorCode !== "PROGRESSION_SNAPSHOT_CONFLICT" ||
+      !activeTag ||
+      !supabaseClient
+    ) return;
+
+    Alert.alert(
+      "Resolve backup conflict",
+      "Choose which version should become the source of truth. The other version will not be merged automatically.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Keep this device", onPress: () => void keepLocalProgression() },
+        { text: "Use cloud backup", onPress: () => void restoreCloudProgression() },
+      ],
+    );
+  };
+
   useEffect(() => {
     const acc = accounts.find((a) => a.tag === activeTag);
     if (!acc) return;
@@ -803,6 +924,16 @@ export default function SettingsScreen() {
             onPress={() => void retryProgressionSync()}
             value={!supabaseClient ? "Unavailable" : undefined}
           />
+          {progressionSyncRecord?.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT" && (
+            <Row
+              title="Resolve backup conflict"
+              subtitle="Review local and cloud versions before choosing one"
+              icon="git-compare-outline"
+              iconColor={RED}
+              chevron
+              onPress={resolveProgressionConflict}
+            />
+          )}
         </Section>
 
         <Section title="Game tools">

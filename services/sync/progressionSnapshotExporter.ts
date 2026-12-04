@@ -63,12 +63,11 @@ export async function exportProgressionSnapshotFromOwnerDatabase(
   ownerUserId: string,
   playerTag: PlayerTag,
 ): Promise<ProgressionSnapshotStateV1> {
-    const account = await txn.getFirstAsync<AccountExistsRow>(ACCOUNT_EXISTS_SQL, [
+    const account = await db.getFirstAsync<AccountExistsRow>(ACCOUNT_EXISTS_SQL, [
       ownerUserId,
       playerTag,
     ]);
     if (!account) {
-      assertAuthenticatedOwnerContext(ownerContext);
       throw new Error("SYNC_ACCOUNT_NOT_FOUND");
     }
 

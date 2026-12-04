@@ -256,7 +256,10 @@ def main() -> None:
         "SELECT generation FROM progression_sync_state WHERE owner_user_id = ? AND player_tag = ?",
         ("owner-b", "#BBB"),
     ).fetchone()[0]
-    assert moved == 1, moved
+    # The destination village was seeded dirty by v17's owner-wide backfill.
+    # Moving this progression row is an additional mutation, so its generation
+    # must advance from 1 to 2 rather than remain at the backfill generation.
+    assert moved == 2, moved
 
     connection.close()
     print("v15-v17 SQLite owner backup migration and trigger checks passed")

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +10,7 @@ import {
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useHomeColors } from "@/theme/useHomeColors";
+import { ConfirmModal } from "@/components/ConfirmModal";
 import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
 import { assertAuthenticatedOwnerContext, captureAuthenticatedOwnerContext } from "@/services/authenticatedOwnerContext";
 import { useAccountStore } from "@/stores/accountStore";
@@ -48,6 +48,13 @@ function countVillageProgression(account: { progression: {
     Number(state.importedBoosts !== null) + Number(state.goldPassSettings !== null) +
     Number(state.reEngagementBoostSettings !== null);
 }
+type BackupConfirmation = {
+  title: string;
+  message: string;
+  confirmText: string;
+  onConfirm: () => void;
+};
+
 export default function OwnerBackupScreen() {
   const colors = useHomeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -64,6 +71,7 @@ export default function OwnerBackupScreen() {
   const [ownerRestoreDeferred, setOwnerRestoreDeferred] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmation, setConfirmation] = useState<BackupConfirmation | null>(null);
 
   const loadBackup = useCallback(async () => {
     if (!client) {
@@ -130,34 +138,33 @@ export default function OwnerBackupScreen() {
       "The cloud backup contains " + cloudAccounts.length + " village(s) and " + cloudProgressionCount + " progression records. Every cloud village is restored in one local transaction. " +
       "There is no merge and this does not change the cloud copy.";
 
-    Alert.alert("Restore the entire owner backup?", message, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Restore all villages",
-        style: "destructive",
-        onPress: () => {
-          void (async () => {
-            setBusy(true);
-            setError(null);
-            try {
-              const ownerContext = captureAuthenticatedOwnerContext();
-              await restoreOwnerProgressionBackup({
-                client,
-                expectedCloudRevision: backup.revision,
-                confirmedState: backup.state,
-              });
-              assertAuthenticatedOwnerContext(ownerContext);
-              await finish();
-            } catch {
-              setError("Restore was not completed. Your local backup remains unchanged. The cloud revision may have changed; inspect it again.");
-              await loadBackup();
-            } finally {
-              setBusy(false);
-            }
-          })();
-        },
+    setConfirmation({
+      title: "Restore the entire owner backup?",
+      message,
+      confirmText: "Restore all villages",
+      onConfirm: () => {
+        setConfirmation(null);
+        void (async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            const ownerContext = captureAuthenticatedOwnerContext();
+            await restoreOwnerProgressionBackup({
+              client,
+              expectedCloudRevision: backup.revision,
+              confirmedState: backup.state,
+            });
+            assertAuthenticatedOwnerContext(ownerContext);
+            await finish();
+          } catch {
+            setError("Restore was not completed. Your local backup remains unchanged. The cloud revision may have changed; inspect it again.");
+            await loadBackup();
+          } finally {
+            setBusy(false);
+          }
+        })();
       },
-    ]);
+    });;
   };
 
   const keepThisDevice = async () => {
@@ -184,34 +191,33 @@ export default function OwnerBackupScreen() {
         " local village(s) with " + localCount + " progression records and replaces cloud revision " +
         revision + " containing " + cloudAccounts.length + " village(s) and " + cloudCount +
         " progression records. Cloud-only villages are not merged."; 
-      Alert.alert("Replace the cloud backup?", message, [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Keep this device",
-          style: "destructive",
-          onPress: () => {
-            void (async () => {
-              setBusy(true);
-              try {
-                const ownerContext = captureAuthenticatedOwnerContext();
-                await resolveOwnerProgressionBackupUsingLocal(revision);
-                assertAuthenticatedOwnerContext(ownerContext);
-                const summary = await runAutomaticProgressionSync(client);
-                assertAuthenticatedOwnerContext(ownerContext);
-                if (summary.uploaded < 1 || summary.conflicted > 0 || summary.failed > 0) {
-                  throw new Error("OWNER_BACKUP_UPLOAD_NOT_CONFIRMED");
-                }
-                await finish();
-              } catch {
-                setError("The cloud backup was not replaced. Both versions remain protected. Retry after checking your connection.");
-                await loadBackup();
-              } finally {
-                setBusy(false);
+      setConfirmation({
+        title: "Replace the cloud backup?",
+        message,
+        confirmText: "Keep this device",
+        onConfirm: () => {
+          setConfirmation(null);
+          void (async () => {
+            setBusy(true);
+            try {
+              const ownerContext = captureAuthenticatedOwnerContext();
+              await resolveOwnerProgressionBackupUsingLocal(revision);
+              assertAuthenticatedOwnerContext(ownerContext);
+              const summary = await runAutomaticProgressionSync(client);
+              assertAuthenticatedOwnerContext(ownerContext);
+              if (summary.uploaded < 1 || summary.conflicted > 0 || summary.failed > 0) {
+                throw new Error("OWNER_BACKUP_UPLOAD_NOT_CONFIRMED");
               }
-            })();
-          },
+              await finish();
+            } catch {
+              setError("The cloud backup was not replaced. Both versions remain protected. Retry after checking your connection.");
+              await loadBackup();
+            } finally {
+              setBusy(false);
+            }
+          })();
         },
-      ]);
+      }););
     } catch {
       setError("Could not compare all local villages. The cloud backup has not been changed.");
     } finally {
@@ -221,42 +227,37 @@ export default function OwnerBackupScreen() {
 
   const useLocalAsFirstOwnerBackup = () => {
     if (!client || accounts.length === 0) return;
-    Alert.alert(
-      "Use this device as the backup source?",
-      "This clears the old restore deferral and checks for existing cloud village backups before creating a new owner backup. Existing cloud data will not be overwritten without another explicit choice.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Use this device",
-          style: "destructive",
-          onPress: () => {
-            void (async () => {
-              setBusy(true);
-              setError(null);
-              try {
-                const ownerContext = captureAuthenticatedOwnerContext();
-                await resolveOwnerProgressionBackupUsingLocal(null);
-                assertAuthenticatedOwnerContext(ownerContext);
-                const summary = await runAutomaticProgressionSync(client);
-                assertAuthenticatedOwnerContext(ownerContext);
-                if (summary.uploaded > 0 && summary.conflicted === 0 && summary.failed === 0) {
-                  await finish();
-                } else if (summary.conflicted > 0) {
-                  setError("A cloud or legacy backup needs review. It has not been overwritten.");
-                  await loadBackup();
-                } else {
-                  throw new Error("OWNER_FIRST_BACKUP_NOT_CONFIRMED");
-                }
-              } catch {
-                setError("The first owner backup could not be confirmed. Local villages remain on this device.");
-              } finally {
-                setBusy(false);
-              }
-            })();
-          },
-        },
-      ],
-    );
+    setConfirmation({
+      title: "Use this device as the backup source?",
+      message: "This clears the old restore deferral and checks for existing cloud village backups before creating a new owner backup. Existing cloud data will not be overwritten without another explicit choice.",
+      confirmText: "Use this device",
+      onConfirm: () => {
+        setConfirmation(null);
+        void (async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            const ownerContext = captureAuthenticatedOwnerContext();
+            await resolveOwnerProgressionBackupUsingLocal(null);
+            assertAuthenticatedOwnerContext(ownerContext);
+            const summary = await runAutomaticProgressionSync(client);
+            assertAuthenticatedOwnerContext(ownerContext);
+            if (summary.uploaded > 0 && summary.conflicted === 0 && summary.failed === 0) {
+              await finish();
+            } else if (summary.conflicted > 0) {
+              setError("A cloud or legacy backup needs review. It has not been overwritten.");
+              await loadBackup();
+            } else {
+              throw new Error("OWNER_FIRST_BACKUP_NOT_CONFIRMED");
+            }
+          } catch {
+            setError("The first owner backup could not be confirmed. Local villages remain on this device.");
+          } finally {
+            setBusy(false);
+          }
+        })();
+      },
+    });;
   };
   const continueWithoutRestoring = async () => {
     if (!inspection || inspection.status !== "available") {
@@ -382,6 +383,15 @@ export default function OwnerBackupScreen() {
         </View>
       )}
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      <ConfirmModal
+        visible={confirmation !== null}
+        title={confirmation?.title ?? ""}
+        message={confirmation?.message ?? ""}
+        confirmText={confirmation?.confirmText ?? "Confirm"}
+        destructive
+        onCancel={() => setConfirmation(null)}
+        onConfirm={() => confirmation?.onConfirm()}
+      />
     </ScrollView>
   );
 }

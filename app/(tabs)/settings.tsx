@@ -786,6 +786,7 @@ export default function SettingsScreen() {
             iconColor={
               ownerBackupSyncState?.errorCode?.includes("CONFLICT") ||
               ownerBackupSyncState?.errorCode === "OWNER_BACKUP_RESTORE_REQUIRED" ||
+              ownerBackupSyncState?.errorCode === "OWNER_BACKUP_INVALID_STATE" ||
               ownerBackupSyncState?.restoreDeferred
                 ? RED
                 : colors.gold
@@ -798,7 +799,8 @@ export default function SettingsScreen() {
                   : ownerBackupSyncState?.errorCode?.includes("CONFLICT") ||
                     ownerBackupSyncState?.errorCode === "OWNER_BACKUP_RESTORE_REQUIRED" ||
                     ownerBackupSyncState?.errorCode === "OWNER_BACKUP_UNSUPPORTED_SCHEMA" ||
-                    ownerBackupSyncState?.errorCode === "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED"
+                    ownerBackupSyncState?.errorCode === "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED" ||
+                    ownerBackupSyncState?.errorCode === "OWNER_BACKUP_INVALID_STATE"
                     ? "Owner backup needs review. All linked villages are protected from automatic overwrite."
                     : ownerBackupSyncState?.retryAtMs
                       ? "Backup retry scheduled for " + new Date(ownerBackupSyncState.retryAtMs).toLocaleString()
@@ -823,7 +825,8 @@ export default function SettingsScreen() {
             !ownerBackupSyncState?.errorCode?.includes("CONFLICT") &&
             ownerBackupSyncState?.errorCode !== "OWNER_BACKUP_RESTORE_REQUIRED" &&
             ownerBackupSyncState?.errorCode !== "OWNER_BACKUP_UNSUPPORTED_SCHEMA" &&
-            ownerBackupSyncState?.errorCode !== "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED" && (
+            ownerBackupSyncState?.errorCode !== "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED" &&
+            ownerBackupSyncState?.errorCode !== "OWNER_BACKUP_INVALID_STATE" && (
               <Row
                 title={isRetryingOwnerBackup ? "Checking backup…" : "Retry owner backup"}
                 subtitle={ownerBackupPendingCount + " pending village change(s) will be captured in one owner-wide revision"}

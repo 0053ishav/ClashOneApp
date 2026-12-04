@@ -3,11 +3,9 @@ import { ClerkAccountSection } from "@/components/settings/ClerkAccountSection";
 import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
 import { deleteClashOneAccountData } from "@/services/accountDeletionService";
 import { runAutomaticProgressionSync } from "@/services/sync/automaticProgressionSyncCoordinator";
-import { listProgressionSyncRecords, refreshProgressionSyncConflictRevision, resolveProgressionSyncConflictUsingLocal, type LocalProgressionSyncRecord } from "@/services/sync/progressionSyncStateService";
-import { exportLocalProgressionSnapshot } from "@/services/sync/progressionSnapshotExporter";
-import { inspectCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotReadService";
-import { decideProgressionRestore } from "@/services/sync/progressionRestoreDecision";
-import { restoreCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotRestoreService";
+import { listPendingProgressionSyncRecords } from "@/services/sync/progressionSyncStateService";
+import { inspectOwnerProgressionBackup, type OwnerProgressionBackupInspection } from "@/services/sync/ownerProgressionBackupReadService";
+import { getOwnerProgressionBackupSyncState, type OwnerProgressionBackupSyncState } from "@/services/sync/ownerProgressionBackupSyncStateService";
 import { useClerk } from "@clerk/expo";
 import type { HomeColors } from "@/theme/home";
 import { useHomeColors } from "@/theme/useHomeColors";
@@ -296,6 +294,14 @@ export default function SettingsScreen() {
   const setWidgetAccount = useAccountStore((s) => s.setWidgetAccount);
   const activeTag = useAccountStore((s) => s.activeTag);
 
+  const [ownerBackupSyncState, setOwnerBackupSyncState] =
+    useState<OwnerProgressionBackupSyncState | null>(null);
+  const [ownerBackupInspection, setOwnerBackupInspection] =
+    useState<OwnerProgressionBackupInspection | null>(null);
+  const [ownerBackupPendingCount, setOwnerBackupPendingCount] = useState(0);
+  const [ownerBackupStatusFailed, setOwnerBackupStatusFailed] = useState(false);
+  const [isRetryingOwnerBackup, setIsRetryingOwnerBackup] = useState(false);
+
   const [progressionSyncRecord, setProgressionSyncRecord] =
     useState<LocalProgressionSyncRecord | null>(null);
   const [ownerProgressionSyncRecords, setOwnerProgressionSyncRecords] =
@@ -377,364 +383,51 @@ export default function SettingsScreen() {
     }, [loadAccounts, loadLastSync]),
   );
 
-  useEffect(() => {
-    // Never leave the previous village's backup status visible during an
-    // account switch while the next owner-scoped read is still in flight.
-    setProgressionSyncRecord(null);
-    setOwnerProgressionSyncRecords([]);
-    setProgressionSyncStatusFailed(false);
-  }, [activeTag]);
-
-  const refreshProgressionSyncStatus = useCallback(
-    async (isCurrent: () => boolean = () => true) => {
-      const tag = activeTag;
-      if (!tag) {
-        setProgressionSyncRecord(null);
-        setOwnerProgressionSyncRecords([]);
-        setProgressionSyncStatusFailed(false);
-        return;
-      }
-
-      try {
-        const records = await listProgressionSyncRecords();
-        const record = records.find((item) => item.playerTag === tag) ?? null;
-        if (isCurrent() && useAccountStore.getState().activeTag === tag) {
-          setOwnerProgressionSyncRecords(records);
-          setProgressionSyncRecord(record);
-          setProgressionSyncStatusFailed(false);
-        }
-      } catch {
-        if (isCurrent() && useAccountStore.getState().activeTag === tag) {
-          setProgressionSyncStatusFailed(true);
-        }
-      }
-    },
-    [activeTag],
-  );
+  const refreshOwnerBackupStatus = useCallback(async () => {
+    if (!supabaseClient) {
+      setOwnerBackupInspection(null);
+      setOwnerBackupSyncState(null);
+      setOwnerBackupPendingCount(0);
+      setOwnerBackupStatusFailed(true);
+      return;
+    }
+    try {
+      const ownerContext = captureAuthenticatedOwnerContext();
+      const [inspection, syncState, pending] = await Promise.all([
+        inspectOwnerProgressionBackup(supabaseClient),
+        getOwnerProgressionBackupSyncState(),
+        listPendingProgressionSyncRecords(),
+      ]);
+      assertAuthenticatedOwnerContext(ownerContext);
+      setOwnerBackupInspection(inspection);
+      setOwnerBackupSyncState(syncState);
+      setOwnerBackupPendingCount(pending.length);
+      setOwnerBackupStatusFailed(false);
+    } catch {
+      setOwnerBackupStatusFailed(true);
+    }
+  }, [supabaseClient]);
 
   useFocusEffect(
     useCallback(() => {
-      let cancelled = false;
-      void refreshProgressionSyncStatus(() => !cancelled);
-      return () => {
-        cancelled = true;
-      };
-    }, [refreshProgressionSyncStatus]),
+      void refreshOwnerBackupStatus();
+    }, [refreshOwnerBackupStatus]),
   );
 
-  const refreshObservedCloudRevision = async (
-    record: LocalProgressionSyncRecord,
-    playerTag: NonNullable<typeof activeTag>,
-    currentCloudRevision: number,
-  ): Promise<boolean> => {
-    const ownerContext = captureAuthenticatedOwnerContext();
-    const updated = await refreshProgressionSyncConflictRevision({
-      playerTag,
-      generation: record.generation,
-      expectedPreviousCloudRevision: record.conflictRevision,
-      currentCloudRevision,
-    });
-    assertAuthenticatedOwnerContext(ownerContext);
-    if (updated) await refreshProgressionSyncStatus();
-    return updated;
-  };
-
-  const retryProgressionSync = async () => {
-    if (!supabaseClient || isRetryingProgressionSync) return;
-    setIsRetryingProgressionSync(true);
+  const retryOwnerBackup = async () => {
+    if (!supabaseClient || isRetryingOwnerBackup) return;
+    setIsRetryingOwnerBackup(true);
     try {
       const ownerContext = captureAuthenticatedOwnerContext();
       await runAutomaticProgressionSync(supabaseClient);
       assertAuthenticatedOwnerContext(ownerContext);
-      await refreshProgressionSyncStatus();
+      await refreshOwnerBackupStatus();
     } catch {
-      Alert.alert(
-        "Backup couldn't be checked",
-        "Your local progression is safe. Check your connection and try again.",
-      );
+      Alert.alert("Backup check failed", "Your local villages are unchanged. Check your connection and try again.");
     } finally {
-      setIsRetryingProgressionSync(false);
+      setIsRetryingOwnerBackup(false);
     }
   };
-
-  const replaceCloudBackupWithThisDevice = async () => {
-    const record = progressionSyncRecord;
-    const playerTag = activeTag;
-    if (!record || !playerTag || !supabaseClient) return;
-
-    try {
-      const ownerContext = captureAuthenticatedOwnerContext();
-      const inspection = await inspectCloudProgressionSnapshot({
-        client: supabaseClient,
-        playerTag,
-      });
-      assertAuthenticatedOwnerContext(ownerContext);
-      if (
-        inspection.status === "available" &&
-        inspection.cloud.revision !== record.conflictRevision
-      ) {
-        const refreshed = await refreshObservedCloudRevision(
-          record,
-          playerTag,
-          inspection.cloud.revision,
-        );
-        Alert.alert(
-          "Cloud backup changed",
-          refreshed
-            ? "The latest cloud revision has been recorded. Review the updated comparison before choosing again."
-            : "The backup state changed again while it was being reviewed. Refresh and try again.",
-        );
-        return;
-      }
-      if (inspection.status !== "available") {
-        Alert.alert(
-          "Cloud backup unavailable",
-          "The cloud snapshot cannot currently be verified. Nothing was replaced.",
-        );
-        return;
-      }
-
-      const local = await exportLocalProgressionSnapshot(playerTag);
-      assertAuthenticatedOwnerContext(ownerContext);
-      const count = (state: typeof local.state) =>
-        `Structure instances: ${state.structureInstances.length} · Upgrades: ${state.upgrades.length} · Plans: ${state.plannerPlans.length}`;
-      const localHasData = Boolean(
-        local.state.structureInstances.length || local.state.plannerPlans.length ||
-        local.state.plannerPlanItems.length || local.state.upgrades.length ||
-        local.state.entities.length || local.state.buildingProgress.length ||
-        local.state.magicItemInventory.length || local.state.activeMagicEffects.length ||
-        local.state.magicItemUsageEvents.length || local.state.importedBoosts ||
-        local.state.goldPassSettings || local.state.reEngagementBoostSettings
-      );
-      if (!localHasData) {
-        Alert.alert(
-          "Nothing to back up from this device",
-          "This device has no progression data to replace the cloud backup. Restore the cloud version instead so it is not overwritten by an empty snapshot.",
-        );
-        return;
-      }
-      const message =
-        `This permanently replaces cloud revision ${inspection.cloud.revision} with this device's progression. There is no automatic merge.\n\nTHIS DEVICE (captured ${new Date(local.clientUpdatedAt).toLocaleString()})\n${count(local.state)}\n\nCLOUD BACKUP (updated ${new Date(inspection.cloud.updatedAt).toLocaleString()})\n${count(inspection.state)}\n\nOnly continue if this device contains the version you want to keep.`;
-
-      Alert.alert("Replace cloud backup with this device?", message, [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Replace cloud backup",
-          style: "destructive",
-          onPress: () => {
-            void (async () => {
-              try {
-                assertAuthenticatedOwnerContext(ownerContext);
-                const resolved = await resolveProgressionSyncConflictUsingLocal({
-                  playerTag,
-                  generation: record.generation,
-                  expectedCloudRevision: inspection.cloud.revision,
-                });
-                assertAuthenticatedOwnerContext(ownerContext);
-                if (!resolved) {
-                  Alert.alert("Backup changed", "Your choice could not be applied. Review the latest backup state.");
-                  await refreshProgressionSyncStatus();
-                  return;
-                }
-                const syncSummary = await runAutomaticProgressionSync(supabaseClient);
-                assertAuthenticatedOwnerContext(ownerContext);
-                await refreshProgressionSyncStatus();
-                if (syncSummary.uploaded > 0 && syncSummary.conflicted === 0 && syncSummary.failed === 0) {
-                  Alert.alert("Cloud backup replaced", "This device's progression was uploaded to the cloud.");
-                } else {
-                  Alert.alert(
-                    "Cloud backup was not replaced",
-                    "The upload could not be confirmed. Both versions remain protected; review the backup status and try again.",
-                  );
-                }
-              } catch {
-                await refreshProgressionSyncStatus();
-                Alert.alert(
-                  "Couldn't replace cloud backup",
-                  "Your local progression is unchanged. The cloud revision may have changed; review the backup again.",
-                );
-              }
-            })();
-          },
-        },
-      ]);
-    } catch {
-      Alert.alert(
-        "Couldn't compare backups",
-        "Your local progression and cloud backup are unchanged. Check your connection and try again.",
-      );
-    }
-  };
-
-  const restoreCloudProgression = async () => {
-    const record = progressionSyncRecord;
-    const playerTag = activeTag;
-    if (!record || !playerTag || !supabaseClient) return;
-
-    try {
-      const ownerContext = captureAuthenticatedOwnerContext();
-      const inspection = await inspectCloudProgressionSnapshot({
-        client: supabaseClient,
-        playerTag,
-      });
-      assertAuthenticatedOwnerContext(ownerContext);
-      if (
-        inspection.status === "available" &&
-        inspection.cloud.revision !== record.conflictRevision
-      ) {
-        const refreshed = await refreshObservedCloudRevision(
-          record,
-          playerTag,
-          inspection.cloud.revision,
-        );
-        Alert.alert(
-          "Cloud backup changed",
-          refreshed
-            ? "The latest cloud revision has been recorded. Review the updated comparison before restoring."
-            : "The backup state changed again while it was being reviewed. Refresh and try again.",
-        );
-        return;
-      }
-      if (inspection.status !== "available") {
-        Alert.alert(
-          "Cloud backup unavailable",
-          "The cloud snapshot cannot currently be verified. Nothing was restored.",
-        );
-        return;
-      }
-
-      const decision = decideProgressionRestore(inspection);
-      if (decision.status !== "confirmation_required") {
-        Alert.alert(
-          "Cloud backup unavailable",
-          "This snapshot cannot currently be restored safely. Your local progression remains unchanged.",
-        );
-        return;
-      }
-
-      const local = await exportLocalProgressionSnapshot(playerTag);
-      assertAuthenticatedOwnerContext(ownerContext);
-      const count = (state: typeof local.state) =>
-        `Structures: ${state.structureInstances.length} · Upgrades: ${state.upgrades.length} · Plans: ${state.plannerPlans.length}`;
-      const confirmationMessage =
-        `THIS DEVICE\n${count(local.state)}\n\nCLOUD BACKUP (revision ${inspection.cloud.revision})\n${count(decision.candidate.state)}\n\nRestoring replaces this device's progression. The cloud copy remains unchanged; no merge is performed.`;
-      Alert.alert("Restore cloud backup?", confirmationMessage, [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Restore backup",
-          style: "destructive",
-          onPress: () => {
-            void (async () => {
-              try {
-                assertAuthenticatedOwnerContext(ownerContext);
-                await restoreCloudProgressionSnapshot({
-                  client: supabaseClient,
-                  playerTag: decision.candidate.playerTag,
-                  expectedCloudRevision: decision.candidate.cloudRevision,
-                  confirmation: decision.confirmation,
-                  state: decision.candidate.state,
-                });
-                assertAuthenticatedOwnerContext(ownerContext);
-                await refreshProgressionSyncStatus();
-                Alert.alert("Backup restored", "Cloud progression is now on this device.");
-              } catch {
-                await refreshProgressionSyncStatus();
-                Alert.alert(
-                  "Restore couldn't be completed",
-                  "The local progression was not replaced. The cloud revision may have changed. Review the conflict again.",
-                );
-              }
-            })();
-          },
-        },
-      ]);
-    } catch {
-      Alert.alert(
-        "Couldn't inspect cloud backup",
-        "Your local progression is unchanged. Check your connection and try again.",
-      );
-    }
-  };
-
-  const resolveProgressionConflict = async () => {
-    const record = progressionSyncRecord;
-    const playerTag = activeTag;
-    if (
-      !record ||
-      (!record.restoreDeferred && record.errorCode !== "PROGRESSION_SNAPSHOT_CONFLICT") ||
-      !playerTag ||
-      !supabaseClient
-    ) return;
-
-    try {
-      const ownerContext = captureAuthenticatedOwnerContext();
-      const inspection = await inspectCloudProgressionSnapshot({
-        client: supabaseClient,
-        playerTag,
-      });
-      assertAuthenticatedOwnerContext(ownerContext);
-      if (
-        inspection.status === "available" &&
-        inspection.cloud.revision !== record.conflictRevision
-      ) {
-        const refreshed = await refreshObservedCloudRevision(
-          record,
-          playerTag,
-          inspection.cloud.revision,
-        );
-        Alert.alert(
-          "Cloud backup changed",
-          refreshed
-            ? "The latest cloud revision has been recorded. Open the comparison again before choosing."
-            : "The backup state changed again while it was being reviewed. Refresh and try again.",
-        );
-        return;
-      }
-      if (inspection.status !== "available") {
-        Alert.alert(
-          "Cloud backup unavailable",
-          "The cloud snapshot cannot currently be verified. No changes were made.",
-        );
-        return;
-      }
-
-      const local = await exportLocalProgressionSnapshot(playerTag);
-      assertAuthenticatedOwnerContext(ownerContext);
-      const count = (state: typeof local.state) =>
-        "Structure instances: " + state.structureInstances.length +
-        " · Upgrades: " + state.upgrades.length +
-        " · Plans: " + state.plannerPlans.length;
-      const summary =
-        "THIS DEVICE (captured " + new Date(local.clientUpdatedAt).toLocaleString() + ")\n" +
-        count(local.state) + "\n\n" +
-        "CLOUD BACKUP (revision " + inspection.cloud.revision +
-        ", updated " + new Date(inspection.cloud.updatedAt).toLocaleString() + ")\n" +
-        count(inspection.state) + "\n\nChoose which version to keep. No automatic merge is available.";
-
-      Alert.alert(
-        record.restoreDeferred ? "Review skipped restore" : "Resolve backup conflict",
-        summary,
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Replace cloud backup",
-            style: "destructive",
-            onPress: () => void replaceCloudBackupWithThisDevice(),
-          },
-          {
-            text: "Restore cloud backup",
-            onPress: () => void restoreCloudProgression(),
-          },
-        ],
-      );
-    } catch {
-      Alert.alert(
-        "Couldn't compare backups",
-        "Your local progression and cloud backup are unchanged. Check your connection and try again.",
-      );
-    }
-  };
-
   useEffect(() => {
     const acc = accounts.find((a) => a.tag === activeTag);
     if (!acc) return;

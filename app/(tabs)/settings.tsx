@@ -3,7 +3,7 @@ import { ClerkAccountSection } from "@/components/settings/ClerkAccountSection";
 import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
 import { deleteClashOneAccountData } from "@/services/accountDeletionService";
 import { runAutomaticProgressionSync } from "@/services/sync/automaticProgressionSyncCoordinator";
-import { listProgressionSyncRecords, resolveProgressionSyncConflictUsingLocal, type LocalProgressionSyncRecord } from "@/services/sync/progressionSyncStateService";
+import { listProgressionSyncRecords, refreshProgressionSyncConflictRevision, resolveProgressionSyncConflictUsingLocal, type LocalProgressionSyncRecord } from "@/services/sync/progressionSyncStateService";
 import { exportLocalProgressionSnapshot } from "@/services/sync/progressionSnapshotExporter";
 import { inspectCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotReadService";
 import { decideProgressionRestore } from "@/services/sync/progressionRestoreDecision";
@@ -422,6 +422,23 @@ export default function SettingsScreen() {
     }, [refreshProgressionSyncStatus]),
   );
 
+  const refreshObservedCloudRevision = async (
+    record: LocalProgressionSyncRecord,
+    playerTag: NonNullable<typeof activeTag>,
+    currentCloudRevision: number,
+  ): Promise<boolean> => {
+    const ownerContext = captureAuthenticatedOwnerContext();
+    const updated = await refreshProgressionSyncConflictRevision({
+      playerTag,
+      generation: record.generation,
+      expectedPreviousCloudRevision: record.conflictRevision,
+      currentCloudRevision,
+    });
+    assertAuthenticatedOwnerContext(ownerContext);
+    if (updated) await refreshProgressionSyncStatus();
+    return updated;
+  };
+
   const retryProgressionSync = async () => {
     if (!supabaseClient || isRetryingProgressionSync) return;
     setIsRetryingProgressionSync(true);
@@ -453,14 +470,27 @@ export default function SettingsScreen() {
       });
       assertAuthenticatedOwnerContext(ownerContext);
       if (
-        inspection.status !== "available" ||
+        inspection.status === "available" &&
         inspection.cloud.revision !== record.conflictRevision
       ) {
+        const refreshed = await refreshObservedCloudRevision(
+          record,
+          playerTag,
+          inspection.cloud.revision,
+        );
         Alert.alert(
           "Cloud backup changed",
-          "The cloud revision no longer matches the version you reviewed. Nothing was replaced. Refresh and review again.",
+          refreshed
+            ? "The latest cloud revision has been recorded. Review the updated comparison before choosing again."
+            : "The backup state changed again while it was being reviewed. Refresh and try again.",
         );
-        await refreshProgressionSyncStatus();
+        return;
+      }
+      if (inspection.status !== "available") {
+        Alert.alert(
+          "Cloud backup unavailable",
+          "The cloud snapshot cannot currently be verified. Nothing was replaced.",
+        );
         return;
       }
 
@@ -549,14 +579,27 @@ export default function SettingsScreen() {
       });
       assertAuthenticatedOwnerContext(ownerContext);
       if (
-        inspection.status !== "available" ||
+        inspection.status === "available" &&
         inspection.cloud.revision !== record.conflictRevision
       ) {
+        const refreshed = await refreshObservedCloudRevision(
+          record,
+          playerTag,
+          inspection.cloud.revision,
+        );
         Alert.alert(
           "Cloud backup changed",
-          "The cloud revision no longer matches the conflict you reviewed. Nothing was restored. Refresh and review the latest version.",
+          refreshed
+            ? "The latest cloud revision has been recorded. Review the updated comparison before restoring."
+            : "The backup state changed again while it was being reviewed. Refresh and try again.",
         );
-        await refreshProgressionSyncStatus();
+        return;
+      }
+      if (inspection.status !== "available") {
+        Alert.alert(
+          "Cloud backup unavailable",
+          "The cloud snapshot cannot currently be verified. Nothing was restored.",
+        );
         return;
       }
 
@@ -631,14 +674,27 @@ export default function SettingsScreen() {
       });
       assertAuthenticatedOwnerContext(ownerContext);
       if (
-        inspection.status !== "available" ||
+        inspection.status === "available" &&
         inspection.cloud.revision !== record.conflictRevision
       ) {
+        const refreshed = await refreshObservedCloudRevision(
+          record,
+          playerTag,
+          inspection.cloud.revision,
+        );
         Alert.alert(
           "Cloud backup changed",
-          "The version available now differs from the one recorded for this device. Nothing was changed. Refresh and review again.",
+          refreshed
+            ? "The latest cloud revision has been recorded. Open the comparison again before choosing."
+            : "The backup state changed again while it was being reviewed. Refresh and try again.",
         );
-        await refreshProgressionSyncStatus();
+        return;
+      }
+      if (inspection.status !== "available") {
+        Alert.alert(
+          "Cloud backup unavailable",
+          "The cloud snapshot cannot currently be verified. No changes were made.",
+        );
         return;
       }
 

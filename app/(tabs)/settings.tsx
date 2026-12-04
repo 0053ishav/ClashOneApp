@@ -412,7 +412,7 @@ export default function SettingsScreen() {
     if (!supabaseClient || isRetryingProgressionSync) return;
     setIsRetryingProgressionSync(true);
     try {
-      assertAuthenticatedOwnerContext(ownerContext);
+      const ownerContext = captureAuthenticatedOwnerContext();
       await runAutomaticProgressionSync(supabaseClient);
       assertAuthenticatedOwnerContext(ownerContext);
       await refreshProgressionSyncStatus();
@@ -447,7 +447,9 @@ export default function SettingsScreen() {
         await refreshProgressionSyncStatus();
         return;
       }
+      assertAuthenticatedOwnerContext(ownerContext);
       await runAutomaticProgressionSync(supabaseClient);
+      assertAuthenticatedOwnerContext(ownerContext);
       await refreshProgressionSyncStatus();
     } catch {
       Alert.alert(

@@ -40,6 +40,7 @@ export async function migrateV17OwnerProgressionBackup(
            CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER),
            0, 0
     FROM accounts
+    WHERE 1
     ON CONFLICT(owner_user_id, player_tag) DO NOTHING;
 
     CREATE TRIGGER IF NOT EXISTS trg_sync_accounts_insert

@@ -130,6 +130,8 @@ function RootLayoutContent() {
   useLayoutEffect(() => {
     if (!isAuthLoaded || !isSessionLoaded) {
       clearAuthenticatedOwnerId();
+      ownerBackupCheckRef.current = null;
+      setOwnerBackupGateOwnerId(null);
       useAccountStore.getState().resetForOwner(null);
       setOwnerContextUserId(null);
       setBootedOwnerId(null);
@@ -497,7 +499,9 @@ function RootLayoutContent() {
               syncState.errorCode === "OWNER_PROGRESSION_BACKUP_CONFLICT")) ||
           inspection.status === "unsupported_schema" ||
           inspection.status === "invalid_backup" ||
-          (inspection.status === "not_found" && syncState.cloudRevision !== null);
+          (inspection.status === "not_found" && syncState.cloudRevision !== null) ||
+          syncState.errorCode === "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED" ||
+          syncState.errorCode === "OWNER_BACKUP_UNSUPPORTED_SCHEMA";
 
         if (hasBackupNeedingDecision && !syncState.restoreDeferred) {
           router.replace("/owner-backup");
@@ -511,6 +515,7 @@ function RootLayoutContent() {
 
     return () => {
       cancelled = true;
+      if (ownerBackupCheckRef.current === userId) ownerBackupCheckRef.current = null;
     };
   }, [bootReady, supabaseClient, isSignedIn, userId, router]);
 

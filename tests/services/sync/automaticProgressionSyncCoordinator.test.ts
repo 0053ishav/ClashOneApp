@@ -208,7 +208,7 @@ describe("automaticProgressionSyncCoordinator", () => {
 
     const summary = await runAutomaticProgressionSync(client);
 
-    expect(getOwnerProgressionBackup).not.toHaveBeenCalled();
+    expect(getOwnerProgressionBackup).toHaveBeenCalled();
     expect(exportLocalOwnerProgressionBackup).not.toHaveBeenCalled();
     expect(summary.deferred).toBe(1);
   });

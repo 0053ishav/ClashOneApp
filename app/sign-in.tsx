@@ -593,7 +593,7 @@ export default function SignInScreen() {
                         <Ionicons
                           name="cloud-done-outline"
                           size={14}
-                          color={colors.gold}
+                          color={palette.gold}
                         />
                         <Text style={styles.benefitText}>Cloud sync</Text>
                       </View>
@@ -601,7 +601,7 @@ export default function SignInScreen() {
                         <Ionicons
                           name="time-outline"
                           size={14}
-                          color={colors.gold}
+                          color={palette.gold}
                         />
                         <Text style={styles.benefitText}>Upgrade tracking</Text>
                       </View>
@@ -613,7 +613,7 @@ export default function SignInScreen() {
                     <Ionicons
                       name="mail-outline"
                       size={18}
-                      color={colors.muted}
+                      color={palette.muted}
                     />
                     <TextInput
                       autoCapitalize="none"
@@ -623,7 +623,7 @@ export default function SignInScreen() {
                       keyboardType="email-address"
                       onChangeText={setEmailAddress}
                       placeholder="you@example.com"
-                      placeholderTextColor={colors.muted}
+                      placeholderTextColor={palette.muted}
                       returnKeyType="next"
                       style={styles.input}
                       value={emailAddress}
@@ -652,7 +652,7 @@ export default function SignInScreen() {
                     <Ionicons
                       name="lock-closed-outline"
                       size={18}
-                      color={colors.muted}
+                      color={palette.muted}
                     />
                     <TextInput
                       autoCapitalize="none"
@@ -669,7 +669,7 @@ export default function SignInScreen() {
                           ? "Enter your password"
                           : "15–72 characters"
                       }
-                      placeholderTextColor={colors.muted}
+                      placeholderTextColor={palette.muted}
                       returnKeyType="done"
                       secureTextEntry={!showPassword}
                       maxLength={72}
@@ -688,7 +688,7 @@ export default function SignInScreen() {
                       <Ionicons
                         name={showPassword ? "eye-off-outline" : "eye-outline"}
                         size={19}
-                        color={colors.muted}
+                        color={palette.muted}
                       />
                     </Pressable>
                   </View>
@@ -707,7 +707,7 @@ export default function SignInScreen() {
                         onPress={() => setLegalAccepted((accepted) => !accepted)}
                         hitSlop={8}
                       >
-                        <Ionicons name={legalAccepted ? "checkbox" : "square-outline"} size={20} color={legalAccepted ? colors.gold : colors.muted} />
+                        <Ionicons name={legalAccepted ? "checkbox" : "square-outline"} size={20} color={legalAccepted ? palette.gold : palette.muted} />
                       </Pressable>
                       <Text style={styles.legalConsentText}>
                         I agree to the <Text onPress={() => void Linking.openURL("https://clashwidget.online/apps/clashone/terms-of-service/")} style={styles.legalConsentLink}>Terms of Service</Text> and <Text onPress={() => void Linking.openURL("https://clashwidget.online/apps/clashone/privacy-policy/")} style={styles.legalConsentLink}>Privacy Policy</Text>.
@@ -722,7 +722,7 @@ export default function SignInScreen() {
                     <Ionicons
                       name="keypad-outline"
                       size={18}
-                      color={colors.muted}
+                      color={palette.muted}
                     />
                     <TextInput
                       autoComplete="one-time-code"
@@ -733,7 +733,7 @@ export default function SignInScreen() {
                         setVerificationCode
                       }
                       placeholder="Enter 6-digit code"
-                      placeholderTextColor={colors.muted}
+                      placeholderTextColor={palette.muted}
                       style={styles.input}
                       value={verificationCode}
                     />
@@ -761,7 +761,7 @@ export default function SignInScreen() {
                     <Ionicons
                       name="arrow-back"
                       size={14}
-                      color={colors.muted}
+                      color={palette.muted}
                     />
                     <Text style={styles.inlineBackText}>
                       Change email or go back
@@ -775,7 +775,7 @@ export default function SignInScreen() {
                   <Ionicons
                     name="alert-circle-outline"
                     size={17}
-                    color={colors.danger}
+                    color={palette.danger}
                   />
                   <Text accessibilityRole="alert" style={styles.errorText}>
                     {errorMessage}
@@ -787,7 +787,7 @@ export default function SignInScreen() {
                   <Ionicons
                     name="information-circle-outline"
                     size={17}
-                    color={colors.success}
+                    color={palette.success}
                   />
                   <Text style={styles.noticeText}>{noticeMessage}</Text>
                 </View>
@@ -804,14 +804,14 @@ export default function SignInScreen() {
                 ]}
               >
                 {isSubmitting ? (
-                  <ActivityIndicator color={colors.navy} />
+                  <ActivityIndicator color={palette.navy} />
                 ) : (
                   <>
                     <Text style={styles.primaryButtonText}>{submitLabel}</Text>
                     <Ionicons
                       name="arrow-forward"
                       size={18}
-                      color={colors.navy}
+                      color={palette.navy}
                     />
                   </>
                 )}
@@ -838,7 +838,7 @@ export default function SignInScreen() {
                       <MaterialCommunityIcons
                         name="google"
                         size={19}
-                        color={colors.text}
+                        color={palette.text}
                       />
                       <Text style={styles.socialButtonText}>Google</Text>
                     </Pressable>
@@ -897,7 +897,7 @@ export default function SignInScreen() {
                 <Ionicons
                   name="shield-checkmark-outline"
                   size={13}
-                  color={colors.muted}
+                  color={palette.muted}
                 />
                 <Text style={styles.footerSecurityText}>
                   Secure authentication powered by Clerk

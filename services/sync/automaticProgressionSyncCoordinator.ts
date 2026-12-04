@@ -20,7 +20,10 @@ import {
   recordOwnerProgressionBackupConflict,
   recordOwnerProgressionBackupFailure,
 } from "@/services/sync/ownerProgressionBackupSyncStateService";
-import { OWNER_PROGRESSION_BACKUP_SCHEMA_VERSION } from "@/services/sync/ownerProgressionBackupContract";
+import {
+  OWNER_PROGRESSION_BACKUP_SCHEMA_VERSION,
+  assertOwnerProgressionBackupStateV1,
+} from "@/services/sync/ownerProgressionBackupContract";
 
 const RETRY_BASE_MS = 5_000;
 const RETRY_MAX_MS = 6 * 60 * 60 * 1_000;
@@ -43,6 +46,7 @@ function isConflictCode(code: string | null): boolean {
     code === "OWNER_BACKUP_RESTORE_REQUIRED" ||
     code === "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED" ||
     code === "OWNER_BACKUP_UNSUPPORTED_SCHEMA" ||
+    code === "OWNER_BACKUP_INVALID_STATE" ||
     code.startsWith("LEGACY_PROGRESS_BACKUP_SCHEMA_UNSUPPORTED")
   );
 }
@@ -168,6 +172,19 @@ async function syncOwnerBackup(
       );
       summary.conflicted = 1;
       return summary;
+    }
+
+    if (cloud) {
+      try {
+        assertOwnerProgressionBackupStateV1(cloud.state);
+      } catch {
+        await recordOwnerProgressionBackupConflict(
+          cloud.revision,
+          "OWNER_BACKUP_INVALID_STATE",
+        );
+        summary.conflicted = 1;
+        return summary;
+      }
     }
 
     if (records.length === 0) return summary;

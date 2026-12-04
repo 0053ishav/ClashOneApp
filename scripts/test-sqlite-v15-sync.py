@@ -79,10 +79,10 @@ def apply_v16_restore_decision(connection: sqlite3.Connection) -> None:
 
 
 def apply_v17_owner_backup(connection: sqlite3.Connection) -> None:
-    match = re.search(r"await db\\.execAsync\\(`([\\s\\S]*?)`\\);", V17_SOURCE)
-    if match is None:
-        raise AssertionError("Could not find v17 owner backup SQL")
-    connection.executescript(match.group(1))
+    marker = "await db.execAsync(`"
+    start = V17_SOURCE.index(marker) + len(marker)
+    end = V17_SOURCE.index("`);", start)
+    connection.executescript(V17_SOURCE[start:end])
 
     owner_state = connection.execute("SELECT owner_user_id, cloud_revision, restore_deferred FROM owner_progression_backup_state WHERE owner_user_id = ?", ("owner-a",)).fetchone()
     assert tuple(owner_state) == ("owner-a", None, 0), tuple(owner_state)

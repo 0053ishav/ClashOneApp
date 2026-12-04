@@ -693,7 +693,7 @@ export default function SignInScreen() {
                         <Ionicons name={legalAccepted ? "checkbox" : "square-outline"} size={20} color={legalAccepted ? colors.gold : colors.muted} />
                       </Pressable>
                       <Text style={styles.legalConsentText}>
-                        I agree to the <Text onPress={() => void Linking.openURL(ENV.LEGAL.TERMS_URL).catch(() => router.push("/terms"))} style={styles.legalConsentLink}>Terms of Service</Text> and <Text onPress={() => void Linking.openURL(ENV.LEGAL.PRIVACY_URL).catch(() => router.push("/privacy"))} style={styles.legalConsentLink}>Privacy Policy</Text>.
+                        I agree to the <Text onPress={() => void Linking.openURL("https://clashwidget.online/apps/clash-one/terms-of-service")} style={styles.legalConsentLink}>Terms of Service</Text> and <Text onPress={() => void Linking.openURL("https://clashwidget.online/apps/clash-one/privacy")} style={styles.legalConsentLink}>Privacy Policy</Text>.
                       </Text>
                     </View>
                   )}

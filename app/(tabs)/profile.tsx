@@ -1,6 +1,5 @@
 import type { HomeColors } from "@/theme/home";
 import { useHomeColors } from "@/theme/useHomeColors";
-import ClashOneMark from "@/assets/images/branding/clash-one-mark.svg";
 import StatsGrid from "@/components/Profile/StatsGrid";
 import ProfileHeroCard from "@/components/Profile/ProfileHeroCard";
 import ProgressSection from "@/components/Profile/ProgressSection";
@@ -386,10 +385,7 @@ export default function ProfileScreen() {
     <View>
       <View style={styles.headerRow}>
         <View style={styles.headerSpacer} />
-        <View style={styles.headerTitleGroup}>
-          <ClashOneMark width={19} height={19} />
-          <Text style={styles.headerTitle}>Profile</Text>
-        </View>
+        <Text style={styles.headerTitle}>Profile</Text>
         <View style={styles.headerSpacer} />
       </View>
       <ProfileHeroCard data={visibleData} helpers={helpers} guardians={guardians} />
@@ -644,12 +640,6 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
     borderColor: colors.border,
     justifyContent: "center",
     alignItems: "center",
-  },
-
-  headerTitleGroup: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
   },
 
   headerTitle: {

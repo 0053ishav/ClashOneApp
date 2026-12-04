@@ -15,6 +15,7 @@ export interface LocalProgressionSyncRecord {
   readonly retryAtMs: number | null;
   readonly errorCode: string | null;
   readonly conflictRevision: number | null;
+  readonly restoreDeferred: boolean;
 }
 
 interface ProgressionSyncRow {
@@ -28,6 +29,7 @@ interface ProgressionSyncRow {
   retry_at_ms: number | null;
   error_code: string | null;
   conflict_revision: number | null;
+  restore_deferred?: number | null;
 }
 
 function mapRow(row: ProgressionSyncRow): LocalProgressionSyncRecord {
@@ -42,13 +44,14 @@ function mapRow(row: ProgressionSyncRow): LocalProgressionSyncRecord {
     retryAtMs: row.retry_at_ms == null ? null : Number(row.retry_at_ms),
     errorCode: row.error_code,
     conflictRevision: row.conflict_revision == null ? null : Number(row.conflict_revision),
+    restoreDeferred: row.restore_deferred === 1,
   };
 }
 
 const SELECT_COLUMNS = `
   player_tag, generation, synced_generation, dirty_at_ms,
   last_synced_at_ms, cloud_revision, retry_count, retry_at_ms,
-  error_code, conflict_revision
+  error_code, conflict_revision, restore_deferred
 `;
 
 /** Read durable dirty state for the current Clerk owner and one village. */
@@ -73,6 +76,7 @@ export async function listPendingProgressionSyncRecords(): Promise<LocalProgress
     `SELECT ${SELECT_COLUMNS}
      FROM progression_sync_state
      WHERE owner_user_id = ? AND generation > synced_generation
+       AND restore_deferred = 0
      ORDER BY dirty_at_ms ASC, player_tag ASC`,
     [ownerUserId],
   );
@@ -124,7 +128,8 @@ export async function markProgressionGenerationSynced(input: {
          retry_count = 0,
          retry_at_ms = NULL,
          error_code = NULL,
-         conflict_revision = NULL
+         conflict_revision = NULL,
+         restore_deferred = 0
      WHERE owner_user_id = ? AND player_tag = ?
        AND generation >= ? AND synced_generation < ?`,
     [input.generation, input.generation, input.cloudRevision, input.syncedAtMs ?? Date.now(), input.cloudRevision, ownerUserId, input.playerTag, input.generation, input.generation],
@@ -163,7 +168,7 @@ export async function resolveProgressionSyncConflictUsingLocal(input: {
          conflict_revision = NULL
      WHERE owner_user_id = ? AND player_tag = ?
        AND generation = ? AND generation > synced_generation
-       AND error_code = 'PROGRESSION_SNAPSHOT_CONFLICT'
+       AND (error_code = 'PROGRESSION_SNAPSHOT_CONFLICT' OR restore_deferred = 1)
        AND conflict_revision IS ?`,
     [
       input.expectedCloudRevision,
@@ -172,6 +177,38 @@ export async function resolveProgressionSyncConflictUsingLocal(input: {
       input.generation,
       input.expectedCloudRevision,
     ],
+  );
+  assertAuthenticatedOwnerContext(ownerContext);
+  return result.changes === 1;
+}
+
+/**
+ * Record that this device intentionally declined a cloud restore. This pauses
+ * automatic uploads without presenting the choice as a synchronization error.
+ */
+export async function deferProgressionRestore(input: {
+  readonly playerTag: PlayerTag;
+  readonly generation: number;
+  readonly expectedCloudRevision: number;
+}): Promise<boolean> {
+  if (!Number.isSafeInteger(input.generation) || input.generation < 0) {
+    throw new Error("INVALID_SYNC_GENERATION");
+  }
+  if (!Number.isSafeInteger(input.expectedCloudRevision) || input.expectedCloudRevision < 1) {
+    throw new Error("INVALID_CLOUD_REVISION");
+  }
+
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const result = await db.runAsync(
+    `UPDATE progression_sync_state
+     SET restore_deferred = 1,
+         conflict_revision = ?,
+         error_code = NULL,
+         retry_at_ms = NULL,
+         retry_count = 0
+     WHERE owner_user_id = ? AND player_tag = ?
+       AND generation = ? AND generation > synced_generation`,
+    [input.expectedCloudRevision, ownerUserId, input.playerTag, input.generation],
   );
   assertAuthenticatedOwnerContext(ownerContext);
   return result.changes === 1;

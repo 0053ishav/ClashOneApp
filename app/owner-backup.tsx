@@ -23,7 +23,30 @@ import {
   resolveOwnerProgressionBackupUsingLocal,
 } from "@/services/sync/ownerProgressionBackupSyncStateService";
 import { runAutomaticProgressionSync } from "@/services/sync/automaticProgressionSyncCoordinator";
+import { exportLocalOwnerProgressionBackup } from "@/services/sync/ownerProgressionBackupExporter";
 
+function countVillageProgression(account: { progression: {
+  structureInstances: readonly unknown[];
+  plannerPlans: readonly unknown[];
+  plannerPlanItems: readonly unknown[];
+  upgrades: readonly unknown[];
+  entities: readonly unknown[];
+  buildingProgress: readonly unknown[];
+  magicItemInventory: readonly unknown[];
+  activeMagicEffects: readonly unknown[];
+  magicItemUsageEvents: readonly unknown[];
+  importedBoosts: unknown;
+  goldPassSettings: unknown;
+  reEngagementBoostSettings: unknown;
+} }): number {
+  const state = account.progression;
+  return state.structureInstances.length + state.plannerPlans.length +
+    state.plannerPlanItems.length + state.upgrades.length + state.entities.length +
+    state.buildingProgress.length + state.magicItemInventory.length +
+    state.activeMagicEffects.length + state.magicItemUsageEvents.length +
+    Number(state.importedBoosts !== null) + Number(state.goldPassSettings !== null) +
+    Number(state.reEngagementBoostSettings !== null);
+}
 export default function OwnerBackupScreen() {
   const colors = useHomeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -129,22 +152,37 @@ export default function OwnerBackupScreen() {
     ]);
   };
 
-  const keepThisDevice = () => {
+  const keepThisDevice = async () => {
     if (!client || !inspection || inspection.status !== "available") return;
     const revision = inspection.backup.revision;
-    Alert.alert(
-      "Replace the cloud backup?",
-      "This uploads every village currently on this device and replaces owner backup revision " +
-        revision + ". The cloud-only villages will not be merged. This action is explicit and cannot be undone from the app.",
-      [
+    setBusy(true);
+    setError(null);
+    try {
+      const localBackup = await exportLocalOwnerProgressionBackup();
+      const localCount = localBackup.state.accounts.reduce(
+        (total, account) => total + countVillageProgression(account),
+        0,
+      );
+      const cloudCount = cloudAccounts.reduce(
+        (total, account) => total + countVillageProgression(account),
+        0,
+      );
+      if (localCount === 0 && cloudCount > 0) {
+        setError("This device has no progression data to replace the cloud backup. Restore the cloud version instead so it is not overwritten by empty villages.");
+        return;
+      }
+      const message =
+        "This uploads all " + localBackup.state.accounts.length +
+        " local village(s) with " + localCount + " progression records and replaces cloud revision " +
+        revision + " containing " + cloudAccounts.length + " village(s) and " + cloudCount +
+        " progression records. Cloud-only villages are not merged."; 
+      Alert.alert("Replace the cloud backup?", message, [
         { text: "Cancel", style: "cancel" },
         {
           text: "Keep this device",
           style: "destructive",
           onPress: () => {
             void (async () => {
-              setBusy(true);
-              setError(null);
               try {
                 const ownerContext = captureAuthenticatedOwnerContext();
                 await resolveOwnerProgressionBackupUsingLocal(revision);
@@ -164,8 +202,12 @@ export default function OwnerBackupScreen() {
             })();
           },
         },
-      ],
-    );
+      ]);
+    } catch {
+      setError("Could not compare all local villages. The cloud backup has not been changed.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const continueWithoutRestoring = async () => {
@@ -247,7 +289,7 @@ export default function OwnerBackupScreen() {
             <Text style={styles.primaryText}>Restore all villages</Text>
           </Pressable>
           {accounts.length > 0 ? (
-            <Pressable disabled={busy} style={styles.secondaryButton} onPress={keepThisDevice}>
+            <Pressable disabled={busy} style={styles.secondaryButton} onPress={() => void keepThisDevice()}>
               <Text style={styles.secondaryText}>Keep this device and replace cloud</Text>
             </Pressable>
           ) : null}

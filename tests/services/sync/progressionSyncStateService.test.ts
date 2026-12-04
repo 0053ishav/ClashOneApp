@@ -7,6 +7,7 @@ import {
   markProgressionGenerationSynced,
   resolveProgressionSyncConflictUsingLocal,
   deferProgressionRestore,
+  refreshProgressionSyncConflictRevision,
 } from "@/services/sync/progressionSyncStateService";
 
 jest.mock("@/services/authenticatedOwnerContext", () => ({
@@ -140,6 +141,21 @@ describe("progressionSyncStateService", () => {
     expect(sql).toContain("restore_deferred = 1");
     expect(sql).toContain("error_code = NULL");
     expect(params).toEqual([12, ownerContext.ownerUserId, playerTag, 7]);
+  });
+
+  it("refreshes only the exact observed conflict revision without resolving the pause", async () => {
+    await expect(refreshProgressionSyncConflictRevision({
+      playerTag,
+      generation: 8,
+      expectedPreviousCloudRevision: 12,
+      currentCloudRevision: 13,
+    })).resolves.toBe(true);
+
+    const [sql, params] = runAsync.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain("SET conflict_revision = ?");
+    expect(sql).toContain("restore_deferred = 1");
+    expect(sql).toContain("conflict_revision IS ?");
+    expect(params).toEqual([13, ownerContext.ownerUserId, playerTag, 8, 12]);
   });
 
   it("does not schedule deferred villages for automatic upload", async () => {

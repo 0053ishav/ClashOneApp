@@ -1,7 +1,7 @@
 import type { ClashOneSupabaseClient } from "@/services/supabase/supabaseClient";
 import { listPlayerAccounts } from "@/services/supabase/playerAccountRepository";
 import {
-  getProgressionSnapshot,
+  getOwnerProgressionBackup,
   OwnerProgressionBackupConflictError,
   saveOwnerProgressionBackup,
 } from "@/services/supabase/ownerProgressionBackupRepository";

@@ -3,7 +3,10 @@ import { ClerkAccountSection } from "@/components/settings/ClerkAccountSection";
 import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
 import { deleteClashOneAccountData } from "@/services/accountDeletionService";
 import { runAutomaticProgressionSync } from "@/services/sync/automaticProgressionSyncCoordinator";
-import { listPendingProgressionSyncRecords } from "@/services/sync/progressionSyncStateService";
+import {
+  listPendingProgressionSyncRecords,
+  type LocalProgressionSyncRecord,
+} from "@/services/sync/progressionSyncStateService";
 import { inspectOwnerProgressionBackup, type OwnerProgressionBackupInspection } from "@/services/sync/ownerProgressionBackupReadService";
 import { getOwnerProgressionBackupSyncState, type OwnerProgressionBackupSyncState } from "@/services/sync/ownerProgressionBackupSyncStateService";
 import { useClerk } from "@clerk/expo";

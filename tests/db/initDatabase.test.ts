@@ -96,6 +96,7 @@ describe("initDatabase", () => {
     expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS building_progress");
     expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS player_profile_cache");
     expect(executedSql).toContain("CREATE TABLE IF NOT EXISTS magic_item_usage_events");
+    expect(executedSql).toContain("ADD COLUMN restore_deferred INTEGER NOT NULL DEFAULT 0");
     expect(executedSql).toContain("CREATE TABLE accounts_v14");
     expect(executedSql).toContain("CREATE TABLE structure_instances_v14");
     expect(executedSql).toContain("CREATE TABLE planner_plans_v14");
@@ -126,7 +127,7 @@ describe("initDatabase", () => {
     expect(executedSql).toContain("WHEN item_id LIKE 'book-of-%' THEN 'book'");
     expect(executedSql).toContain("WHEN item_id LIKE 'hammer-of-%' THEN 'hammer'");
 
-    expect(database.runAsync).toHaveBeenCalledTimes(15);
+    expect(database.runAsync).toHaveBeenCalledTimes(16);
     expect(database.getAllAsync).toHaveBeenCalledWith(
       "PRAGMA table_info(upgrades)",
     );
@@ -193,6 +194,10 @@ describe("initDatabase", () => {
       "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
       [15],
     );
+    expect(database.runAsync).toHaveBeenCalledWith(
+      "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
+      [16],
+    );
   });
 
   it("repairs legacy physical tables when schema_version already says 14", async () => {
@@ -224,6 +229,10 @@ describe("initDatabase", () => {
     expect(database.runAsync).toHaveBeenCalledWith(
       "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
       [15],
+    );
+    expect(database.runAsync).toHaveBeenCalledWith(
+      "INSERT OR REPLACE INTO schema_version(version) VALUES (?)",
+      [16],
     );
   });
 

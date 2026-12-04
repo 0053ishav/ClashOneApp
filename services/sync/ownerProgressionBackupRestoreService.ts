@@ -156,6 +156,20 @@ export async function restoreOwnerProgressionBackup(
       });
     }
 
+    const restoredAtMs = Date.now();
+    await txn.runAsync(
+      `INSERT INTO owner_progression_backup_state (
+         owner_user_id, cloud_revision, last_synced_at_ms,
+         retry_count, retry_at_ms, error_code, conflict_revision, restore_deferred
+       ) VALUES (?, ?, ?, 0, NULL, NULL, NULL, 0)
+       ON CONFLICT(owner_user_id) DO UPDATE SET
+         cloud_revision = excluded.cloud_revision,
+         last_synced_at_ms = excluded.last_synced_at_ms,
+         retry_count = 0, retry_at_ms = NULL,
+         error_code = NULL, conflict_revision = NULL, restore_deferred = 0`,
+      [ownerUserId, cloud.revision, restoredAtMs],
+    );
+
     const foreignKeyViolations = await txn.getAllAsync<{
       table: string;
       parent: string;

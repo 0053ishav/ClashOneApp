@@ -939,7 +939,7 @@ export default function SettingsScreen() {
             <Row
               title="Resolve backup conflict"
               subtitle="Review local and cloud versions before choosing one"
-              icon="git-compare-outline"
+              icon="warning-outline"
               iconColor={RED}
               chevron
               onPress={resolveProgressionConflict}

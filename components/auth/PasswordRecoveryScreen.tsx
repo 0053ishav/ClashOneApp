@@ -1,7 +1,8 @@
 import { useSignIn } from "@clerk/expo";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useHomeColors } from "@/theme/useHomeColors";
 import { getPasswordValidationMessage, validatePassword } from "@/services/auth/passwordPolicy";
 import {
   clearPendingAuthProvider,
@@ -40,6 +41,20 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
   const { signIn } = useSignIn();
   const router = useRouter();
   const params = useLocalSearchParams<{ email?: string }>();
+  const themeColors = useHomeColors();
+  const palette = useMemo(() => ({
+    navy: themeColors.background,
+    surface: themeColors.surface,
+    surfaceRaised: themeColors.surfaceRaised,
+    border: themeColors.border,
+    gold: themeColors.gold,
+    text: themeColors.textPrimary,
+    muted: themeColors.textSecondary,
+    danger: themeColors.dangerLight,
+    success: themeColors.success,
+  }), [themeColors]);
+  const styles = useMemo(() => createStyles(palette), [palette]);
+  const isLightTheme = themeColors.background === "#F4F6FA";
   const [email, setEmail] = useState(params.email ?? "");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
@@ -143,13 +158,19 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
 
   return (
     <View style={styles.screen}>
-      <ImageBackground
-        source={AUTH_BACKGROUND_IMAGE}
-        resizeMode="cover"
-        style={StyleSheet.absoluteFillObject}
-      >
-        <View pointerEvents="none" style={styles.imageScrim} />
-      </ImageBackground>
+      {!isLightTheme ? (
+        <ImageBackground
+          source={AUTH_BACKGROUND_IMAGE}
+          resizeMode="cover"
+          style={StyleSheet.absoluteFillObject}
+        >
+          <View pointerEvents="none" style={styles.imageScrim} />
+        </ImageBackground>
+      ) : (
+        <View pointerEvents="none" style={styles.backgroundPlaceholder}>
+          <View style={styles.backgroundGlow} />
+        </View>
+      )}
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.flex}>
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
@@ -224,9 +245,22 @@ export function PasswordRecoveryScreen({ step }: PasswordRecoveryScreenProps) {
   );
 }
 
-const palette = { navy: "#071326", surface: "#101f37", surfaceRaised: "#152742", border: "rgba(148,163,184,0.18)", gold: "#f6c453", text: "#f8fafc", muted: "#91a2b9", danger: "#fb7185", success: "#6ee7b7" };
-const styles = StyleSheet.create({
+type RecoveryPalette = {
+  navy: string;
+  surface: string;
+  surfaceRaised: string;
+  border: string;
+  gold: string;
+  text: string;
+  muted: string;
+  danger: string;
+  success: string;
+};
+
+const createStyles = (palette: RecoveryPalette) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.navy },
+  backgroundPlaceholder: { ...StyleSheet.absoluteFillObject, backgroundColor: palette.navy, overflow: "hidden" },
+  backgroundGlow: { position: "absolute", top: -150, right: -100, width: 360, height: 360, borderRadius: 180, backgroundColor: "rgba(251, 191, 36, 0.12)" },
   imageScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(4, 12, 26, 0.78)" },
   safeArea: { flex: 1 },
   flex: { flex: 1 },
@@ -246,7 +280,7 @@ const styles = StyleSheet.create({
   eyebrow: { color: palette.gold, fontSize: 9, fontWeight: "900", letterSpacing: 1.8 },
   title: { color: palette.text, fontSize: 25, fontWeight: "900", letterSpacing: -0.6, marginTop: 8 },
   subtitle: { color: palette.muted, fontSize: 13, lineHeight: 20, marginTop: 8, marginBottom: 22 },
-  label: { color: "#dbe4f0", fontSize: 12, fontWeight: "800", marginBottom: 8 },
+  label: { color: palette.text, fontSize: 12, fontWeight: "800", marginBottom: 8 },
   inputShell: { minHeight: 52, borderRadius: 12, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.navy, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14 },
   input: { flex: 1, color: palette.text, fontSize: 14, paddingVertical: 13 },
   textAction: { alignSelf: "flex-end", paddingVertical: 12 },

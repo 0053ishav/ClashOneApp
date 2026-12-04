@@ -72,6 +72,7 @@ async function syncOneVillage(
   const ownerContext = captureAuthenticatedOwnerContext();
   const now = Date.now();
 
+  if (record.restoreDeferred) return "deferred";
   if (isConflictPaused(record)) return "conflicted";
   if (record.retryAtMs !== null && record.retryAtMs > now) return "deferred";
 

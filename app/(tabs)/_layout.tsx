@@ -24,7 +24,7 @@ const TABS: {
   active: IconName;
   inactive: IconName;
 }[] = [
-  { name: "index", title: "Home", active: "shield", inactive: "shield-outline" },
+  { name: "index", title: "Home", active: "home", inactive: "home-outline" },
   {
     name: "profile",
     title: "Profile",

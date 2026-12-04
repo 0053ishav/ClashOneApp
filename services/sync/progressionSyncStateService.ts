@@ -165,7 +165,8 @@ export async function resolveProgressionSyncConflictUsingLocal(input: {
          retry_count = 0,
          retry_at_ms = NULL,
          error_code = NULL,
-         conflict_revision = NULL
+         conflict_revision = NULL,
+         restore_deferred = 0
      WHERE owner_user_id = ? AND player_tag = ?
        AND generation = ? AND generation > synced_generation
        AND (error_code = 'PROGRESSION_SNAPSHOT_CONFLICT' OR restore_deferred = 1)

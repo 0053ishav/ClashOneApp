@@ -1001,7 +1001,7 @@ export default function SettingsScreen() {
             value={!supabaseClient ? "Unavailable" : undefined}
           />
           )}
-          {((progressionSyncRecord?.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT") || progressionSyncRecord?.restoreDeferred) && (
+          {progressionSyncRecord && (progressionSyncRecord.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT" || progressionSyncRecord.restoreDeferred) && (
             <Row
               title={progressionSyncRecord.restoreDeferred ? "Review skipped restore" : "Resolve backup conflict"}
               subtitle="Compare both versions before restoring or replacing the cloud copy"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Execute the production v15 dirty-state and trigger SQL against real SQLite."""
+"""Execute production v15-v17 sync migrations and triggers against real SQLite."""
 
 from __future__ import annotations
 

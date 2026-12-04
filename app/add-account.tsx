@@ -199,12 +199,9 @@ export default function AddAccountScreen() {
                 restore.decision.candidate.playerTag,
               );
               assertAuthenticatedOwnerContext(ownerContext);
-              if (!record || record.generation <= record.syncedGeneration) {
-                throw new Error("RESTORE_DECISION_SYNC_RECORD_MISSING");
-              }
               const deferred = await deferProgressionRestore({
                 playerTag: restore.decision.candidate.playerTag,
-                generation: record.generation,
+                generation: record?.generation ?? null,
                 expectedCloudRevision: restore.decision.candidate.cloudRevision,
               });
               assertAuthenticatedOwnerContext(ownerContext);

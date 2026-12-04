@@ -3,7 +3,8 @@ import { ClerkAccountSection } from "@/components/settings/ClerkAccountSection";
 import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
 import { deleteClashOneAccountData } from "@/services/accountDeletionService";
 import { runAutomaticProgressionSync } from "@/services/sync/automaticProgressionSyncCoordinator";
-import { getLocalProgressionSyncRecord, resolveProgressionSyncConflictUsingLocal, type LocalProgressionSyncRecord } from "@/services/sync/progressionSyncStateService";
+import { getLocalProgressionSyncRecord, listProgressionSyncRecords, resolveProgressionSyncConflictUsingLocal, type LocalProgressionSyncRecord } from "@/services/sync/progressionSyncStateService";
+import { exportLocalProgressionSnapshot } from "@/services/sync/progressionSnapshotExporter";
 import { inspectCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotReadService";
 import { decideProgressionRestore } from "@/services/sync/progressionRestoreDecision";
 import { restoreCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotRestoreService";
@@ -297,6 +298,8 @@ export default function SettingsScreen() {
 
   const [progressionSyncRecord, setProgressionSyncRecord] =
     useState<LocalProgressionSyncRecord | null>(null);
+  const [ownerProgressionSyncRecords, setOwnerProgressionSyncRecords] =
+    useState<LocalProgressionSyncRecord[]>([]);
   const [progressionSyncStatusFailed, setProgressionSyncStatusFailed] = useState(false);
   const [isRetryingProgressionSync, setIsRetryingProgressionSync] = useState(false);
 
@@ -378,6 +381,7 @@ export default function SettingsScreen() {
     // Never leave the previous village's backup status visible during an
     // account switch while the next owner-scoped read is still in flight.
     setProgressionSyncRecord(null);
+    setOwnerProgressionSyncRecords([]);
     setProgressionSyncStatusFailed(false);
   }, [activeTag]);
 
@@ -386,13 +390,16 @@ export default function SettingsScreen() {
       const tag = activeTag;
       if (!tag) {
         setProgressionSyncRecord(null);
+        setOwnerProgressionSyncRecords([]);
         setProgressionSyncStatusFailed(false);
         return;
       }
 
       try {
-        const record = await getLocalProgressionSyncRecord(tag);
+        const records = await listProgressionSyncRecords();
+        const record = records.find((item) => item.playerTag === tag) ?? null;
         if (isCurrent() && useAccountStore.getState().activeTag === tag) {
+          setOwnerProgressionSyncRecords(records);
           setProgressionSyncRecord(record);
           setProgressionSyncStatusFailed(false);
         }
@@ -433,35 +440,76 @@ export default function SettingsScreen() {
     }
   };
 
-  const keepLocalProgression = async () => {
+  const replaceCloudBackupWithThisDevice = async () => {
     const record = progressionSyncRecord;
     const playerTag = activeTag;
     if (!record || !playerTag || !supabaseClient) return;
 
     try {
       const ownerContext = captureAuthenticatedOwnerContext();
-      const resolved = await resolveProgressionSyncConflictUsingLocal({
+      const inspection = await inspectCloudProgressionSnapshot({
+        client: supabaseClient,
         playerTag,
-        generation: record.generation,
-        expectedCloudRevision: record.conflictRevision,
       });
       assertAuthenticatedOwnerContext(ownerContext);
-      if (!resolved) {
+      if (
+        inspection.status !== "available" ||
+        inspection.cloud.revision !== record.conflictRevision
+      ) {
         Alert.alert(
-          "Conflict changed",
-          "The backup state changed before your choice could be applied. Refresh the status and review the conflict again.",
+          "Cloud backup changed",
+          "The cloud revision no longer matches the version you reviewed. Nothing was replaced. Refresh and review again.",
         );
         await refreshProgressionSyncStatus();
         return;
       }
+
+      const local = await exportLocalProgressionSnapshot(playerTag);
       assertAuthenticatedOwnerContext(ownerContext);
-      await runAutomaticProgressionSync(supabaseClient);
-      assertAuthenticatedOwnerContext(ownerContext);
-      await refreshProgressionSyncStatus();
+      const count = (state: typeof local.state) =>
+        `Structures: ${state.structureInstances.length} · Upgrades: ${state.upgrades.length} · Plans: ${state.plannerPlans.length}`;
+      const message =
+        `This permanently replaces cloud revision ${inspection.cloud.revision} with this device's progression. There is no automatic merge.\n\nTHIS DEVICE\n${count(local.state)}\n\nCLOUD BACKUP\n${count(inspection.state)}\n\nOnly continue if this device contains the version you want to keep.`;
+
+      Alert.alert("Replace cloud backup with this device?", message, [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Replace cloud backup",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              try {
+                assertAuthenticatedOwnerContext(ownerContext);
+                const resolved = await resolveProgressionSyncConflictUsingLocal({
+                  playerTag,
+                  generation: record.generation,
+                  expectedCloudRevision: inspection.cloud.revision,
+                });
+                assertAuthenticatedOwnerContext(ownerContext);
+                if (!resolved) {
+                  Alert.alert("Backup changed", "Your choice could not be applied. Review the latest backup state.");
+                  await refreshProgressionSyncStatus();
+                  return;
+                }
+                await runAutomaticProgressionSync(supabaseClient);
+                assertAuthenticatedOwnerContext(ownerContext);
+                await refreshProgressionSyncStatus();
+                Alert.alert("Cloud backup replaced", "This device's progression is now backed up.");
+              } catch {
+                await refreshProgressionSyncStatus();
+                Alert.alert(
+                  "Couldn't replace cloud backup",
+                  "Your local progression is unchanged. The cloud revision may have changed; review the backup again.",
+                );
+              }
+            })();
+          },
+        },
+      ]);
     } catch {
       Alert.alert(
-        "Couldn't keep this device",
-        "Your local progression is unchanged. Please retry after checking your connection.",
+        "Couldn't compare backups",
+        "Your local progression and cloud backup are unchanged. Check your connection and try again.",
       );
     }
   };
@@ -499,10 +547,12 @@ export default function SettingsScreen() {
         return;
       }
 
+      const local = await exportLocalProgressionSnapshot(playerTag);
+      assertAuthenticatedOwnerContext(ownerContext);
+      const count = (state: typeof local.state) =>
+        `Structures: ${state.structureInstances.length} · Upgrades: ${state.upgrades.length} · Plans: ${state.plannerPlans.length}`;
       const confirmationMessage =
-        decision.reason === "local_progression_empty"
-          ? "Restore the available cloud progression to this device?"
-          : "This replaces the current local progression with the cloud backup. The cloud copy remains unchanged. Continue?";
+        `THIS DEVICE\n${count(local.state)}\n\nCLOUD BACKUP (revision ${inspection.cloud.revision})\n${count(decision.candidate.state)}\n\nRestoring replaces this device's progression. The cloud copy remains unchanged; no merge is performed.`;
       Alert.alert("Restore cloud backup?", confirmationMessage, [
         { text: "Cancel", style: "cancel" },
         {
@@ -543,7 +593,7 @@ export default function SettingsScreen() {
 
   const resolveProgressionConflict = () => {
     if (
-      progressionSyncRecord?.errorCode !== "PROGRESSION_SNAPSHOT_CONFLICT" ||
+      (!progressionSyncRecord || (!progressionSyncRecord.restoreDeferred && progressionSyncRecord.errorCode !== "PROGRESSION_SNAPSHOT_CONFLICT")) ||
       !activeTag ||
       !supabaseClient
     ) return;
@@ -553,7 +603,7 @@ export default function SettingsScreen() {
       "Choose which version should become the source of truth. The other version will not be merged automatically.",
       [
         { text: "Cancel", style: "cancel" },
-        { text: "Keep this device", onPress: () => void keepLocalProgression() },
+        { text: "Replace cloud backup with this device", style: "destructive", onPress: () => void replaceCloudBackupWithThisDevice() },
         { text: "Use cloud backup", onPress: () => void restoreCloudProgression() },
       ],
     );
@@ -915,7 +965,7 @@ export default function SettingsScreen() {
             title="Backup status"
             icon="cloud-done-outline"
             iconColor={
-              progressionSyncRecord?.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT"
+              progressionSyncRecord?.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT" || progressionSyncRecord?.errorCode === "PROGRESSION_SNAPSHOT_UNRESOLVED_CLOUD_STATE"
                 ? RED
                 : colors.gold
             }
@@ -924,17 +974,25 @@ export default function SettingsScreen() {
                 ? "Couldn't read backup status. Your local progress is unchanged."
                 : !activeTag
                   ? "Add a village to enable cloud backup"
+                  : progressionSyncRecord?.restoreDeferred
+                  ? "Restore skipped — cloud backup preserved; uploads paused until you choose what to keep"
                   : progressionSyncRecord?.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT"
-                    ? "Conflict detected — automatic uploads are paused to protect both versions"
-                    : progressionSyncRecord && progressionSyncRecord.generation > progressionSyncRecord.syncedGeneration
-                      ? progressionSyncRecord.retryAtMs
-                        ? `Backup retry scheduled for ${new Date(progressionSyncRecord.retryAtMs).toLocaleString()}`
-                        : "Backup pending"
-                      : progressionSyncRecord?.lastSyncedAtMs
-                        ? `Backed up ${new Date(progressionSyncRecord.lastSyncedAtMs).toLocaleString()}`
-                        : "Waiting for the first backup"
+                    ? "Backup conflict — automatic uploads are paused to protect both versions"
+                    : progressionSyncRecord?.errorCode === "PROGRESSION_SNAPSHOT_UNRESOLVED_CLOUD_STATE"
+                      ? "Cloud backup needs review — automatic uploads are paused because its state could not be verified"
+                      : progressionSyncRecord && progressionSyncRecord.generation > progressionSyncRecord.syncedGeneration
+                        ? progressionSyncRecord.retryAtMs
+                          ? `Backup retry scheduled for ${new Date(progressionSyncRecord.retryAtMs).toLocaleString()}`
+                          : "Backup pending"
+                        : progressionSyncRecord?.lastSyncedAtMs
+                          ? `Backed up ${new Date(progressionSyncRecord.lastSyncedAtMs).toLocaleString()}`
+                          : "Waiting for the first backup"
             }
           />
+          {ownerProgressionSyncRecords.filter((item) => item.playerTag !== activeTag && (item.restoreDeferred || item.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT" || item.errorCode === "PROGRESSION_SNAPSHOT_UNRESOLVED_CLOUD_STATE")).length > 0 && (
+            <Row title="Other villages need review" subtitle={`${ownerProgressionSyncRecords.filter((item) => item.playerTag !== activeTag && (item.restoreDeferred || item.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT" || item.errorCode === "PROGRESSION_SNAPSHOT_UNRESOLVED_CLOUD_STATE")).length} other village(s) have a paused backup`} icon="alert-circle-outline" iconColor={RED} />
+          )}
+          {!progressionSyncRecord?.restoreDeferred && progressionSyncRecord?.errorCode !== "PROGRESSION_SNAPSHOT_CONFLICT" && progressionSyncRecord?.errorCode !== "PROGRESSION_SNAPSHOT_UNRESOLVED_CLOUD_STATE" && progressionSyncRecord && progressionSyncRecord.generation > progressionSyncRecord.syncedGeneration && (
           <Row
             title={isRetryingProgressionSync ? "Checking backup…" : "Retry backup"}
             subtitle="Check cloud availability and retry pending uploads"
@@ -942,10 +1000,10 @@ export default function SettingsScreen() {
             onPress={() => void retryProgressionSync()}
             value={!supabaseClient ? "Unavailable" : undefined}
           />
-          {progressionSyncRecord?.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT" && (
+          {((progressionSyncRecord?.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT") || progressionSyncRecord?.restoreDeferred) && (
             <Row
-              title="Resolve backup conflict"
-              subtitle="Review local and cloud versions before choosing one"
+              title={progressionSyncRecord.restoreDeferred ? "Review skipped restore" : "Resolve backup conflict"}
+              subtitle="Compare both versions before restoring or replacing the cloud copy"
               icon="warning-outline"
               iconColor={RED}
               chevron

@@ -215,6 +215,43 @@ export async function deferProgressionRestore(input: {
   return result.changes === 1;
 }
 
+/**
+ * Refresh the observed cloud revision after an explicit read detects drift.
+ * This records what the user must review next; it never authorizes an upload.
+ */
+export async function refreshProgressionSyncConflictRevision(input: {
+  readonly playerTag: PlayerTag;
+  readonly generation: number;
+  readonly expectedPreviousCloudRevision: number | null;
+  readonly currentCloudRevision: number;
+}): Promise<boolean> {
+  if (!Number.isSafeInteger(input.generation) || input.generation < 0) {
+    throw new Error("INVALID_SYNC_GENERATION");
+  }
+  if (!Number.isSafeInteger(input.currentCloudRevision) || input.currentCloudRevision < 1) {
+    throw new Error("INVALID_CLOUD_REVISION");
+  }
+
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const result = await db.runAsync(
+    `UPDATE progression_sync_state
+     SET conflict_revision = ?
+     WHERE owner_user_id = ? AND player_tag = ?
+       AND generation = ? AND generation > synced_generation
+       AND (error_code = 'PROGRESSION_SNAPSHOT_CONFLICT' OR restore_deferred = 1)
+       AND conflict_revision IS ?`,
+    [
+      input.currentCloudRevision,
+      ownerUserId,
+      input.playerTag,
+      input.generation,
+      input.expectedPreviousCloudRevision,
+    ],
+  );
+  assertAuthenticatedOwnerContext(ownerContext);
+  return result.changes === 1;
+}
+
 /** Persist retry metadata only for the generation that actually failed. */
 export async function recordProgressionSyncFailure(input: {
   readonly playerTag: PlayerTag;

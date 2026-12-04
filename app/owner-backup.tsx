@@ -24,6 +24,7 @@ import {
 } from "@/services/sync/ownerProgressionBackupSyncStateService";
 import { runAutomaticProgressionSync } from "@/services/sync/automaticProgressionSyncCoordinator";
 import { exportLocalOwnerProgressionBackup } from "@/services/sync/ownerProgressionBackupExporter";
+import type { OwnerProgressionBackupStateV1 } from "@/services/sync/ownerProgressionBackupContract";
 
 function countVillageProgression(account: { progression: {
   structureInstances: readonly unknown[];
@@ -58,6 +59,7 @@ export default function OwnerBackupScreen() {
   const switchAccount = useAccountStore((state) => state.switchAccount);
   const activeTag = useAccountStore((state) => state.activeTag);
   const [inspection, setInspection] = useState<OwnerProgressionBackupInspection | null>(null);
+  const [localPreview, setLocalPreview] = useState<OwnerProgressionBackupStateV1 | null>(null);
   const [ownerSyncErrorCode, setOwnerSyncErrorCode] = useState<string | null>(null);
   const [ownerRestoreDeferred, setOwnerRestoreDeferred] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,12 +74,14 @@ export default function OwnerBackupScreen() {
     setError(null);
     try {
       const ownerContext = captureAuthenticatedOwnerContext();
-      const [result, syncState] = await Promise.all([
+      const [result, syncState, localSnapshot] = await Promise.all([
         inspectOwnerProgressionBackup(client),
         getOwnerProgressionBackupSyncState(),
+        exportLocalOwnerProgressionBackup(),
       ]);
       assertAuthenticatedOwnerContext(ownerContext);
       setInspection(result);
+      setLocalPreview(localSnapshot.state);
       setOwnerSyncErrorCode(syncState.errorCode);
       setOwnerRestoreDeferred(syncState.restoreDeferred);
       if (result.status === "not_found" && !syncState.errorCode && !syncState.restoreDeferred && syncState.cloudRevision === null) {
@@ -98,7 +102,10 @@ export default function OwnerBackupScreen() {
     ? inspection.backup.state.accounts
     : [];
   const cloudTags = new Set(cloudAccounts.map((account) => account.playerTag));
-  const localOnlyCount = accounts.filter((account) => !cloudTags.has(account.tag)).length;
+  const localAccountsPreview = localPreview?.accounts ?? [];
+  const localOnlyCount = localAccountsPreview.filter((account) => !cloudTags.has(account.playerTag)).length;
+  const localProgressionCount = localAccountsPreview.reduce((total, account) => total + countVillageProgression(account), 0);
+  const cloudProgressionCount = cloudAccounts.reduce((total, account) => total + countVillageProgression(account), 0);
 
   const finish = async () => {
     await loadAccounts();
@@ -119,7 +126,8 @@ export default function OwnerBackupScreen() {
     const { backup } = inspection;
     const message =
       "This replaces the linked-village list and progression on this device with the complete cloud backup. " +
-      localOnlyCount + " local-only village(s) will be removed. Every cloud village is restored in one local transaction. " +
+      localOnlyCount + " local-only village(s) and " + localProgressionCount + " local progression records will be removed. " +
+      "The cloud backup contains " + cloudAccounts.length + " village(s) and " + cloudProgressionCount + " progression records. Every cloud village is restored in one local transaction. " +
       "There is no merge and this does not change the cloud copy.";
 
     Alert.alert("Restore the entire owner backup?", message, [
@@ -270,6 +278,7 @@ export default function OwnerBackupScreen() {
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Cloud backup</Text>
             <Text style={styles.metric}>{cloudAccounts.length} linked villages</Text>
+            <Text style={styles.meta}>{cloudProgressionCount} progression records</Text>
             <Text style={styles.meta}>Revision {inspection.backup.revision} · Updated {new Date(inspection.backup.updatedAt).toLocaleString()}</Text>
             {cloudAccounts.map((account) => (
               <View key={account.playerTag} style={styles.villageRow}>
@@ -283,8 +292,8 @@ export default function OwnerBackupScreen() {
           </View>
           <View style={styles.card}>
             <Text style={styles.cardTitle}>This device</Text>
-            <Text style={styles.metric}>{accounts.length} linked villages</Text>
-            <Text style={styles.meta}>{localOnlyCount} local-only village(s) are not in the cloud backup.</Text>
+            <Text style={styles.metric}>{localAccountsPreview.length} linked villages</Text>
+            <Text style={styles.meta}>{localProgressionCount} progression records · {localOnlyCount} local-only village(s)</Text>
           </View>
           <Pressable disabled={busy} style={styles.primaryButton} onPress={restoreAllVillages}>
             <Text style={styles.primaryText}>Restore all villages</Text>

@@ -10,6 +10,7 @@ import { useHomeColors } from "@/theme/useHomeColors";
 import { getPasswordValidationMessage, validatePassword } from "@/services/auth/passwordPolicy";
 import { getAuthErrorMessage } from "@/services/auth/authErrorMessage";
 import { ENV } from "@/config/env";
+import { HOME_BRANDING_ICON } from "@/config/branding";
 import { isCompromisedPasswordError, resolveSignInContinuation } from "@/services/auth/signInContinuation";
 import {
   clearPendingAuthProvider,
@@ -17,6 +18,7 @@ import {
 } from "@/services/auth/authProviderStorage";
 import {
   ActivityIndicator,
+  Image,
   ImageBackground,
   KeyboardAvoidingView,
   Linking,
@@ -546,6 +548,12 @@ export default function SignInScreen() {
             showsVerticalScrollIndicator={false}
           >
             <View style={styles.brandHeader}>
+              <Image
+                source={HOME_BRANDING_ICON}
+                style={styles.brandIcon}
+                resizeMode="contain"
+                accessibilityLabel="Clash One app icon"
+              />
               <Text style={styles.brandName}>CLASH ONE</Text>
               <Text style={styles.brandCaption}>
                 YOUR VILLAGE. YOUR PROGRESS.
@@ -985,6 +993,11 @@ const createStyles = (colors: AuthPalette) => StyleSheet.create({
   brandHeader: {
     alignItems: "center",
     marginBottom: 25,
+  },
+  brandIcon: {
+    width: 64,
+    height: 64,
+    marginBottom: 12,
   },
   brandName: {
     color: colors.text,

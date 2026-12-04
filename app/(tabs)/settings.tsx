@@ -3,7 +3,7 @@ import { ClerkAccountSection } from "@/components/settings/ClerkAccountSection";
 import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
 import { deleteClashOneAccountData } from "@/services/accountDeletionService";
 import { runAutomaticProgressionSync } from "@/services/sync/automaticProgressionSyncCoordinator";
-import { getLocalProgressionSyncRecord, listProgressionSyncRecords, resolveProgressionSyncConflictUsingLocal, type LocalProgressionSyncRecord } from "@/services/sync/progressionSyncStateService";
+import { listProgressionSyncRecords, resolveProgressionSyncConflictUsingLocal, type LocalProgressionSyncRecord } from "@/services/sync/progressionSyncStateService";
 import { exportLocalProgressionSnapshot } from "@/services/sync/progressionSnapshotExporter";
 import { inspectCloudProgressionSnapshot } from "@/services/sync/progressionSnapshotReadService";
 import { decideProgressionRestore } from "@/services/sync/progressionRestoreDecision";
@@ -599,8 +599,8 @@ export default function SettingsScreen() {
     ) return;
 
     Alert.alert(
-      "Resolve backup conflict",
-      "Choose which version should become the source of truth. The other version will not be merged automatically.",
+      progressionSyncRecord.restoreDeferred ? "Review skipped restore" : "Resolve backup conflict",
+      "Compare both versions. Replacing the cloud backup is destructive; restoring replaces this device. No automatic merge is performed.",
       [
         { text: "Cancel", style: "cancel" },
         { text: "Replace cloud backup with this device", style: "destructive", onPress: () => void replaceCloudBackupWithThisDevice() },
@@ -1000,6 +1000,7 @@ export default function SettingsScreen() {
             onPress={() => void retryProgressionSync()}
             value={!supabaseClient ? "Unavailable" : undefined}
           />
+          )}
           {((progressionSyncRecord?.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT") || progressionSyncRecord?.restoreDeferred) && (
             <Row
               title={progressionSyncRecord.restoreDeferred ? "Review skipped restore" : "Resolve backup conflict"}

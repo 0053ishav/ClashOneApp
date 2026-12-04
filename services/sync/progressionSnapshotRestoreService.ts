@@ -397,7 +397,7 @@ export function validateAndMapState(
   return { collections, singletons };
 }
 
-async function readLocalPresence(
+export async function readLocalProgressionPresenceInDatabase(
   db: SQLite.SQLiteDatabase,
   ownerUserId: string,
   playerTag: PlayerTag,
@@ -532,7 +532,7 @@ export async function applyProgressionSnapshotRestoreInTransaction(
     throw new Error("RESTORE_LOCAL_ACCOUNT_MISSING");
   }
 
-  const currentPresence = await readLocalPresence(
+  const currentPresence = await readLocalProgressionPresenceInDatabase(
     input.db,
     input.ownerUserId,
     input.playerTag,

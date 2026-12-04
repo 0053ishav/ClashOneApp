@@ -93,9 +93,8 @@ async function syncOwnerBackup(
     summary.nextRetryAtMs = syncState.retryAtMs;
     return summary;
   }
-  if (records.length === 0) return summary;
 
-  summary.attempted = 1;
+  summary.attempted = records.length > 0 ? 1 : 0;
   try {
     let cloud = await getOwnerProgressionBackup(client);
     assertAuthenticatedOwnerContext(ownerContext);
@@ -126,6 +125,8 @@ async function syncOwnerBackup(
       summary.conflicted = 1;
       return summary;
     }
+
+    if (records.length === 0) return summary;
 
     if (cloud && syncState.cloudRevision === null) {
       await recordOwnerProgressionBackupConflict(

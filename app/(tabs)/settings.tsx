@@ -797,15 +797,18 @@ export default function SettingsScreen() {
                   ? "Restore deferred — all automatic uploads are paused until you choose what to keep"
                   : ownerBackupSyncState?.errorCode?.includes("CONFLICT") ||
                     ownerBackupSyncState?.errorCode === "OWNER_BACKUP_RESTORE_REQUIRED" ||
-                    ownerBackupSyncState?.errorCode === "OWNER_BACKUP_UNSUPPORTED_SCHEMA"
+                    ownerBackupSyncState?.errorCode === "OWNER_BACKUP_UNSUPPORTED_SCHEMA" ||
+                    ownerBackupSyncState?.errorCode === "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED"
                     ? "Owner backup needs review. All linked villages are protected from automatic overwrite."
                     : ownerBackupSyncState?.retryAtMs
                       ? "Backup retry scheduled for " + new Date(ownerBackupSyncState.retryAtMs).toLocaleString()
                       : ownerBackupInspection?.status === "available"
                         ? ownerBackupInspection.backup.state.accounts.length + " villages · revision " + ownerBackupInspection.backup.revision + " · updated " + new Date(ownerBackupInspection.backup.updatedAt).toLocaleString()
-                        : ownerBackupInspection?.status === "not_found"
-                          ? "No cloud backup yet"
-                          : "Checking owner backup"
+                        : ownerBackupInspection?.status === "unsupported_schema" || ownerBackupInspection?.status === "invalid_backup"
+                          ? "Owner backup needs attention"
+                          : ownerBackupInspection?.status === "not_found"
+                            ? "No cloud backup yet"
+                            : "Checking owner backup"
             }
           />
           <Row
@@ -815,9 +818,12 @@ export default function SettingsScreen() {
             chevron
             onPress={() => router.push("/owner-backup")}
           />
-          {(ownerBackupPendingCount > 0 || ownerBackupSyncState?.retryAtMs !== null) &&
+          {(ownerBackupPendingCount > 0 || ownerBackupSyncState?.retryAtMs != null) &&
             !ownerBackupSyncState?.restoreDeferred &&
-            !ownerBackupSyncState?.errorCode?.includes("CONFLICT") && (
+            !ownerBackupSyncState?.errorCode?.includes("CONFLICT") &&
+            ownerBackupSyncState?.errorCode !== "OWNER_BACKUP_RESTORE_REQUIRED" &&
+            ownerBackupSyncState?.errorCode !== "OWNER_BACKUP_UNSUPPORTED_SCHEMA" &&
+            ownerBackupSyncState?.errorCode !== "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED" && (
               <Row
                 title={isRetryingOwnerBackup ? "Checking backup…" : "Retry owner backup"}
                 subtitle={ownerBackupPendingCount + " pending village change(s) will be captured in one owner-wide revision"}

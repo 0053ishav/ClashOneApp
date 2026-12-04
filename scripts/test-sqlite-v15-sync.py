@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / "db/migrations/v15ProgressionSync.ts").read_text(encoding="utf-8")
+V16_SOURCE = (ROOT / "db/migrations/v16ProgressionRestoreDecision.ts").read_text(encoding="utf-8")
 
 
 def extract_migration_sql() -> tuple[list[str], str, str]:
@@ -40,6 +41,40 @@ def extract_migration_sql() -> tuple[list[str], str, str]:
         raise AssertionError("Could not find trigger SQL template")
 
     return tables, dirty_template, trigger_match.group(1)
+
+
+def apply_v16_restore_decision(connection: sqlite3.Connection) -> None:
+    """Apply the exact production v16 ALTER statement and verify safe defaults."""
+    match = re.search(
+        r'db\.execAsync\(\s*"([^"]+restore_deferred[^"]+)"\s*\)',
+        V16_SOURCE,
+    )
+    if match is None:
+        raise AssertionError("Could not find v16 restore-decision ALTER statement")
+    connection.execute(match.group(1))
+
+    columns = {
+        row["name"]
+        for row in connection.execute("PRAGMA table_info(progression_sync_state)")
+    }
+    assert "restore_deferred" in columns
+
+    # Existing records remain eligible for normal sync after the migration.
+    existing = connection.execute(
+        "SELECT restore_deferred FROM progression_sync_state WHERE owner_user_id = ? AND player_tag = ?",
+        ("owner-a", "#AAA"),
+    ).fetchone()
+    assert existing[0] == 0, existing[0]
+
+    connection.execute(
+        "UPDATE progression_sync_state SET restore_deferred = 1 WHERE owner_user_id = ? AND player_tag = ?",
+        ("owner-a", "#AAA"),
+    )
+    deferred = connection.execute(
+        "SELECT restore_deferred, error_code FROM progression_sync_state WHERE owner_user_id = ? AND player_tag = ?",
+        ("owner-a", "#AAA"),
+    ).fetchone()
+    assert tuple(deferred) == (1, "PROGRESSION_SNAPSHOT_CONFLICT"), tuple(deferred)
 
 
 def execute_statements(connection: sqlite3.Connection, sql: str) -> None:
@@ -174,6 +209,9 @@ def main() -> None:
         ("owner-a", "#AAA"),
     ).fetchone()[0]
     assert after_rollback == 5, after_rollback
+
+    # V16 persists an intentional restore deferral without changing sync error state.
+    apply_v16_restore_decision(connection)
 
     # Updating the aggregate identity dirties both the old and new owner/tag.
     connection.execute(

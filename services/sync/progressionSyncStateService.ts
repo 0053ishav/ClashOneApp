@@ -274,7 +274,8 @@ export async function refreshProgressionSyncConflictRevision(input: {
     `UPDATE progression_sync_state
      SET conflict_revision = ?
      WHERE owner_user_id = ? AND player_tag = ?
-       AND generation = ? AND generation > synced_generation
+       AND generation = ?
+       AND (generation > synced_generation OR restore_deferred = 1)
        AND (error_code = 'PROGRESSION_SNAPSHOT_CONFLICT' OR restore_deferred = 1)
        AND conflict_revision IS ?`,
     [

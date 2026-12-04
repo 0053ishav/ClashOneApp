@@ -170,6 +170,7 @@ describe("progressionSyncStateService", () => {
     const [sql, params] = runAsync.mock.calls[0] as [string, unknown[]];
     expect(sql).toContain("SET conflict_revision = ?");
     expect(sql).toContain("restore_deferred = 1");
+    expect(sql).toContain("generation > synced_generation OR restore_deferred = 1");
     expect(sql).toContain("conflict_revision IS ?");
     expect(params).toEqual([13, ownerContext.ownerUserId, playerTag, 8, 12]);
   });

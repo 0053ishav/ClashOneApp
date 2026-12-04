@@ -566,7 +566,8 @@ export async function applyProgressionSnapshotRestoreInTransaction(
          retry_count = 0,
          retry_at_ms = NULL,
          error_code = NULL,
-         conflict_revision = NULL`,
+         conflict_revision = NULL,
+         restore_deferred = 0`,
       [input.ownerUserId, input.playerTag, Date.now(), input.cloudRevision],
     );
   }

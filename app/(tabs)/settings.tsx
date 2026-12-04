@@ -21,6 +21,7 @@ import {
   type ReEngagementBoostDraft,
 } from "@/components/reEngagement/ReEngagementBoostQuickPanel";
 import {
+  assertAuthenticatedOwnerContext,
   captureAuthenticatedOwnerContext,
   clearAuthenticatedOwnerContext,
   setAuthenticatedOwnerId,
@@ -411,7 +412,9 @@ export default function SettingsScreen() {
     if (!supabaseClient || isRetryingProgressionSync) return;
     setIsRetryingProgressionSync(true);
     try {
+      assertAuthenticatedOwnerContext(ownerContext);
       await runAutomaticProgressionSync(supabaseClient);
+      assertAuthenticatedOwnerContext(ownerContext);
       await refreshProgressionSyncStatus();
     } catch {
       Alert.alert(
@@ -429,11 +432,13 @@ export default function SettingsScreen() {
     if (!record || !playerTag || !supabaseClient) return;
 
     try {
+      const ownerContext = captureAuthenticatedOwnerContext();
       const resolved = await resolveProgressionSyncConflictUsingLocal({
         playerTag,
         generation: record.generation,
         expectedCloudRevision: record.conflictRevision,
       });
+      assertAuthenticatedOwnerContext(ownerContext);
       if (!resolved) {
         Alert.alert(
           "Conflict changed",
@@ -458,10 +463,12 @@ export default function SettingsScreen() {
     if (!record || !playerTag || !supabaseClient) return;
 
     try {
+      const ownerContext = captureAuthenticatedOwnerContext();
       const inspection = await inspectCloudProgressionSnapshot({
         client: supabaseClient,
         playerTag,
       });
+      assertAuthenticatedOwnerContext(ownerContext);
       if (
         inspection.status !== "available" ||
         inspection.cloud.revision !== record.conflictRevision
@@ -495,6 +502,7 @@ export default function SettingsScreen() {
           onPress: () => {
             void (async () => {
               try {
+                assertAuthenticatedOwnerContext(ownerContext);
                 await restoreCloudProgressionSnapshot({
                   client: supabaseClient,
                   playerTag: decision.candidate.playerTag,
@@ -502,6 +510,7 @@ export default function SettingsScreen() {
                   confirmation: decision.confirmation,
                   state: decision.candidate.state,
                 });
+                assertAuthenticatedOwnerContext(ownerContext);
                 await refreshProgressionSyncStatus();
                 Alert.alert("Backup restored", "Cloud progression is now on this device.");
               } catch {

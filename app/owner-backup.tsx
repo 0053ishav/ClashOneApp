@@ -279,7 +279,7 @@ export default function OwnerBackupScreen() {
 
   if (busy || (!inspection && !error)) {
     return (
-      <View style={styles.screen}>
+      <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={colors.gold} />
         <Text style={styles.subtitle}>Checking your owner backup…</Text>
         {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -398,6 +398,7 @@ export default function OwnerBackupScreen() {
 
 const createStyles = (colors: ReturnType<typeof useHomeColors>) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  loadingContainer: { flex: 1, backgroundColor: colors.background, alignItems: "center", justifyContent: "center", padding: 24 },
   content: { flexGrow: 1, justifyContent: "center", padding: 24, paddingBottom: 40 },
   iconWrap: { width: 64, height: 64, borderRadius: 20, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", marginBottom: 20, alignSelf: "center" },
   eyebrow: { color: colors.gold, fontSize: 11, fontWeight: "800", letterSpacing: 1.6, textAlign: "center" },

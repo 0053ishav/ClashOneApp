@@ -7,7 +7,6 @@ import { getOwnerProgressionBackup } from "@/services/supabase/ownerProgressionB
 import {
   applyProgressionSnapshotRestoreInTransaction,
   readLocalProgressionPresenceInDatabase,
-  validateAndMapState,
 } from "@/services/sync/progressionSnapshotRestoreService";
 import { restoreOwnerProgressionBackup } from "@/services/sync/ownerProgressionBackupRestoreService";
 

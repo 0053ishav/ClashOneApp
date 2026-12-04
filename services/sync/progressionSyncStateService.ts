@@ -133,6 +133,50 @@ export async function markProgressionGenerationSynced(input: {
   return result.changes === 1;
 }
 
+/**
+ * Explicitly accept the current cloud revision as the baseline for keeping
+ * this device's progression. The generation remains dirty and must still pass
+ * the coordinator's cloud inspection and CAS write before it is acknowledged.
+ */
+export async function resolveProgressionSyncConflictUsingLocal(input: {
+  readonly playerTag: PlayerTag;
+  readonly generation: number;
+  readonly expectedCloudRevision: number | null;
+}): Promise<boolean> {
+  if (!Number.isSafeInteger(input.generation) || input.generation < 0) {
+    throw new Error("INVALID_SYNC_GENERATION");
+  }
+  if (
+    input.expectedCloudRevision !== null &&
+    (!Number.isSafeInteger(input.expectedCloudRevision) || input.expectedCloudRevision < 1)
+  ) {
+    throw new Error("INVALID_CLOUD_REVISION");
+  }
+
+  const { ownerContext, ownerUserId, db } = await openAuthenticatedOwnerDatabase();
+  const result = await db.runAsync(
+    `UPDATE progression_sync_state
+     SET cloud_revision = ?,
+         retry_count = 0,
+         retry_at_ms = NULL,
+         error_code = NULL,
+         conflict_revision = NULL
+     WHERE owner_user_id = ? AND player_tag = ?
+       AND generation = ? AND generation > synced_generation
+       AND error_code = 'PROGRESSION_SNAPSHOT_CONFLICT'
+       AND conflict_revision IS ?`,
+    [
+      input.expectedCloudRevision,
+      ownerUserId,
+      input.playerTag,
+      input.generation,
+      input.expectedCloudRevision,
+    ],
+  );
+  assertAuthenticatedOwnerContext(ownerContext);
+  return result.changes === 1;
+}
+
 /** Persist retry metadata only for the generation that actually failed. */
 export async function recordProgressionSyncFailure(input: {
   readonly playerTag: PlayerTag;

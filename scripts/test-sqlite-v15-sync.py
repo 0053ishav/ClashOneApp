@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / "db/migrations/v15ProgressionSync.ts").read_text(encoding="utf-8")
 V16_SOURCE = (ROOT / "db/migrations/v16ProgressionRestoreDecision.ts").read_text(encoding="utf-8")
+V17_SOURCE = (ROOT / "db/migrations/v17OwnerProgressionBackup.ts").read_text(encoding="utf-8")
 
 
 def extract_migration_sql() -> tuple[list[str], str, str]:
@@ -76,6 +77,30 @@ def apply_v16_restore_decision(connection: sqlite3.Connection) -> None:
     ).fetchone()
     assert tuple(deferred) == (1, None), tuple(deferred)
 
+
+def apply_v17_owner_backup(connection: sqlite3.Connection) -> None:
+    match = re.search(r"await db\\.execAsync\\(`([\\s\\S]*?)`\\);", V17_SOURCE)
+    if match is None:
+        raise AssertionError("Could not find v17 owner backup SQL")
+    connection.executescript(match.group(1))
+
+    owner_state = connection.execute("SELECT owner_user_id, cloud_revision, restore_deferred FROM owner_progression_backup_state WHERE owner_user_id = ?", ("owner-a",)).fetchone()
+    assert tuple(owner_state) == ("owner-a", None, 0), tuple(owner_state)
+
+    empty_record = connection.execute("SELECT generation, synced_generation FROM progression_sync_state WHERE owner_user_id = ? AND player_tag = ?", ("owner-a", "#EMPTY")).fetchone()
+    assert tuple(empty_record) == (1, 0), tuple(empty_record)
+
+    connection.execute("UPDATE accounts SET account_name = ? WHERE owner_user_id = ? AND player_tag = ?", ("renamed", "owner-a", "#EMPTY"))
+    updated = connection.execute("SELECT generation FROM progression_sync_state WHERE owner_user_id = ? AND player_tag = ?", ("owner-a", "#EMPTY")).fetchone()
+    assert updated[0] == 2, updated[0]
+
+    connection.execute("INSERT INTO accounts(owner_user_id, player_tag, account_name) VALUES (?, ?, ?)", ("owner-c", "#CCC", "new village"))
+    inserted = connection.execute("SELECT generation FROM progression_sync_state WHERE owner_user_id = ? AND player_tag = ?", ("owner-c", "#CCC")).fetchone()
+    assert inserted[0] == 1, inserted[0]
+
+    connection.execute("DELETE FROM accounts WHERE owner_user_id = ? AND player_tag = ?", ("owner-c", "#CCC"))
+    deleted = connection.execute("SELECT generation FROM progression_sync_state WHERE owner_user_id = ? AND player_tag = ?", ("owner-c", "#CCC")).fetchone()
+    assert deleted[0] == 2, deleted[0]
 
 def execute_statements(connection: sqlite3.Connection, sql: str) -> None:
     statement = ""

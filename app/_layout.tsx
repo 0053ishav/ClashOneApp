@@ -144,6 +144,8 @@ function RootLayoutContent() {
 
     if (!isSignedIn || !userId || !hasActiveSession) {
       clearAuthenticatedOwnerId();
+      ownerBackupCheckRef.current = null;
+      setOwnerBackupGateOwnerId(null);
       useAccountStore.getState().resetForOwner(null);
       setOwnerContextUserId(null);
       setBootedOwnerId(null);

@@ -6,6 +6,7 @@ import {
   listProgressionSyncRecords,
   markProgressionGenerationSynced,
   resolveProgressionSyncConflictUsingLocal,
+  deferProgressionRestore,
 } from "@/services/sync/progressionSyncStateService";
 
 jest.mock("@/services/authenticatedOwnerContext", () => ({
@@ -97,6 +98,7 @@ describe("progressionSyncStateService", () => {
       retryAtMs: null,
       errorCode: null,
       conflictRevision: null,
+      restoreDeferred: false,
     }]);
 
     expect(getAllAsync).toHaveBeenCalledWith(
@@ -127,6 +129,19 @@ describe("progressionSyncStateService", () => {
     expect(assertAuthenticatedOwnerContext).toHaveBeenCalledWith(ownerContext);
   });
 
+  it("persists an intentional restore deferral without recording a sync error", async () => {
+    await expect(deferProgressionRestore({
+      playerTag,
+      generation: 7,
+      expectedCloudRevision: 12,
+    })).resolves.toBe(true);
+
+    const [sql, params] = runAsync.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain("restore_deferred = 1");
+    expect(sql).toContain("error_code = NULL");
+    expect(params).toEqual([12, ownerContext.ownerUserId, playerTag, 7]);
+  });
+
   it("maps pending database rows into explicit domain records", async () => {
     getAllAsync.mockResolvedValue([{
       player_tag: playerTag,
@@ -152,6 +167,7 @@ describe("progressionSyncStateService", () => {
       retryAtMs: 200,
       errorCode: null,
       conflictRevision: null,
+      restoreDeferred: false,
     }]);
   });
 });

@@ -288,6 +288,6 @@ describe("initDatabase", () => {
       ([sql]) => String(sql).includes("MAX(version)"),
     );
     expect(schemaVersionReads).toHaveLength(1);
-    expect(database.runAsync).toHaveBeenCalledTimes(16);
+    expect(database.runAsync).toHaveBeenCalledTimes(17);
   });
 });

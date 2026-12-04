@@ -105,10 +105,12 @@ async function syncOwnerBackup(
           return summary;
         }
       } catch (migrationError) {
+        const migrationErrorMessage =
+          migrationError instanceof Error ? migrationError.message : "";
+
         if (
-          migrationError instanceof Error &&
-          migrationError.message.startsWith("LEGACY_PROGRESS_BACKUP_SCHEMA_UNSUPPORTED") ||
-          migrationError.message.startsWith("LEGACY_PROGRESS_BACKUP_INVALID")
+          migrationErrorMessage.startsWith("LEGACY_PROGRESS_BACKUP_SCHEMA_UNSUPPORTED") ||
+          migrationErrorMessage.startsWith("LEGACY_PROGRESS_BACKUP_INVALID")
         ) {
           await recordOwnerProgressionBackupConflict(
             null,

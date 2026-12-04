@@ -2,6 +2,8 @@ import { ConfirmModal } from "@/components/ConfirmModal";
 import { ClerkAccountSection } from "@/components/settings/ClerkAccountSection";
 import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
 import { deleteClashOneAccountData } from "@/services/accountDeletionService";
+import { runAutomaticProgressionSync } from "@/services/sync/automaticProgressionSyncCoordinator";
+import { getLocalProgressionSyncRecord, type LocalProgressionSyncRecord } from "@/services/sync/progressionSyncStateService";
 import { useClerk } from "@clerk/expo";
 import type { HomeColors } from "@/theme/home";
 import { useHomeColors } from "@/theme/useHomeColors";
@@ -289,6 +291,11 @@ export default function SettingsScreen() {
   const setWidgetAccount = useAccountStore((s) => s.setWidgetAccount);
   const activeTag = useAccountStore((s) => s.activeTag);
 
+  const [progressionSyncRecord, setProgressionSyncRecord] =
+    useState<LocalProgressionSyncRecord | null>(null);
+  const [progressionSyncStatusFailed, setProgressionSyncStatusFailed] = useState(false);
+  const [isRetryingProgressionSync, setIsRetryingProgressionSync] = useState(false);
+
   const [goldPassSettings, setGoldPassSettings] =
     useState<GoldPassBoostSettings | null>(null);
   const [isLoadingGoldPassSettings, setIsLoadingGoldPassSettings] =
@@ -362,6 +369,56 @@ export default function SettingsScreen() {
       loadLastSync();
     }, [loadAccounts, loadLastSync]),
   );
+
+  const refreshProgressionSyncStatus = useCallback(
+    async (isCurrent: () => boolean = () => true) => {
+      const tag = activeTag;
+      if (!tag) {
+        setProgressionSyncRecord(null);
+        setProgressionSyncStatusFailed(false);
+        return;
+      }
+
+      try {
+        const record = await getLocalProgressionSyncRecord(tag);
+        if (isCurrent() && useAccountStore.getState().activeTag === tag) {
+          setProgressionSyncRecord(record);
+          setProgressionSyncStatusFailed(false);
+        }
+      } catch {
+        if (isCurrent() && useAccountStore.getState().activeTag === tag) {
+          setProgressionSyncStatusFailed(true);
+        }
+      }
+    },
+    [activeTag],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      void refreshProgressionSyncStatus(() => !cancelled);
+      return () => {
+        cancelled = true;
+      };
+    }, [refreshProgressionSyncStatus]),
+  );
+
+  const retryProgressionSync = async () => {
+    if (!supabaseClient || isRetryingProgressionSync) return;
+    setIsRetryingProgressionSync(true);
+    try {
+      await runAutomaticProgressionSync(supabaseClient);
+      await refreshProgressionSyncStatus();
+    } catch {
+      Alert.alert(
+        "Backup couldn't be checked",
+        "Your local progression is safe. Check your connection and try again.",
+      );
+    } finally {
+      setIsRetryingProgressionSync(false);
+    }
+  };
 
   useEffect(() => {
     const acc = accounts.find((a) => a.tag === activeTag);
@@ -713,6 +770,40 @@ export default function SettingsScreen() {
             emitWidgetUpdate();
           }}
         />
+
+        <Section title="Cloud backup">
+          <Row
+            title="Backup status"
+            icon="cloud-done-outline"
+            iconColor={
+              progressionSyncRecord?.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT"
+                ? RED
+                : colors.gold
+            }
+            subtitle={
+              progressionSyncStatusFailed
+                ? "Couldn't read backup status. Your local progress is unchanged."
+                : !activeTag
+                  ? "Add a village to enable cloud backup"
+                  : progressionSyncRecord?.errorCode === "PROGRESSION_SNAPSHOT_CONFLICT"
+                    ? "Conflict detected — automatic uploads are paused to protect both versions"
+                    : progressionSyncRecord && progressionSyncRecord.generation > progressionSyncRecord.syncedGeneration
+                      ? progressionSyncRecord.retryAtMs
+                        ? `Backup retry scheduled for ${new Date(progressionSyncRecord.retryAtMs).toLocaleString()}`
+                        : "Backup pending"
+                      : progressionSyncRecord?.lastSyncedAtMs
+                        ? `Backed up ${new Date(progressionSyncRecord.lastSyncedAtMs).toLocaleString()}`
+                        : "Waiting for the first backup"
+            }
+          />
+          <Row
+            title={isRetryingProgressionSync ? "Checking backup…" : "Retry backup"}
+            subtitle="Check cloud availability and retry pending uploads"
+            icon="refresh-outline"
+            onPress={() => void retryProgressionSync()}
+            value={!supabaseClient ? "Unavailable" : undefined}
+          />
+        </Section>
 
         <Section title="Game tools">
           <Row

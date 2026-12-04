@@ -82,7 +82,6 @@ import { emitWidgetUpdate } from "@/utils/widget/widgetEvents";
 import { shouldApplyAccountRefresh } from "@/utils/shouldApplyAccountRefresh";
 import { createAsyncTaskQueue } from "@/utils/createAsyncTaskQueue";
 import { Ionicons } from "@expo/vector-icons";
-import ClashOneMark from "@/assets/images/branding/clash-one-mark.svg";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -884,10 +883,7 @@ export default function HomeScreen() {
       {/* ── Header ── */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
-          <View style={styles.brandTitle}>
-            <ClashOneMark width={30} height={30} />
-            <Text style={styles.headerTitle}>Clash One</Text>
-          </View>
+          <Text style={styles.headerTitle}>Clash One</Text>
           <View style={styles.syncBlock}>
             <View style={styles.actionRow}>
               <Pressable
@@ -1843,12 +1839,6 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-between",
-  },
-
-  brandTitle: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
   },
 
   headerTitle: {

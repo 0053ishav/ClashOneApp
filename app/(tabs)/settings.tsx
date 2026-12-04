@@ -304,6 +304,7 @@ export default function SettingsScreen() {
   const [ownerBackupPendingCount, setOwnerBackupPendingCount] = useState(0);
   const [ownerBackupStatusFailed, setOwnerBackupStatusFailed] = useState(false);
   const [isRetryingOwnerBackup, setIsRetryingOwnerBackup] = useState(false);
+  const [showOwnerBackupErrorModal, setShowOwnerBackupErrorModal] = useState(false);
 
   const [progressionSyncRecord, setProgressionSyncRecord] =
     useState<LocalProgressionSyncRecord | null>(null);
@@ -426,7 +427,7 @@ export default function SettingsScreen() {
       assertAuthenticatedOwnerContext(ownerContext);
       await refreshOwnerBackupStatus();
     } catch {
-      Alert.alert("Backup check failed", "Your local villages are unchanged. Check your connection and try again.");
+      setShowOwnerBackupErrorModal(true);
     } finally {
       setIsRetryingOwnerBackup(false);
     }
@@ -1638,6 +1639,14 @@ export default function SettingsScreen() {
             );
           }
         }}
+      />
+      <ConfirmModal
+        visible={showOwnerBackupErrorModal}
+        title="Backup check failed"
+        message="Your local villages are unchanged. Check your connection and try again."
+        confirmText="Got it"
+        onCancel={() => setShowOwnerBackupErrorModal(false)}
+        onConfirm={() => setShowOwnerBackupErrorModal(false)}
       />
       <ConfirmModal
         visible={showBuilderErrorModal}

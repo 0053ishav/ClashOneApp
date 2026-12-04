@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -18,7 +18,6 @@ import { inspectOwnerProgressionBackup, type OwnerProgressionBackupInspection } 
 import { restoreOwnerProgressionBackup } from "@/services/sync/ownerProgressionBackupRestoreService";
 import {
   deferOwnerProgressionBackupRestore,
-  getOwnerProgressionBackupSyncState,
   markOwnerProgressionBackupRestored,
   resolveOwnerProgressionBackupUsingLocal,
 } from "@/services/sync/ownerProgressionBackupSyncStateService";
@@ -38,7 +37,7 @@ export default function OwnerBackupScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const loadBackup = async () => {
+  const loadBackup = useCallback(async () => {
     if (!client) {
       setError("Cloud backup is unavailable. Check your connection and try again.");
       return;
@@ -58,11 +57,11 @@ export default function OwnerBackupScreen() {
     } finally {
       setBusy(false);
     }
-  };
+  }, [client, router]);
 
   useEffect(() => {
     void loadBackup();
-  }, [client]);
+  }, [loadBackup]);
 
   const cloudAccounts = inspection?.status === "available"
     ? inspection.backup.state.accounts
@@ -123,7 +122,7 @@ export default function OwnerBackupScreen() {
   };
 
   const keepThisDevice = () => {
-    if (!inspection || inspection.status !== "available") return;
+    if (!client || !inspection || inspection.status !== "available") return;
     const revision = inspection.backup.revision;
     Alert.alert(
       "Replace the cloud backup?",
@@ -142,7 +141,7 @@ export default function OwnerBackupScreen() {
                 const ownerContext = captureAuthenticatedOwnerContext();
                 await resolveOwnerProgressionBackupUsingLocal(revision);
                 assertAuthenticatedOwnerContext(ownerContext);
-                const summary = await runAutomaticProgressionSync(client!);
+                const summary = await runAutomaticProgressionSync(client);
                 assertAuthenticatedOwnerContext(ownerContext);
                 if (summary.uploaded < 1 || summary.conflicted > 0 || summary.failed > 0) {
                   throw new Error("OWNER_BACKUP_UPLOAD_NOT_CONFIRMED");
@@ -189,7 +188,6 @@ export default function OwnerBackupScreen() {
     );
   }
 
-  const unavailable = inspection.status !== "available";
   return (
     <ScrollView contentContainerStyle={styles.content} style={styles.screen}>
       <View style={styles.iconWrap}>

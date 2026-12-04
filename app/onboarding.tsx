@@ -1,4 +1,5 @@
 import { ConfirmModal } from "@/components/ConfirmModal";
+import { HOME_BRANDING_ICON } from "@/config/branding";
 import type { HomeColors } from "@/theme/home";
 import { useHomeColors } from "@/theme/useHomeColors";
 import { requestNotificationPermissions } from "@/services/notifications/notificationPermissions";
@@ -117,6 +118,14 @@ export default function OnboardingScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.container}>
+        <View style={styles.brandMark}>
+          <Image
+            source={HOME_BRANDING_ICON}
+            style={styles.brandMarkIcon}
+            resizeMode="contain"
+            accessibilityLabel="Clash One app icon"
+          />
+        </View>
         {/* Slides */}
         <ScrollView
           ref={scrollRef}
@@ -256,6 +265,17 @@ const createStyles = (colors: HomeColors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+
+  brandMark: {
+    alignItems: "center",
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
+
+  brandMarkIcon: {
+    width: 44,
+    height: 44,
   },
 
   skip: {

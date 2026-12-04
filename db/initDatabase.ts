@@ -7,6 +7,7 @@ import {
 } from "./migrations/v14UserOwnership";
 import { ensureV13PlannerSchema } from "./migrations/v13PlannerSchema";
 import { migrateV15ProgressionSync } from "./migrations/v15ProgressionSync";
+import { migrateV16ProgressionRestoreDecision } from "./migrations/v16ProgressionRestoreDecision";
 
 async function getSchemaVersion(db: SQLite.SQLiteDatabase) {
   await db.execAsync(`
@@ -455,6 +456,12 @@ async function migrateDatabase(db: SQLite.SQLiteDatabase) {
   if (version < 15) {
     await migrateV15ProgressionSync(db);
     version = 15;
+  }
+
+  // V16 - Persist an intentional per-device decision to defer cloud restore.
+  if (version < 16) {
+    await migrateV16ProgressionRestoreDecision(db);
+    version = 16;
   }
 
   // log("✅ Database ready. Version:", version);

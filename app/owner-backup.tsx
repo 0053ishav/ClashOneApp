@@ -1,0 +1,283 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { useHomeColors } from "@/theme/useHomeColors";
+import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
+import { assertAuthenticatedOwnerContext, captureAuthenticatedOwnerContext } from "@/services/authenticatedOwnerContext";
+import { useAccountStore } from "@/stores/accountStore";
+import { inspectOwnerProgressionBackup, type OwnerProgressionBackupInspection } from "@/services/sync/ownerProgressionBackupReadService";
+import { restoreOwnerProgressionBackup } from "@/services/sync/ownerProgressionBackupRestoreService";
+import {
+  deferOwnerProgressionBackupRestore,
+  getOwnerProgressionBackupSyncState,
+  markOwnerProgressionBackupRestored,
+  resolveOwnerProgressionBackupUsingLocal,
+} from "@/services/sync/ownerProgressionBackupSyncStateService";
+import { runAutomaticProgressionSync } from "@/services/sync/automaticProgressionSyncCoordinator";
+
+export default function OwnerBackupScreen() {
+  const colors = useHomeColors();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const router = useRouter();
+  const client = useOptionalSupabaseClient();
+  const accounts = useAccountStore((state) => state.accounts);
+  const loadAccounts = useAccountStore((state) => state.loadAccounts);
+  const loadActiveAccount = useAccountStore((state) => state.loadActiveAccount);
+  const switchAccount = useAccountStore((state) => state.switchAccount);
+  const activeTag = useAccountStore((state) => state.activeTag);
+  const [inspection, setInspection] = useState<OwnerProgressionBackupInspection | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const loadBackup = async () => {
+    if (!client) {
+      setError("Cloud backup is unavailable. Check your connection and try again.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const ownerContext = captureAuthenticatedOwnerContext();
+      const result = await inspectOwnerProgressionBackup(client);
+      assertAuthenticatedOwnerContext(ownerContext);
+      setInspection(result);
+      if (result.status === "not_found") {
+        router.replace(result.localVillageCount > 0 ? "/(tabs)" : "/add-account");
+      }
+    } catch {
+      setError("We couldn't inspect the backup. Your local villages have not been changed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadBackup();
+  }, [client]);
+
+  const cloudAccounts = inspection?.status === "available"
+    ? inspection.backup.state.accounts
+    : [];
+  const cloudTags = new Set(cloudAccounts.map((account) => account.playerTag));
+  const localOnlyCount = accounts.filter((account) => !cloudTags.has(account.tag)).length;
+
+  const finish = async () => {
+    await loadAccounts();
+    const currentTags = useAccountStore.getState().accounts.map((account) => account.tag);
+    if (activeTag && currentTags.includes(activeTag)) {
+      await loadActiveAccount();
+    } else if (currentTags[0]) {
+      await switchAccount(currentTags[0]);
+    } else {
+      await loadActiveAccount();
+    }
+    router.replace(currentTags.length > 0 ? "/(tabs)" : "/add-account");
+  };
+
+  const restoreAllVillages = () => {
+    if (!client || inspection?.status !== "available") return;
+    const { backup } = inspection;
+    const message =
+      "This replaces the linked-village list and progression on this device with the complete cloud backup. " +
+      localOnlyCount + " local-only village(s) will be removed. Every cloud village is restored in one local transaction. " +
+      "There is no merge and this does not change the cloud copy.";
+
+    Alert.alert("Restore the entire owner backup?", message, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Restore all villages",
+        style: "destructive",
+        onPress: () => {
+          void (async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              const ownerContext = captureAuthenticatedOwnerContext();
+              const restored = await restoreOwnerProgressionBackup({
+                client,
+                expectedCloudRevision: backup.revision,
+                confirmedState: backup.state,
+              });
+              assertAuthenticatedOwnerContext(ownerContext);
+              await markOwnerProgressionBackupRestored(restored.restoredRevision);
+              await finish();
+            } catch {
+              setError("Restore was not completed. Your local backup remains unchanged. The cloud revision may have changed; inspect it again.");
+              await loadBackup();
+            } finally {
+              setBusy(false);
+            }
+          })();
+        },
+      },
+    ]);
+  };
+
+  const keepThisDevice = () => {
+    if (!inspection || inspection.status !== "available") return;
+    const revision = inspection.backup.revision;
+    Alert.alert(
+      "Replace the cloud backup?",
+      "This uploads every village currently on this device and replaces owner backup revision " +
+        revision + ". The cloud-only villages will not be merged. This action is explicit and cannot be undone from the app.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Keep this device",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              setBusy(true);
+              setError(null);
+              try {
+                const ownerContext = captureAuthenticatedOwnerContext();
+                await resolveOwnerProgressionBackupUsingLocal(revision);
+                assertAuthenticatedOwnerContext(ownerContext);
+                const summary = await runAutomaticProgressionSync(client!);
+                assertAuthenticatedOwnerContext(ownerContext);
+                if (summary.uploaded < 1 || summary.conflicted > 0 || summary.failed > 0) {
+                  throw new Error("OWNER_BACKUP_UPLOAD_NOT_CONFIRMED");
+                }
+                await finish();
+              } catch {
+                setError("The cloud backup was not replaced. Both versions remain protected. Retry after checking your connection.");
+                await loadBackup();
+              } finally {
+                setBusy(false);
+              }
+            })();
+          },
+        },
+      ],
+    );
+  };
+
+  const continueWithoutRestoring = async () => {
+    if (!inspection || inspection.status !== "available") {
+      await finish();
+      return;
+    }
+    setBusy(true);
+    try {
+      const ownerContext = captureAuthenticatedOwnerContext();
+      await deferOwnerProgressionBackupRestore(inspection.backup.revision);
+      assertAuthenticatedOwnerContext(ownerContext);
+      await finish();
+    } catch {
+      setError("We couldn't save your decision. Automatic backup remains paused to protect the cloud copy.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (busy || !inspection) {
+    return (
+      <View style={styles.screen}>
+        <ActivityIndicator size="large" color={colors.gold} />
+        <Text style={styles.subtitle}>Checking your owner backup…</Text>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+      </View>
+    );
+  }
+
+  const unavailable = inspection.status !== "available";
+  return (
+    <ScrollView contentContainerStyle={styles.content} style={styles.screen}>
+      <View style={styles.iconWrap}>
+        <Ionicons name="cloud-download-outline" size={34} color={colors.gold} />
+      </View>
+      <Text style={styles.eyebrow}>CLASH ONE CLOUD BACKUP</Text>
+      <Text style={styles.title}>Your villages, together.</Text>
+      <Text style={styles.subtitle}>
+        One backup belongs to your Clash One account and contains all linked villages.
+        Restore it as one owner-level snapshot.
+      </Text>
+
+      {inspection.status === "available" ? (
+        <>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Cloud backup</Text>
+            <Text style={styles.metric}>{cloudAccounts.length} linked villages</Text>
+            <Text style={styles.meta}>Revision {inspection.backup.revision} · Updated {new Date(inspection.backup.updatedAt).toLocaleString()}</Text>
+            {cloudAccounts.map((account) => (
+              <View key={account.playerTag} style={styles.villageRow}>
+                <View style={styles.villageDot} />
+                <View style={styles.villageText}>
+                  <Text style={styles.villageName}>{account.accountName || "Unnamed village"}</Text>
+                  <Text style={styles.meta}>{account.playerTag}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>This device</Text>
+            <Text style={styles.metric}>{accounts.length} linked villages</Text>
+            <Text style={styles.meta}>{localOnlyCount} local-only village(s) are not in the cloud backup.</Text>
+          </View>
+          <Pressable disabled={busy} style={styles.primaryButton} onPress={restoreAllVillages}>
+            <Text style={styles.primaryText}>Restore all villages</Text>
+          </Pressable>
+          {accounts.length > 0 ? (
+            <Pressable disabled={busy} style={styles.secondaryButton} onPress={keepThisDevice}>
+              <Text style={styles.secondaryText}>Keep this device and replace cloud</Text>
+            </Pressable>
+          ) : null}
+          <Pressable disabled={busy} style={styles.textButton} onPress={() => void continueWithoutRestoring()}>
+            <Text style={styles.textButtonText}>Continue without restoring</Text>
+          </Pressable>
+        </>
+      ) : (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Backup needs attention</Text>
+          <Text style={styles.subtitle}>
+            {inspection.status === "unsupported_schema"
+              ? "This backup was created with an unsupported format. Update Clash One before restoring it."
+              : inspection.status === "invalid_backup"
+                ? "The cloud backup failed validation. It has not been applied to this device."
+                : "No owner backup is available."}
+          </Text>
+          <Pressable style={styles.secondaryButton} onPress={() => void loadBackup()}>
+            <Text style={styles.secondaryText}>Check again</Text>
+          </Pressable>
+          <Pressable style={styles.textButton} onPress={() => void finish()}>
+            <Text style={styles.textButtonText}>Continue to Clash One</Text>
+          </Pressable>
+        </View>
+      )}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+    </ScrollView>
+  );
+}
+
+const createStyles = (colors: ReturnType<typeof useHomeColors>) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: { flexGrow: 1, justifyContent: "center", padding: 24, paddingBottom: 40 },
+  iconWrap: { width: 64, height: 64, borderRadius: 20, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", marginBottom: 20, alignSelf: "center" },
+  eyebrow: { color: colors.gold, fontSize: 11, fontWeight: "800", letterSpacing: 1.6, textAlign: "center" },
+  title: { color: colors.textPrimary, fontSize: 27, fontWeight: "900", textAlign: "center", marginTop: 10 },
+  subtitle: { color: colors.textSecondary, fontSize: 14, lineHeight: 21, textAlign: "center", marginTop: 10 },
+  card: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: 16, marginTop: 18 },
+  cardTitle: { color: colors.textPrimary, fontSize: 14, fontWeight: "800" },
+  metric: { color: colors.textPrimary, fontSize: 22, fontWeight: "900", marginTop: 8 },
+  meta: { color: colors.textMuted, fontSize: 12, marginTop: 4 },
+  villageRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 14 },
+  villageDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.gold },
+  villageText: { flex: 1 },
+  villageName: { color: colors.textPrimary, fontSize: 13, fontWeight: "700" },
+  primaryButton: { backgroundColor: colors.gold, padding: 16, borderRadius: 13, alignItems: "center", marginTop: 22 },
+  primaryText: { color: colors.textDark, fontSize: 14, fontWeight: "900" },
+  secondaryButton: { backgroundColor: colors.surfaceRaised, borderColor: colors.borderStrong, borderWidth: 1, padding: 14, borderRadius: 13, alignItems: "center", marginTop: 12 },
+  secondaryText: { color: colors.textPrimary, fontSize: 13, fontWeight: "800", textAlign: "center" },
+  textButton: { padding: 14, alignItems: "center", marginTop: 6 },
+  textButtonText: { color: colors.textSecondary, fontSize: 13, fontWeight: "700" },
+  error: { color: colors.danger, fontSize: 13, textAlign: "center", marginTop: 16 },
+});

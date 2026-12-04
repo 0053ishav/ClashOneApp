@@ -18,7 +18,6 @@ import { inspectOwnerProgressionBackup, type OwnerProgressionBackupInspection } 
 import { restoreOwnerProgressionBackup } from "@/services/sync/ownerProgressionBackupRestoreService";
 import {
   deferOwnerProgressionBackupRestore,
-  markOwnerProgressionBackupRestored,
   resolveOwnerProgressionBackupUsingLocal,
 } from "@/services/sync/ownerProgressionBackupSyncStateService";
 import { runAutomaticProgressionSync } from "@/services/sync/automaticProgressionSyncCoordinator";
@@ -107,7 +106,6 @@ export default function OwnerBackupScreen() {
                 confirmedState: backup.state,
               });
               assertAuthenticatedOwnerContext(ownerContext);
-              await markOwnerProgressionBackupRestored(restored.restoredRevision);
               await finish();
             } catch {
               setError("Restore was not completed. Your local backup remains unchanged. The cloud revision may have changed; inspect it again.");

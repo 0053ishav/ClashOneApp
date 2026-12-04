@@ -1,9 +1,6 @@
-import type { Json } from "@/types/supabase";
 import type { PlayerTag } from "@/types/identity";
-import {
-  PROGRESSION_SNAPSHOT_SCHEMA_VERSION,
-  type ProgressionSnapshotStateV1,
-} from "./progressionSyncContract";
+import type { ProgressionSnapshotStateV1 } from "./progressionSyncContract";
+import { assertProgressionSnapshotStateV1 } from "./progressionSnapshotValidation";
 
 export const OWNER_PROGRESSION_BACKUP_FORMAT = "clash-one.owner-progression" as const;
 export const OWNER_PROGRESSION_BACKUP_SCHEMA_VERSION = 1 as const;
@@ -64,14 +61,6 @@ export function assertOwnerProgressionBackupStateV1(
         !isSafeCount(account.builderBaseBuilderCount)) {
       throw new Error("INVALID_OWNER_BACKUP_ACCOUNT_METADATA");
     }
-    // The village validator owns the complete nested progression contract.
-    const progression = account.progression as ProgressionSnapshotStateV1;
-    if (progression?.format !== "clash-one.progression") {
-      throw new Error("INVALID_OWNER_BACKUP_VILLAGE_PROGRESS");
-    }
-    // Runtime validation occurs in the exporter/importer boundary to avoid
-    // duplicating the per-village contract's field rules here.
-    void PROGRESSION_SNAPSHOT_SCHEMA_VERSION;
-    void (progression as unknown as Json);
+    assertProgressionSnapshotStateV1(account.progression);
   }
 }

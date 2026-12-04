@@ -23,14 +23,26 @@ interface ClerkAccountSectionProps {
 }
 
 function getErrorMessage(error: unknown): string {
-  if (error instanceof Error && error.message) return error.message;
-  if (error && typeof error === "object" && "errors" in error && Array.isArray(error.errors)) {
-    const first = error.errors[0];
-    if (first && typeof first === "object" && "longMessage" in first && typeof first.longMessage === "string") {
-      return first.longMessage;
+  if (error && typeof error === "object") {
+    if ("code" in error && error.code === "PGRST205") {
+      return "Cloud backup storage is not available in this environment yet. The development database is missing the owner backup migration, so account deletion is blocked before any local or Clerk data is removed. Apply the pending development migration, then try again.";
+    }
+
+    if ("message" in error && typeof error.message === "string" && error.message.trim()) {
+      return error.message;
+    }
+
+    if ("errors" in error && Array.isArray(error.errors)) {
+      const first = error.errors[0];
+      if (first && typeof first === "object" && "longMessage" in first && typeof first.longMessage === "string") {
+        return first.longMessage;
+      }
     }
   }
-  return "Please try again.";
+
+  return error instanceof Error && error.message
+    ? error.message
+    : "Please try again.";
 }
 
 export function ClerkAccountSection({ onSignOut, onDeleteAccount }: ClerkAccountSectionProps) {
@@ -39,6 +51,7 @@ export function ClerkAccountSection({ onSignOut, onDeleteAccount }: ClerkAccount
   const { isLoaded, isSignedIn, user } = useUser();
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDeleteConfirmVisible, setIsDeleteConfirmVisible] = useState(false);
+  const [deleteErrorMessage, setDeleteErrorMessage] = useState<string | null>(null);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [firstName, setFirstName] = useState(user?.firstName ?? "");
   const [lastName, setLastName] = useState(user?.lastName ?? "");
@@ -78,7 +91,7 @@ export function ClerkAccountSection({ onSignOut, onDeleteAccount }: ClerkAccount
       await onDeleteAccount(() => user.delete());
     } catch (error) {
       setIsDeleting(false);
-      Alert.alert("Couldn't delete account", getErrorMessage(error));
+      setDeleteErrorMessage(getErrorMessage(error));
     }
   };
 
@@ -237,6 +250,16 @@ export function ClerkAccountSection({ onSignOut, onDeleteAccount }: ClerkAccount
           setIsDeleteConfirmVisible(false);
           void confirmDeleteAccount();
         }}
+      />
+
+      <ConfirmModal
+        visible={deleteErrorMessage !== null}
+        title="Couldn't delete account"
+        message={deleteErrorMessage ?? ""}
+        confirmText="Got it"
+        cancelText=""
+        onCancel={() => setDeleteErrorMessage(null)}
+        onConfirm={() => setDeleteErrorMessage(null)}
       />
     </>
   );

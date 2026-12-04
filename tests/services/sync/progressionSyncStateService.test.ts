@@ -120,6 +120,7 @@ describe("progressionSyncStateService", () => {
     expect(sql).toContain("error_code = 'PROGRESSION_SNAPSHOT_CONFLICT'");
     expect(sql).toContain("conflict_revision IS ?");
     expect(sql).toContain("restore_deferred = 0");
+    expect(sql).toContain("generation = CASE");
     expect(sql).toContain("generation = ?");
     expect(params).toEqual([
       11,
@@ -142,6 +143,20 @@ describe("progressionSyncStateService", () => {
     expect(sql).toContain("restore_deferred = 1");
     expect(sql).toContain("error_code = NULL");
     expect(params).toEqual([12, ownerContext.ownerUserId, playerTag, 7]);
+  });
+
+  it("creates a deferred marker when an empty village has no sync row yet", async () => {
+    await expect(deferProgressionRestore({
+      playerTag,
+      generation: null,
+      expectedCloudRevision: 14,
+    })).resolves.toBe(true);
+
+    const [sql, params] = runAsync.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain("INSERT INTO progression_sync_state");
+    expect(sql).toContain("ON CONFLICT(owner_user_id, player_tag) DO UPDATE");
+    expect(sql).toContain("restore_deferred = 1");
+    expect(params).toEqual([ownerContext.ownerUserId, playerTag, 14]);
   });
 
   it("refreshes only the exact observed conflict revision without resolving the pause", async () => {

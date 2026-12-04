@@ -59,6 +59,19 @@ describe("automaticProgressionSyncCoordinator", () => {
     });
   });
 
+  it("does not inspect or upload a village whose restore was deferred", async () => {
+    (listPendingProgressionSyncRecords as jest.Mock).mockResolvedValue([{
+      ...record,
+      restoreDeferred: true,
+    }]);
+
+    const summary = await runAutomaticProgressionSync(client);
+
+    expect(inspectCloudProgressionSnapshot).not.toHaveBeenCalled();
+    expect(syncLocalProgressionToCloud).not.toHaveBeenCalled();
+    expect(summary.deferred).toBe(1);
+  });
+
   it("creates the first backup only when cloud is absent and local progression is non-empty", async () => {
     (inspectCloudProgressionSnapshot as jest.Mock).mockResolvedValue({
       status: "not_found",

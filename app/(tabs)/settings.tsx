@@ -1,18 +1,4 @@
 import { ConfirmModal } from "@/components/ConfirmModal";
-import { ClerkAccountSection } from "@/components/settings/ClerkAccountSection";
-import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
-import { deleteClashOneAccountData } from "@/services/accountDeletionService";
-import { runAutomaticProgressionSync } from "@/services/sync/automaticProgressionSyncCoordinator";
-import {
-  listPendingProgressionSyncRecords,
-  type LocalProgressionSyncRecord,
-} from "@/services/sync/progressionSyncStateService";
-import { inspectOwnerProgressionBackup, type OwnerProgressionBackupInspection } from "@/services/sync/ownerProgressionBackupReadService";
-import { getOwnerProgressionBackupSyncState, type OwnerProgressionBackupSyncState } from "@/services/sync/ownerProgressionBackupSyncStateService";
-import { useClerk } from "@clerk/expo";
-import type { HomeColors } from "@/theme/home";
-import { useHomeColors } from "@/theme/useHomeColors";
-import { useThemeStore } from "@/stores/themeStore";
 import {
   GoldPassBoostButton,
   GoldPassBoostQuickPanel,
@@ -22,14 +8,10 @@ import {
   ReEngagementBoostQuickPanel,
   type ReEngagementBoostDraft,
 } from "@/components/reEngagement/ReEngagementBoostQuickPanel";
-import {
-  assertAuthenticatedOwnerContext,
-  captureAuthenticatedOwnerContext,
-  clearAuthenticatedOwnerContext,
-  setAuthenticatedOwnerId,
-} from "@/services/authenticatedOwnerContext";
+import { ClerkAccountSection } from "@/components/settings/ClerkAccountSection";
 import { usePlayerProfile } from "@/hooks/usePlayerProfile";
-import { insertTestUpgrade } from "@/services/upgradeService";
+import { useOptionalSupabaseClient } from "@/provider/supabaseProvider";
+import { deleteClashOneAccountData } from "@/services/accountDeletionService";
 import {
   clearTrackedUpgrades,
   resetVillageData,
@@ -37,6 +19,12 @@ import {
   updateBuilderCount,
 } from "@/services/accountService";
 import { getAccountState } from "@/services/accountStateService";
+import {
+  assertAuthenticatedOwnerContext,
+  captureAuthenticatedOwnerContext,
+  clearAuthenticatedOwnerContext,
+  setAuthenticatedOwnerId,
+} from "@/services/authenticatedOwnerContext";
 import {
   getGoldPassBoostSettings,
   saveGoldPassBoostSettings as persistGoldPassBoostSettings,
@@ -46,6 +34,17 @@ import {
   getReEngagementBoostSettings,
   saveReEngagementBoostSettings,
 } from "@/services/reEngagementBoostService";
+import { runAutomaticProgressionSync } from "@/services/sync/automaticProgressionSyncCoordinator";
+import {
+  inspectOwnerProgressionBackup,
+  type OwnerProgressionBackupInspection,
+} from "@/services/sync/ownerProgressionBackupReadService";
+import {
+  getOwnerProgressionBackupSyncState,
+  type OwnerProgressionBackupSyncState,
+} from "@/services/sync/ownerProgressionBackupSyncStateService";
+import { listPendingProgressionSyncRecords } from "@/services/sync/progressionSyncStateService";
+import { insertTestUpgrade } from "@/services/upgradeService";
 import {
   getNotificationsEnabled,
   setNotificationsEnabled,
@@ -55,12 +54,16 @@ import {
   updateLocalBuilderCount,
 } from "@/storage/playerProfile";
 import { useAccountStore } from "@/stores/accountStore";
+import { useThemeStore } from "@/stores/themeStore";
+import type { HomeColors } from "@/theme/home";
+import { useHomeColors } from "@/theme/useHomeColors";
 import type { GoldPassBoostSettings } from "@/types/goldPass";
 import type { ReEngagementBoostSettings } from "@/types/reEngagementBoost";
 import { track } from "@/utils/analytics/analytics";
 import { formatTimeAgo } from "@/utils/formatTimeAgo";
 import { resolveEntityIcon } from "@/utils/icons/resolveEntityIcon";
 import { resyncNotifications } from "@/utils/notificationSync";
+import { useClerk } from "@clerk/expo";
 import * as Application from "expo-application";
 
 import { ChiefCard } from "@/components/ChiefCard";
@@ -75,14 +78,21 @@ import {
   startSmartWidgetScheduler,
   stopSmartWidgetScheduler,
 } from "@/utils/scheduleWidgetRefresh";
-import { emitWidgetUpdate } from "@/utils/widget/widgetEvents";
 import { deleteWidgetCaches } from "@/utils/widget/widgetCache";
+import { emitWidgetUpdate } from "@/utils/widget/widgetEvents";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import * as Notifications from "expo-notifications";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Children, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Children,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Alert,
   Linking,
@@ -304,20 +314,14 @@ export default function SettingsScreen() {
   const [ownerBackupPendingCount, setOwnerBackupPendingCount] = useState(0);
   const [ownerBackupStatusFailed, setOwnerBackupStatusFailed] = useState(false);
   const [isRetryingOwnerBackup, setIsRetryingOwnerBackup] = useState(false);
-  const [showOwnerBackupErrorModal, setShowOwnerBackupErrorModal] = useState(false);
-
-  const [progressionSyncRecord, setProgressionSyncRecord] =
-    useState<LocalProgressionSyncRecord | null>(null);
-  const [ownerProgressionSyncRecords, setOwnerProgressionSyncRecords] =
-    useState<LocalProgressionSyncRecord[]>([]);
-  const [progressionSyncStatusFailed, setProgressionSyncStatusFailed] = useState(false);
-  const [isRetryingProgressionSync, setIsRetryingProgressionSync] = useState(false);
-
+  const [showOwnerBackupErrorModal, setShowOwnerBackupErrorModal] =
+    useState(false);
   const [goldPassSettings, setGoldPassSettings] =
     useState<GoldPassBoostSettings | null>(null);
   const [isLoadingGoldPassSettings, setIsLoadingGoldPassSettings] =
     useState(false);
-  const [goldPassSettingsLoadFailed, setGoldPassSettingsLoadFailed] =    useState(false);
+  const [goldPassSettingsLoadFailed, setGoldPassSettingsLoadFailed] =
+    useState(false);
   const [isSavingGoldPassSettings, setIsSavingGoldPassSettings] =
     useState(false);
   const goldPassLoadRequestRef = useRef(0);
@@ -374,6 +378,8 @@ export default function SettingsScreen() {
 
   const [debugInfo, setDebugInfo] = useState("");
 
+  const TERMS_URL = ENV.LEGAL.TERMS_URL;
+  const PRIVACY_URL = ENV.LEGAL.PRIVACY_URL;
   useEffect(() => {
     track("screen_view", { screen: "settings" });
   }, []);
@@ -571,7 +577,11 @@ export default function SettingsScreen() {
 
   const saveReEngagementBoostDraft = async (draft: ReEngagementBoostDraft) => {
     const accountTag = activeTag;
-    if (!accountTag || !activeReEngagementSettings || isSavingReEngagementSettings) {
+    if (
+      !accountTag ||
+      !activeReEngagementSettings ||
+      isSavingReEngagementSettings
+    ) {
       return;
     }
 
@@ -608,7 +618,11 @@ export default function SettingsScreen() {
 
   const deleteReEngagementBoosts = async (): Promise<boolean> => {
     const accountTag = activeTag;
-    if (!accountTag || !activeReEngagementSettings || isSavingReEngagementSettings) {
+    if (
+      !accountTag ||
+      !activeReEngagementSettings ||
+      isSavingReEngagementSettings
+    ) {
       return false;
     }
 
@@ -696,7 +710,8 @@ export default function SettingsScreen() {
       source: "settings",
     });
 
-    if (value) {      const granted = await requestNotificationPermissions();
+    if (value) {
+      const granted = await requestNotificationPermissions();
       if (!granted) {
         setNotificationsEnabled(false);
         setLocalNotificationsEnabled(false);
@@ -769,7 +784,11 @@ export default function SettingsScreen() {
             await Notifications.cancelAllScheduledNotificationsAsync();
 
             // If cloud sync is configured, require its authenticated client before deleting anything.
-            if (ENV.SUPABASE.URL && ENV.SUPABASE.PUBLISHABLE_KEY && !supabaseClient) {
+            if (
+              ENV.SUPABASE.URL &&
+              ENV.SUPABASE.PUBLISHABLE_KEY &&
+              !supabaseClient
+            ) {
               throw new Error("SUPABASE_CLIENT_UNAVAILABLE");
             }
 
@@ -789,8 +808,10 @@ export default function SettingsScreen() {
             icon="cloud-done-outline"
             iconColor={
               ownerBackupSyncState?.errorCode?.includes("CONFLICT") ||
-              ownerBackupSyncState?.errorCode === "OWNER_BACKUP_RESTORE_REQUIRED" ||
-              ownerBackupSyncState?.errorCode === "OWNER_BACKUP_INVALID_STATE" ||
+              ownerBackupSyncState?.errorCode ===
+                "OWNER_BACKUP_RESTORE_REQUIRED" ||
+              ownerBackupSyncState?.errorCode ===
+                "OWNER_BACKUP_INVALID_STATE" ||
               ownerBackupSyncState?.restoreDeferred
                 ? RED
                 : colors.gold
@@ -801,16 +822,31 @@ export default function SettingsScreen() {
                 : ownerBackupSyncState?.restoreDeferred
                   ? "Restore deferred — all automatic uploads are paused until you choose what to keep"
                   : ownerBackupSyncState?.errorCode?.includes("CONFLICT") ||
-                    ownerBackupSyncState?.errorCode === "OWNER_BACKUP_RESTORE_REQUIRED" ||
-                    ownerBackupSyncState?.errorCode === "OWNER_BACKUP_UNSUPPORTED_SCHEMA" ||
-                    ownerBackupSyncState?.errorCode === "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED" ||
-                    ownerBackupSyncState?.errorCode === "OWNER_BACKUP_INVALID_STATE"
+                      ownerBackupSyncState?.errorCode ===
+                        "OWNER_BACKUP_RESTORE_REQUIRED" ||
+                      ownerBackupSyncState?.errorCode ===
+                        "OWNER_BACKUP_UNSUPPORTED_SCHEMA" ||
+                      ownerBackupSyncState?.errorCode ===
+                        "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED" ||
+                      ownerBackupSyncState?.errorCode ===
+                        "OWNER_BACKUP_INVALID_STATE"
                     ? "Owner backup needs review. All linked villages are protected from automatic overwrite."
                     : ownerBackupSyncState?.retryAtMs
-                      ? "Backup retry scheduled for " + new Date(ownerBackupSyncState.retryAtMs).toLocaleString()
+                      ? "Backup retry scheduled for " +
+                        new Date(
+                          ownerBackupSyncState.retryAtMs,
+                        ).toLocaleString()
                       : ownerBackupInspection?.status === "available"
-                        ? ownerBackupInspection.backup.state.accounts.length + " villages · revision " + ownerBackupInspection.backup.revision + " · updated " + new Date(ownerBackupInspection.backup.updatedAt).toLocaleString()
-                        : ownerBackupInspection?.status === "unsupported_schema" || ownerBackupInspection?.status === "invalid_backup"
+                        ? ownerBackupInspection.backup.state.accounts.length +
+                          " villages · revision " +
+                          ownerBackupInspection.backup.revision +
+                          " · updated " +
+                          new Date(
+                            ownerBackupInspection.backup.updatedAt,
+                          ).toLocaleString()
+                        : ownerBackupInspection?.status ===
+                              "unsupported_schema" ||
+                            ownerBackupInspection?.status === "invalid_backup"
                           ? "Owner backup needs attention"
                           : ownerBackupInspection?.status === "not_found"
                             ? "No cloud backup yet"
@@ -824,16 +860,28 @@ export default function SettingsScreen() {
             chevron
             onPress={() => router.push("/owner-backup")}
           />
-          {(ownerBackupPendingCount > 0 || ownerBackupSyncState?.retryAtMs != null) &&
+          {(ownerBackupPendingCount > 0 ||
+            ownerBackupSyncState?.retryAtMs != null) &&
             !ownerBackupSyncState?.restoreDeferred &&
             !ownerBackupSyncState?.errorCode?.includes("CONFLICT") &&
-            ownerBackupSyncState?.errorCode !== "OWNER_BACKUP_RESTORE_REQUIRED" &&
-            ownerBackupSyncState?.errorCode !== "OWNER_BACKUP_UNSUPPORTED_SCHEMA" &&
-            ownerBackupSyncState?.errorCode !== "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED" &&
-            ownerBackupSyncState?.errorCode !== "OWNER_BACKUP_INVALID_STATE" && (
+            ownerBackupSyncState?.errorCode !==
+              "OWNER_BACKUP_RESTORE_REQUIRED" &&
+            ownerBackupSyncState?.errorCode !==
+              "OWNER_BACKUP_UNSUPPORTED_SCHEMA" &&
+            ownerBackupSyncState?.errorCode !==
+              "OWNER_BACKUP_LEGACY_MIGRATION_REQUIRED" &&
+            ownerBackupSyncState?.errorCode !==
+              "OWNER_BACKUP_INVALID_STATE" && (
               <Row
-                title={isRetryingOwnerBackup ? "Checking backup…" : "Retry owner backup"}
-                subtitle={ownerBackupPendingCount + " pending village change(s) will be captured in one owner-wide revision"}
+                title={
+                  isRetryingOwnerBackup
+                    ? "Checking backup…"
+                    : "Retry owner backup"
+                }
+                subtitle={
+                  ownerBackupPendingCount +
+                  " pending village change(s) will be captured in one owner-wide revision"
+                }
                 icon="refresh-outline"
                 onPress={() => void retryOwnerBackup()}
                 value={!supabaseClient ? "Unavailable" : undefined}
@@ -845,9 +893,16 @@ export default function SettingsScreen() {
             title="Magic Items"
             subtitle="Track potions, snacks, books and hammers"
             leading={
-              <View style={[styles.iconChip, { backgroundColor: `${colors.gold}26` }]}>
+              <View
+                style={[
+                  styles.iconChip,
+                  { backgroundColor: `${colors.gold}26` },
+                ]}
+              >
                 <Image
-                  source={{ uri: `${ENV.CDN_BASE}/v2/home/other/magic-inventory.png` }}
+                  source={{
+                    uri: `${ENV.CDN_BASE}/v2/home/other/magic-inventory.png`,
+                  }}
                   style={{ width: 24, height: 24 }}
                   contentFit="contain"
                   cachePolicy="memory-disk"
@@ -918,7 +973,9 @@ export default function SettingsScreen() {
                   <GoldPassBoostButton
                     settings={activeGoldPassSettings}
                     expanded={showGoldPassPopover}
-                    onPress={() => setShowGoldPassPopover((visible) => !visible)}
+                    onPress={() =>
+                      setShowGoldPassPopover((visible) => !visible)
+                    }
                   />
                   <ReEngagementBoostButton
                     expanded={showReEngagementPopover}
@@ -999,9 +1056,13 @@ export default function SettingsScreen() {
             <Row
               title="Builders"
               leading={
-                <View style={[styles.iconChip, { backgroundColor: "#f9731626" }]}>
+                <View
+                  style={[styles.iconChip, { backgroundColor: "#f9731626" }]}
+                >
                   <Image
-                    source={{ uri: `${ENV.CDN_BASE}/v2/home/other/builder-head.png` }}
+                    source={{
+                      uri: `${ENV.CDN_BASE}/v2/home/other/builder-head.png`,
+                    }}
                     style={{ width: 24, height: 24 }}
                     contentFit="contain"
                     cachePolicy="memory-disk"
@@ -1025,7 +1086,11 @@ export default function SettingsScreen() {
                       pressed && styles.pressed,
                     ]}
                   >
-                    <Ionicons name="remove" size={18} color={colors.textPrimary} />
+                    <Ionicons
+                      name="remove"
+                      size={18}
+                      color={colors.textPrimary}
+                    />
                   </Pressable>
 
                   <Text style={styles.stepValue}>{localBuilderCount}</Text>
@@ -1197,7 +1262,15 @@ export default function SettingsScreen() {
             title="App theme"
             subtitle="Choose how Clash One looks on this device"
             right={
-              <View style={{ flexDirection: "row", gap: 4, padding: 3, borderRadius: 10, backgroundColor: colors.background }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  gap: 4,
+                  padding: 3,
+                  borderRadius: 10,
+                  backgroundColor: colors.background,
+                }}
+              >
                 {(["system", "light", "dark"] as const).map((scheme) => {
                   const selected = colorScheme === scheme;
                   return (
@@ -1225,8 +1298,18 @@ export default function SettingsScreen() {
                         backgroundColor: selected ? colors.gold : "transparent",
                       }}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: "700", color: selected ? "#0f172a" : colors.textSecondary }}>
-                        {scheme === "system" ? "System" : scheme === "dark" ? "Dark" : "Light"}
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: "700",
+                          color: selected ? "#0f172a" : colors.textSecondary,
+                        }}
+                      >
+                        {scheme === "system"
+                          ? "System"
+                          : scheme === "dark"
+                            ? "Dark"
+                            : "Light"}
                       </Text>
                     </Pressable>
                   );
@@ -1298,7 +1381,10 @@ export default function SettingsScreen() {
             chevron
             onPress={async () => {
               if (!ENV.APP_LINK) {
-                Alert.alert("App link unavailable", "The app store link hasn't been configured yet.");
+                Alert.alert(
+                  "App link unavailable",
+                  "The app store link hasn't been configured yet.",
+                );
                 return;
               }
 
@@ -1307,7 +1393,10 @@ export default function SettingsScreen() {
                   message: `Check out Clash One, the Clash of Clans companion app: ${ENV.APP_LINK}`,
                 });
               } catch {
-                Alert.alert("Couldn't share app", "Please try sharing Clash One again.");
+                Alert.alert(
+                  "Couldn't share app",
+                  "Please try sharing Clash One again.",
+                );
               }
             }}
           />
@@ -1319,14 +1408,20 @@ export default function SettingsScreen() {
             chevron
             onPress={async () => {
               if (!ENV.APP_LINK) {
-                Alert.alert("App link unavailable", "The app store link hasn't been configured yet.");
+                Alert.alert(
+                  "App link unavailable",
+                  "The app store link hasn't been configured yet.",
+                );
                 return;
               }
 
               try {
                 await Linking.openURL(ENV.APP_LINK);
               } catch {
-                Alert.alert("Couldn't open Play Store", "Please try opening the app listing again.");
+                Alert.alert(
+                  "Couldn't open Play Store",
+                  "Please try opening the app listing again.",
+                );
               }
             }}
           />
@@ -1358,14 +1453,14 @@ export default function SettingsScreen() {
             iconColor="#94a3b8"
             title="Privacy policy"
             chevron
-            onPress={() => void Linking.openURL("https://clashwidget.online/apps/clashone/privacy-policy/")}
+            onPress={() => void Linking.openURL(PRIVACY_URL)}
           />
           <Row
             icon="document-text-outline"
             iconColor="#94a3b8"
             title="Terms of Service"
             chevron
-            onPress={() => void Linking.openURL("https://clashwidget.online/apps/clashone/terms-of-service/")}
+            onPress={() => void Linking.openURL(TERMS_URL)}
           />
           <Row
             icon="trash-outline"
@@ -1407,7 +1502,8 @@ export default function SettingsScreen() {
         {/* ── Footer ── */}
         <View style={styles.footer}>
           <Text style={styles.footerTitle}>
-            Clash One <Text style={styles.footerVersion}>
+            Clash One{" "}
+            <Text style={styles.footerVersion}>
               v{Application.nativeApplicationVersion}
             </Text>
           </Text>
@@ -1589,7 +1685,8 @@ export default function SettingsScreen() {
         title="Clear All Upgrades?"
         message="This will remove all tracked upgrades but keep your village."
         confirmText="Clear"
-        destructive        onCancel={() => setShowClearUpgradesModal(false)}
+        destructive
+        onCancel={() => setShowClearUpgradesModal(false)}
         onConfirm={async () => {
           if (!activeTag) return;
 
@@ -1601,7 +1698,10 @@ export default function SettingsScreen() {
             emitWidgetUpdate();
             startSmartWidgetScheduler();
           } catch (error) {
-            console.error("[SETTINGS] Failed to clear tracked upgrades:", error);
+            console.error(
+              "[SETTINGS] Failed to clear tracked upgrades:",
+              error,
+            );
             Alert.alert(
               "Couldn't clear upgrades",
               "Your tracked upgrades haven't been cleared. Please try again.",
@@ -1662,369 +1762,370 @@ Reduce builders only after some upgrades complete.`}
   );
 }
 
-const createStyles = (colors: HomeColors) => StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
+const createStyles = (colors: HomeColors) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
 
-  scrollContent: {
-    paddingBottom: 90,
-  },
+    scrollContent: {
+      paddingBottom: 90,
+    },
 
-  pressed: {
-    opacity: 0.6,
-  },
+    pressed: {
+      opacity: 0.6,
+    },
 
-  // ── Header ──────────────────────────────────────────────
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 6,
-  },
+    // ── Header ──────────────────────────────────────────────
+    header: {
+      paddingHorizontal: 20,
+      paddingTop: 8,
+      paddingBottom: 6,
+    },
 
-  headerTitle: {
-    color: colors.gold,
-    fontSize: 28,
-    fontWeight: "800",
-    letterSpacing: -0.6,
-  },
+    headerTitle: {
+      color: colors.gold,
+      fontSize: 28,
+      fontWeight: "800",
+      letterSpacing: -0.6,
+    },
 
-  // ── Section + group ─────────────────────────────────────
-  section: {
-    marginTop: 18,
-  },
+    // ── Section + group ─────────────────────────────────────
+    section: {
+      marginTop: 18,
+    },
 
-  sectionTitle: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.textSecondary,
-    marginBottom: 6,
-    marginHorizontal: 20,
-  },
+    sectionTitle: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.textSecondary,
+      marginBottom: 6,
+      marginHorizontal: 20,
+    },
 
-  sectionFooter: {
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.textMuted,
-    marginTop: 6,
-    marginHorizontal: 20,
-  },
+    sectionFooter: {
+      fontSize: 12,
+      lineHeight: 16,
+      color: colors.textMuted,
+      marginTop: 6,
+      marginHorizontal: 20,
+    },
 
-  group: {
-    marginHorizontal: 16,
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: "hidden",
-  },
+    group: {
+      marginHorizontal: 16,
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: "hidden",
+    },
 
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderMuted,
-    marginLeft: 58, // 14 padding + 32 icon + 12 gap
-  },
+    divider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: colors.borderMuted,
+      marginLeft: 58, // 14 padding + 32 icon + 12 gap
+    },
 
-  // ── Row ─────────────────────────────────────────────────
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    minHeight: 52,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-  },
+    // ── Row ─────────────────────────────────────────────────
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      minHeight: 52,
+      paddingVertical: 10,
+      paddingHorizontal: 14,
+    },
 
-  rowPressed: {
-    backgroundColor: "rgba(255, 255, 255, 0.035)",
-  },
-  activeVillageActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
+    rowPressed: {
+      backgroundColor: "rgba(255, 255, 255, 0.035)",
+    },
+    activeVillageActions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+    },
 
-  iconChip: {
-    width: 32,
-    height: 32,
-    borderRadius: 9,
-    justifyContent: "center",
-    alignItems: "center",
-  },
+    iconChip: {
+      width: 32,
+      height: 32,
+      borderRadius: 9,
+      justifyContent: "center",
+      alignItems: "center",
+    },
 
-  rowText: {
-    flex: 1,
-    gap: 2,
-  },
+    rowText: {
+      flex: 1,
+      gap: 2,
+    },
 
-  rowTitleLine: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
+    rowTitleLine: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
 
-  rowTitle: {
-    flexShrink: 1,
-    fontSize: 15,
-    fontWeight: "600",
-    color: colors.textPrimary,
-  },
+    rowTitle: {
+      flexShrink: 1,
+      fontSize: 15,
+      fontWeight: "600",
+      color: colors.textPrimary,
+    },
 
-  rowSubtitle: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    fontWeight: "500",
-  },
+    rowSubtitle: {
+      fontSize: 12,
+      color: colors.textSecondary,
+      fontWeight: "500",
+    },
 
-  rowValue: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    fontWeight: "600",
-  },
+    rowValue: {
+      fontSize: 13,
+      color: colors.textSecondary,
+      fontWeight: "600",
+    },
 
-  metaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    flexWrap: "wrap",
-  },
+    metaRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      flexWrap: "wrap",
+    },
 
-  // ── Active village ──────────────────────────────────────
-  thWrap: {
-    width: 32,
-    height: 32,
-    justifyContent: "center",
-    alignItems: "center",
-  },
+    // ── Active village ──────────────────────────────────────
+    thWrap: {
+      width: 32,
+      height: 32,
+      justifyContent: "center",
+      alignItems: "center",
+    },
 
-  thIcon: {
-    width: 32,
-    height: 32,
-  },
+    thIcon: {
+      width: 32,
+      height: 32,
+    },
 
-  colorDot: {
-    position: "absolute",
-    right: -2,
-    bottom: -2,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    borderWidth: 2,
-    borderColor: colors.surface,
-  },
+    colorDot: {
+      position: "absolute",
+      right: -2,
+      bottom: -2,
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      borderWidth: 2,
+      borderColor: colors.surface,
+    },
 
-  chiefPill: {
-    backgroundColor: GOLD,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 6,
-  },
+    chiefPill: {
+      backgroundColor: GOLD,
+      paddingHorizontal: 6,
+      paddingVertical: 1,
+      borderRadius: 6,
+    },
 
-  chiefPillText: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: "#0f172a",
-  },
+    chiefPillText: {
+      fontSize: 10,
+      fontWeight: "800",
+      color: "#0f172a",
+    },
 
-  trophyRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-  },
+    trophyRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 3,
+    },
 
-  trophyIcon: {
-    width: 13,
-    height: 13,
-  },
+    trophyIcon: {
+      width: 13,
+      height: 13,
+    },
 
-  connectButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: "rgba(251, 191, 36, 0.14)",
-  },
+    connectButton: {
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: 999,
+      backgroundColor: "rgba(251, 191, 36, 0.14)",
+    },
 
-  connectButtonText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.gold,
-  },
+    connectButtonText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.gold,
+    },
 
-  // ── Stepper ─────────────────────────────────────────────
-  stepper: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.background,
-    borderRadius: 10,
-    padding: 3,
-  },
+    // ── Stepper ─────────────────────────────────────────────
+    stepper: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.background,
+      borderRadius: 10,
+      padding: 3,
+    },
 
-  stepButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    backgroundColor: colors.borderMuted,
-    justifyContent: "center",
-    alignItems: "center",
-  },
+    stepButton: {
+      width: 30,
+      height: 30,
+      borderRadius: 8,
+      backgroundColor: colors.borderMuted,
+      justifyContent: "center",
+      alignItems: "center",
+    },
 
-  stepButtonDisabled: {
-    opacity: 0.35,
-  },
+    stepButtonDisabled: {
+      opacity: 0.35,
+    },
 
-  stepValue: {
-    minWidth: 32,
-    textAlign: "center",
-    fontSize: 15,
-    fontWeight: "800",
-    color: colors.textPrimary,
-  },
+    stepValue: {
+      minWidth: 32,
+      textAlign: "center",
+      fontSize: 15,
+      fontWeight: "800",
+      color: colors.textPrimary,
+    },
 
-  // ── Villages ────────────────────────────────────────────
-  avatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 2,
-    backgroundColor: colors.background,
-    justifyContent: "center",
-    alignItems: "center",
-  },
+    // ── Villages ────────────────────────────────────────────
+    avatar: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      borderWidth: 2,
+      backgroundColor: colors.background,
+      justifyContent: "center",
+      alignItems: "center",
+    },
 
-  avatarText: {
-    fontSize: 11,
-    fontWeight: "800",
-  },
+    avatarText: {
+      fontSize: 11,
+      fontWeight: "800",
+    },
 
-  editBadge: {
-    position: "absolute",
-    bottom: 0,
-    right: 0,
-    width: 14,
-    height: 14,
-    borderRadius: 4,
-    backgroundColor: colors.gold,
-    justifyContent: "center",
-    alignItems: "center",
-    borderWidth: 1.5,
-    borderColor: colors.surface,
-  },
+    editBadge: {
+      position: "absolute",
+      bottom: 0,
+      right: 0,
+      width: 14,
+      height: 14,
+      borderRadius: 4,
+      backgroundColor: colors.gold,
+      justifyContent: "center",
+      alignItems: "center",
+      borderWidth: 1.5,
+      borderColor: colors.surface,
+    },
 
-  activePill: {
-    paddingHorizontal: 7,
-    paddingVertical: 1,
-    borderRadius: 999,
-  },
+    activePill: {
+      paddingHorizontal: 7,
+      paddingVertical: 1,
+      borderRadius: 999,
+    },
 
-  activePillText: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
+    activePillText: {
+      fontSize: 11,
+      fontWeight: "700",
+    },
 
-  accountActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  iconButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: colors.background,
-    justifyContent: "center",
-    alignItems: "center",
-  },
+    accountActions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    iconButton: {
+      width: 32,
+      height: 32,
+      borderRadius: 10,
+      backgroundColor: colors.background,
+      justifyContent: "center",
+      alignItems: "center",
+    },
 
-  iconButtonActive: {
-    backgroundColor: GOLD,
-  },
+    iconButtonActive: {
+      backgroundColor: GOLD,
+    },
 
-  // ── Footer ──────────────────────────────────────────────
-  footer: {
-    alignItems: "center",
-    marginTop: 28,
-    paddingHorizontal: 32,
-    gap: 6,
-  },
+    // ── Footer ──────────────────────────────────────────────
+    footer: {
+      alignItems: "center",
+      marginTop: 28,
+      paddingHorizontal: 32,
+      gap: 6,
+    },
 
-  footerTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: GOLD,
-  },
+    footerTitle: {
+      fontSize: 14,
+      fontWeight: "800",
+      color: GOLD,
+    },
 
-  footerVersion: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#94a3b8",
-  },
+    footerVersion: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: "#94a3b8",
+    },
 
-  footerText: {
-    fontSize: 11,
-    lineHeight: 16,
-    color: colors.textMuted,
-    textAlign: "center",
-  },
+    footerText: {
+      fontSize: 11,
+      lineHeight: 16,
+      color: colors.textMuted,
+      textAlign: "center",
+    },
 
-  // ── Color picker sheet ──────────────────────────────────
-  sheetOverlay: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
+    // ── Color picker sheet ──────────────────────────────────
+    sheetOverlay: {
+      flex: 1,
+      justifyContent: "flex-end",
+    },
 
-  sheetBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-  },
+    sheetBackdrop: {
+      ...StyleSheet.absoluteFillObject,
+    },
 
-  sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderTopWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 24,
-    paddingTop: 12,
-  },
+    sheet: {
+      backgroundColor: colors.surface,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      borderTopWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 24,
+      paddingTop: 12,
+    },
 
-  sheetHandle: {
-    alignSelf: "center",
-    width: 40,
-    height: 4,
-    backgroundColor: colors.slate,
-    borderRadius: 2,
-    marginBottom: 18,
-  },
+    sheetHandle: {
+      alignSelf: "center",
+      width: 40,
+      height: 4,
+      backgroundColor: colors.slate,
+      borderRadius: 2,
+      marginBottom: 18,
+    },
 
-  sheetTitle: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: "#f1f5f9",
-  },
+    sheetTitle: {
+      fontSize: 17,
+      fontWeight: "800",
+      color: "#f1f5f9",
+    },
 
-  sheetSubtitle: {
-    fontSize: 13,
-    color: "#94a3b8",
-    marginTop: 2,
-    marginBottom: 20,
-  },
+    sheetSubtitle: {
+      fontSize: 13,
+      color: "#94a3b8",
+      marginTop: 2,
+      marginBottom: 20,
+    },
 
-  colorRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 16,
-  },
+    colorRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginBottom: 16,
+    },
 
-  colorSwatch: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    justifyContent: "center",
-    alignItems: "center",
-  },
+    colorSwatch: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      justifyContent: "center",
+      alignItems: "center",
+    },
 
-  colorSwatchActive: {
-    borderWidth: 3,
-    borderColor: colors.textBright,
-  },
-});
+    colorSwatchActive: {
+      borderWidth: 3,
+      borderColor: colors.textBright,
+    },
+  });

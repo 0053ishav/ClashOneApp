@@ -1,8 +1,8 @@
 import { ENV } from "@/config/env";
-import type { HomeColors } from "@/theme/home";
-import { useHomeColors } from "@/theme/useHomeColors";
 import { requestGalleryPermission } from "@/services/images/imagePicker";
 import { convertImagesToBase64 } from "@/services/images/supportAttachmentService";
+import type { HomeColors } from "@/theme/home";
+import { useHomeColors } from "@/theme/useHomeColors";
 import { track } from "@/utils/analytics/analytics";
 import { log } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
@@ -57,7 +57,7 @@ export function SupportModal({ visible, onClose, debugInfo }: Props) {
   const [includeDebugInfo, setIncludeDebugInfo] = useState(true);
   const [consentGiven, setConsentGiven] = useState(false);
   const [showDebugInfo, setShowDebugInfo] = useState(false);
-
+  const SUPPORT_EMAIL = ENV.SUPPORT_EMAIL;
   const sendEmail = async () => {
     if (sending) return;
     try {
@@ -88,6 +88,7 @@ export function SupportModal({ visible, onClose, debugInfo }: Props) {
       });
       const data = await response.json();
       if (!response.ok || !data.success) {
+        log("response: ", data);
         throw new Error("Failed");
       }
 
@@ -146,7 +147,11 @@ export function SupportModal({ visible, onClose, debugInfo }: Props) {
                 <Text style={styles.title}>Support & Feedback</Text>
 
                 <Pressable onPress={onClose} hitSlop={12}>
-                  <Ionicons name="close" size={24} color={colors.textSecondary} />
+                  <Ionicons
+                    name="close"
+                    size={24}
+                    color={colors.textSecondary}
+                  />
                 </Pressable>
               </View>
 
@@ -223,7 +228,10 @@ export function SupportModal({ visible, onClose, debugInfo }: Props) {
               {message.trim().length > 0 && (
                 <Text
                   style={{
-                    color: message.trim().length < 10 ? colors.orange : colors.success,
+                    color:
+                      message.trim().length < 10
+                        ? colors.orange
+                        : colors.success,
                     fontSize: 12,
                     marginTop: 4,
                     textAlign: "right",
@@ -415,7 +423,7 @@ export function SupportModal({ visible, onClose, debugInfo }: Props) {
                     marginTop: 4,
                   }}
                 >
-                  support@clashwidget.online
+                  {SUPPORT_EMAIL}
                 </Text>
                 <Text
                   style={{
@@ -489,309 +497,310 @@ export function SupportModal({ visible, onClose, debugInfo }: Props) {
   );
 }
 
-const createStyles = (colors: HomeColors) => StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    justifyContent: "flex-end",
-  },
+const createStyles = (colors: HomeColors) =>
+  StyleSheet.create({
+    overlay: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.6)",
+      justifyContent: "flex-end",
+    },
 
-  container: {
-    backgroundColor: colors.background,
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    height: "88%",
-    paddingHorizontal: 20,
-    paddingTop: 22,
-    paddingBottom: 32,
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: colors.black,
-    shadowOpacity: 0.24,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: -5 },
-    elevation: 12,
-  },
+    container: {
+      backgroundColor: colors.background,
+      borderTopLeftRadius: 26,
+      borderTopRightRadius: 26,
+      height: "88%",
+      paddingHorizontal: 20,
+      paddingTop: 22,
+      paddingBottom: 32,
+      borderWidth: 1,
+      borderColor: colors.border,
+      shadowColor: colors.black,
+      shadowOpacity: 0.24,
+      shadowRadius: 18,
+      shadowOffset: { width: 0, height: -5 },
+      elevation: 12,
+    },
 
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 20,
-  },
+    header: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 20,
+    },
 
-  title: {
-    fontSize: 24,
-    fontWeight: "900",
-    color: colors.gold,
-    letterSpacing: -0.4,
-    flexShrink: 1,
-    marginRight: 12,
-  },
+    title: {
+      fontSize: 24,
+      fontWeight: "900",
+      color: colors.gold,
+      letterSpacing: -0.4,
+      flexShrink: 1,
+      marginRight: 12,
+    },
 
-  label: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.textSecondary,
-    marginBottom: 8,
-    marginTop: 16,
-  },
+    label: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.textSecondary,
+      marginBottom: 8,
+      marginTop: 16,
+    },
 
-  privacyCard: {
-    marginTop: 8,
-    padding: 16,
-    borderRadius: 16,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
+    privacyCard: {
+      marginTop: 8,
+      padding: 16,
+      borderRadius: 16,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
 
-  privacyText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 20,
-  },
+    privacyText: {
+      color: colors.textSecondary,
+      fontSize: 13,
+      lineHeight: 20,
+    },
 
-  checkboxRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-    marginTop: 18,
-    padding: 14,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
+    checkboxRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 10,
+      marginTop: 18,
+      padding: 14,
+      borderRadius: 14,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
 
-  checkboxText: {
-    flex: 1,
-    color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 20,
-  },
+    checkboxText: {
+      flex: 1,
+      color: colors.textSecondary,
+      fontSize: 13,
+      lineHeight: 20,
+    },
 
-  debugContainer: {
-    flex: 1,
-    backgroundColor: colors.background,
-    paddingHorizontal: 20,
-    paddingTop: 56,
-    paddingBottom: 24,
-  },
+    debugContainer: {
+      flex: 1,
+      backgroundColor: colors.background,
+      paddingHorizontal: 20,
+      paddingTop: 56,
+      paddingBottom: 24,
+    },
 
-  debugHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
-  },
+    debugHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 12,
+    },
 
-  debugInfo: {
-    marginTop: 18,
-    padding: 14,
-    borderRadius: 12,
-    backgroundColor: colors.surfaceDark,
-    borderWidth: 1,
-    borderColor: colors.surfaceRaised,
+    debugInfo: {
+      marginTop: 18,
+      padding: 14,
+      borderRadius: 12,
+      backgroundColor: colors.surfaceDark,
+      borderWidth: 1,
+      borderColor: colors.surfaceRaised,
 
-    color: colors.textSecondary,
-    fontSize: 12,
-    lineHeight: 18,
-    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
-  },
+      color: colors.textSecondary,
+      fontSize: 12,
+      lineHeight: 18,
+      fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+    },
 
-  attachButton: {
-    marginTop: 4,
+    attachButton: {
+      marginTop: 4,
 
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
 
-    gap: 8,
+      gap: 8,
 
-    paddingVertical: 12,
-    borderRadius: 12,
+      paddingVertical: 12,
+      borderRadius: 12,
 
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
 
-    backgroundColor: colors.surfaceRaised,
-  },
+      backgroundColor: colors.surfaceRaised,
+    },
 
-  attachText: {
-    color: colors.gold,
-    fontSize: 13,
-    fontWeight: "600",
-  },
+    attachText: {
+      color: colors.gold,
+      fontSize: 13,
+      fontWeight: "600",
+    },
 
-  attachmentCount: {
-    marginTop: 8,
-    color: colors.textSecondary,
-    fontSize: 12,
-    textAlign: "center",
-  },
+    attachmentCount: {
+      marginTop: 8,
+      color: colors.textSecondary,
+      fontSize: 12,
+      textAlign: "center",
+    },
 
-  attachmentPreview: {
-    position: "relative",
-    marginRight: 12,
-    overflow: "visible",
-    paddingTop: 8,
-    paddingRight: 8,
-  },
+    attachmentPreview: {
+      position: "relative",
+      marginRight: 12,
+      overflow: "visible",
+      paddingTop: 8,
+      paddingRight: 8,
+    },
 
-  attachmentImage: {
-    width: 70,
-    height: 70,
-    borderRadius: 10,
-  },
+    attachmentImage: {
+      width: 70,
+      height: 70,
+      borderRadius: 10,
+    },
 
-  removeAttachmentButton: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: colors.danger,
-    alignItems: "center",
-    justifyContent: "center",
-    zIndex: 10,
-    borderWidth: 2,
-    borderColor: colors.background,
-  },
+    removeAttachmentButton: {
+      position: "absolute",
+      top: 0,
+      right: 0,
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: colors.danger,
+      alignItems: "center",
+      justifyContent: "center",
+      zIndex: 10,
+      borderWidth: 2,
+      borderColor: colors.background,
+    },
 
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: colors.surfaceRaised,
-    marginRight: 10,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
+    chip: {
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      borderRadius: 12,
+      backgroundColor: colors.surfaceRaised,
+      marginRight: 10,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+    },
 
-  chipActive: {
-    backgroundColor: colors.gold,
-    borderColor: colors.gold,
-  },
+    chipActive: {
+      backgroundColor: colors.gold,
+      borderColor: colors.gold,
+    },
 
-  chipText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: "600",
-  },
+    chipText: {
+      color: colors.textSecondary,
+      fontSize: 12,
+      fontWeight: "600",
+    },
 
-  chipTextActive: {
-    color: colors.background,
-    fontWeight: "700",
-  },
+    chipTextActive: {
+      color: colors.background,
+      fontWeight: "700",
+    },
 
-  input: {
-    backgroundColor: colors.surfaceRaised,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    color: colors.textBright,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    fontSize: 14,
-  },
+    input: {
+      backgroundColor: colors.surfaceRaised,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      color: colors.textBright,
+      paddingHorizontal: 14,
+      paddingVertical: 14,
+      fontSize: 14,
+    },
 
-  messageInput: {
-    backgroundColor: colors.surfaceRaised,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    color: colors.textBright,
-    paddingHorizontal: 14,
-    paddingTop: 14,
-    minHeight: 140,
-    textAlignVertical: "top",
-    fontSize: 14,
-  },
+    messageInput: {
+      backgroundColor: colors.surfaceRaised,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      color: colors.textBright,
+      paddingHorizontal: 14,
+      paddingTop: 14,
+      minHeight: 140,
+      textAlignVertical: "top",
+      fontSize: 14,
+    },
 
-  guidelines: {
-    marginTop: 20,
-    padding: 14,
-    borderRadius: 14,
-    backgroundColor: "rgba(251,191,36,0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(251,191,36,0.15)",
-  },
+    guidelines: {
+      marginTop: 20,
+      padding: 14,
+      borderRadius: 14,
+      backgroundColor: "rgba(251,191,36,0.08)",
+      borderWidth: 1,
+      borderColor: "rgba(251,191,36,0.15)",
+    },
 
-  guidelineTitle: {
-    color: colors.gold,
-    fontWeight: "700",
-    fontSize: 13,
-    marginBottom: 8,
-  },
+    guidelineTitle: {
+      color: colors.gold,
+      fontWeight: "700",
+      fontSize: 13,
+      marginBottom: 8,
+    },
 
-  guidelineText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    lineHeight: 18,
-    marginBottom: 4,
-  },
+    guidelineText: {
+      color: colors.textSecondary,
+      fontSize: 12,
+      lineHeight: 18,
+      marginBottom: 4,
+    },
 
-  debugButton: {
-    marginTop: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.surfaceRaised,
-  },
+    debugButton: {
+      marginTop: 16,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingVertical: 12,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      backgroundColor: colors.surfaceRaised,
+    },
 
-  debugText: {
-    color: colors.gold,
-    fontSize: 13,
-    fontWeight: "600",
-  },
+    debugText: {
+      color: colors.gold,
+      fontSize: 13,
+      fontWeight: "600",
+    },
 
-  sendButton: {
-    marginTop: 20,
-    backgroundColor: colors.gold,
-    paddingVertical: 16,
-    borderRadius: 14,
-    alignItems: "center",
-    shadowColor: colors.gold,
-    shadowOpacity: 0.18,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
-  },
+    sendButton: {
+      marginTop: 20,
+      backgroundColor: colors.gold,
+      paddingVertical: 16,
+      borderRadius: 14,
+      alignItems: "center",
+      shadowColor: colors.gold,
+      shadowOpacity: 0.18,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 3,
+    },
 
-  sendText: {
-    color: colors.background,
-    fontSize: 15,
-    fontWeight: "800",
-  },
+    sendText: {
+      color: colors.background,
+      fontSize: 15,
+      fontWeight: "800",
+    },
 
-  cancelButton: {
-    marginTop: 12,
-    alignItems: "center",
-    paddingVertical: 14,
-  },
+    cancelButton: {
+      marginTop: 12,
+      alignItems: "center",
+      paddingVertical: 14,
+    },
 
-  cancelText: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    fontWeight: "600",
-  },
+    cancelText: {
+      color: colors.textSecondary,
+      fontSize: 14,
+      fontWeight: "600",
+    },
 
-  aboutTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: colors.gold,
-  },
+    aboutTitle: {
+      fontSize: 18,
+      fontWeight: "800",
+      color: colors.gold,
+    },
 
-  aboutVersion: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    fontWeight: "600",
-  },
-});
+    aboutVersion: {
+      fontSize: 12,
+      color: colors.textSecondary,
+      fontWeight: "600",
+    },
+  });

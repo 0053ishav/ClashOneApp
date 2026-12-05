@@ -23,6 +23,7 @@ export const ENV = {
   BACKEND: process.env.EXPO_PUBLIC_BACKEND_URL || "",
   CDN_BASE: process.env.EXPO_PUBLIC_CDN_BASE || "",
   BACKEND_EMAIL: process.env.EXPO_PUBLIC_BACKEND_EMAIL || "",
+  SUPPORT_EMAIL: process.env.EXPO_PUBLIC_SUPPORT_EMAIL || "",
   UI: {
     PRIMARY_COLOR: process.env.EXPO_PUBLIC_PRIMARY_COLOR || "25D366",
   },

@@ -13,6 +13,26 @@ All notable Clash One changes are documented here.
 - Added contribution and security guidance.
 - Added automated GitHub releases from version tags.
 
+## [1.5.0] - 2026-12-05
+
+### Added
+
+- Added sign-in with email and password, Google, and Discord, with session-aware navigation and account-isolated progression data.
+- Added automatic progression backups to the authenticated user's cloud account when synchronization is available.
+- Added owner-level backup and restore for all linked villages, with explicit choices to restore cloud data, keep local data, or defer the decision.
+
+### Improved
+
+- Strengthened authentication and recovery with device-trust and second-factor handling, compromised-password recovery, and clearer verification flows.
+- Refreshed Clash One branding across Home, Profile, Settings, onboarding, and authentication.
+- Updated hosted Privacy Policy, Terms of Service, and account-deletion request flows.
+- Improved cloud-sync safety so uncertain or conflicting states pause automatic uploads instead of silently overwriting progression.
+- Fixed onboarding reset behavior and improved account/session transitions.
+
+### Security and privacy
+
+- Clarified third-party data handling and reduced unnecessary analytics and error-reporting data collection.
+
 ## [1.4.0] - 2026-11-10
 
 ### Added
